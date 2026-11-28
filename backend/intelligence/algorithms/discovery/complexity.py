@@ -732,30 +732,106 @@ def _method_function(class_name, method, state):
     ast.fix_missing_locations(function)
     _index_parents(function)
     function._state_params = {f"self__{attr}" for attr in state}
-    function._state_growth = {}
-    for index, attr in enumerate(state):
-        function._state_growth[index] = _per_call_growth(function, f"self__{attr}")
+    function._state_growth = {index: _lazy_growth(function, f"self__{attr}") for index, attr in enumerate(state)}
     return function
 
 
-def _per_call_growth(function, name):
-    """Entries one call adds to a state parameter: unit growth sites outside loops."""
-    probe = Context(shadowed=_locally_bound_names(function))
+def _lazy_growth(function, name):
+    """Per-call growth of state parameter ``name``, evaluated at each call site."""
+    def growth(ctx, call):
+        return _growth_in_call(function, name, ctx, call)
+    return growth
+
+
+def _growth_in_call(function, name, ctx, call):
+    """Entries one call adds to a state parameter, in the caller's dimensions.
+
+    The callee body is walked in a call context whose formals are the caller's
+    arguments, so growth inside the callee's loops is multiplied by their trips.
+    """
+    formal = [argument.arg for argument in function.args.args]
+    if len(call.args) != len(formal) or call.keywords:
+        return UNK(f"Call to '{function.name}' does not bind every parameter positionally")
+    if function.name in ctx.active_calls or len(ctx.active_calls) >= 4:
+        return UNK(f"'{function.name}' is reached recursively or too deeply to bound its state growth")
+    nested = _CallContext(parameters={n: "" for n in formal}, shadowed=_locally_bound_names(function),
+                          functions=ctx.functions, active_calls=(*ctx.active_calls, ctx.self_name, function.name),
+                          heap_module=ctx.heap_module, self_name=function.name, node=function, caller=ctx,
+                          actuals=dict(zip(formal, call.args)))
+    for parameter, actual in zip(formal, call.args):
+        if isinstance(actual, ast.Name) and actual.id in ctx.kinds:
+            nested.kinds[parameter] = ctx.kinds[actual.id]
+    _index_parents(function)
     total = []
     for item, loops in _walk_with_loops(function):
         if not (isinstance(item, ast.Name) and item.id == name and isinstance(item.ctx, ast.Load)):
             continue
-        parent = getattr(item, "_parent", None)
-        if isinstance(parent, ast.Attribute) and parent.attr in _BULK_GROWING_METHODS:
-            return UNK(f"'{function.name}' grows its state by a variable amount")
-        growth = _growth_of_use(item, name, probe)
+        growth = _growth_of_use(item, name, nested)
         if growth is None:
             continue
-        if growth[0] == "unknown" or loops:
-            return UNK(f"'{function.name}' grows its state an unbounded number of times per call"
-                       if growth[0] != "unknown" else growth[1])
+        for loop in reversed(loops):
+            if growth[0] == "unknown":
+                break
+            trips = _loop_trips(loop, nested)
+            growth = MUL(trips, growth) if trips[0] != "unknown" else UNK(trips[1])
         total.append(growth)
+    if nested.bindings:
+        return UNK(f"State growth in '{function.name}' depends on a size no argument determines")
     return ADD(*total) if total else None
+
+
+def _wrapper_function(wrapper, position, class_name, state, methods):
+    """``wrapper`` with its instance parameter at ``position`` replaced by that
+    instance's state, and method calls on it replaced by method functions; None
+    when the parameter is used for anything but positional method calls."""
+    arguments = wrapper.args
+    if (wrapper.decorator_list or arguments.vararg or arguments.kwarg or arguments.kwonlyargs
+            or arguments.posonlyargs or arguments.defaults or position >= len(arguments.args)):
+        return None
+    receiver = arguments.args[position].arg
+    _index_parents(wrapper)
+    for item in ast.walk(wrapper):
+        if isinstance(item, _SUMMARY_BLOCKERS) and item is not wrapper:
+            return None
+        if isinstance(item, ast.Name) and item.id.startswith(receiver + "__"):
+            return None
+        if isinstance(item, ast.Name) and item.id == receiver:
+            parent = getattr(item, "_parent", None)
+            call = getattr(parent, "_parent", None) if isinstance(parent, ast.Attribute) else None
+            if not (isinstance(item.ctx, ast.Load) and isinstance(call, ast.Call) and call.func is parent
+                    and parent.attr in methods and not call.keywords
+                    and not any(isinstance(a, ast.Starred) for a in call.args)
+                    and len(call.args) == len(methods[parent.attr].args.args) - 1):
+                return None
+
+    class Rewriter(ast.NodeTransformer):
+        def visit_Call(self, node):
+            self.generic_visit(node)
+            func = node.func
+            if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name) and func.value.id == receiver:
+                state_args = [ast.Name(id=f"{receiver}__{attr}", ctx=ast.Load()) for attr in state]
+                return ast.copy_location(ast.Call(func=ast.Name(id=f"{class_name}__{func.attr}", ctx=ast.Load()),
+                                                  args=state_args + list(node.args), keywords=[]), node)
+            return node
+
+    body = [Rewriter().visit(copy.deepcopy(statement)) for statement in wrapper.body]
+    params = ([copy.deepcopy(a) for a in arguments.args[:position]]
+              + [ast.arg(arg=f"{receiver}__{attr}") for attr in state]
+              + [copy.deepcopy(a) for a in arguments.args[position + 1:]])
+    function = ast.FunctionDef(name=f"{wrapper.name}__{class_name}_{position}",
+                               args=ast.arguments(posonlyargs=[], args=params, vararg=None, kwonlyargs=[],
+                                                  kw_defaults=[], kwarg=None, defaults=[]),
+                               body=body, decorator_list=[], returns=None, type_params=[])
+    ast.copy_location(function, wrapper)
+    ast.fix_missing_locations(function)
+    for item in ast.walk(wrapper):
+        if hasattr(item, "_parent"):
+            del item._parent
+    _index_parents(function)
+    names = [f"{receiver}__{attr}" for attr in state]
+    function._state_params = set(names)
+    function._state_growth = {position + i: _lazy_growth(function, n) for i, n in enumerate(names)}
+    return function
 
 
 def _devirtualise(node, module, ctx):
@@ -782,6 +858,7 @@ def _devirtualise(node, module, ctx):
             instances.setdefault(statement.targets[0].id, []).append(statement)
     _index_parents(node)
     rewrite = {}
+    wrappers = {}   # (function, position, class) -> wrapper function or None
     for name, assigns in instances.items():
         class_name = assigns[0].value.func.id
         state, methods = classes[class_name]
@@ -791,6 +868,16 @@ def _devirtualise(node, module, ctx):
             if item is assigns[0].targets[0]:
                 continue
             parent, call = getattr(item, "_parent", None), None
+            if (isinstance(parent, ast.Call) and isinstance(parent.func, ast.Name) and parent.func.id in ctx.functions
+                    and not parent.keywords and not any(isinstance(a, ast.Starred) for a in parent.args)):
+                position = next((i for i, a in enumerate(parent.args) if a is item), None)
+                key = (parent.func.id, position, class_name)
+                if position is not None and key not in wrappers:
+                    wrappers[key] = _wrapper_function(ctx.functions[parent.func.id], position, class_name, state, methods)
+                if position is not None and wrappers.get(key) is not None:
+                    continue
+                ok = False
+                break
             if isinstance(parent, ast.Attribute) and parent.value is item:
                 call = getattr(parent, "_parent", None)
             if not (isinstance(call, ast.Call) and call.func is parent and parent.attr in methods
@@ -811,6 +898,9 @@ def _devirtualise(node, module, ctx):
             if key not in functions:
                 functions[key] = _method_function(class_name, method, state)
         state_locals.extend(f"{name}__{attr}" for attr in state)
+    for (wrapper, position, class_name), function in wrappers.items():
+        if function is not None and any(v[0] == class_name for v in rewrite.values()):
+            functions[function.name] = function
 
     for name, (_, _, _, assign) in rewrite.items():
         assign._instance_of = name           # survives the copy below
@@ -827,6 +917,18 @@ def _devirtualise(node, module, ctx):
         def visit_Call(self, call):
             self.generic_visit(call)
             func = call.func
+            if isinstance(func, ast.Name):
+                for position, argument in enumerate(call.args):
+                    if isinstance(argument, ast.Name) and argument.id in rewrite:
+                        class_name, state, _, _ = rewrite[argument.id]
+                        wrapper = wrappers.get((func.id, position, class_name))
+                        if wrapper is None:
+                            continue
+                        state_args = [ast.Name(id=f"{argument.id}__{attr}", ctx=ast.Load()) for attr in state]
+                        return ast.copy_location(ast.Call(
+                            func=ast.Name(id=wrapper.name, ctx=ast.Load()),
+                            args=list(call.args[:position]) + state_args + list(call.args[position + 1:]),
+                            keywords=[]), call)
             if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name) and func.value.id in rewrite:
                 name = func.value.id
                 class_name, state, _, _ = rewrite[name]
@@ -1149,7 +1251,8 @@ def _growth_of_use(item, name, ctx):
             position = next(i for i, a in enumerate(parent.args) if a is item)
             growth = getattr(ctx.functions[callee], "_state_growth", {})
             if position in growth:
-                return growth[position]   # per-call entries added to this instance attribute
+                # Entries this call adds to the instance attribute, in the caller's dimensions.
+                return growth[position](ctx, parent)
             return None  # a summary refuses (cost unknown) when the callee may modify its argument
     return UNK(f"local '{name}' may be aliased or modified at line {line}; its size is not derived")
 

@@ -79,19 +79,33 @@ def test_a_method_named_sort_costs_what_its_body_does():
     assert cost(quadratic)["time_complexity"] == "O(n³)"
 
 
-def test_an_instance_passed_to_a_wrapper_is_unresolved_and_unknown():
-    # The receiver escapes into another function, so no state model is claimed (SEM-04 partial).
-    record = cost(BAG.replace("def f(xs):\n    b = Bag()\n    for x in xs:\n        b.push(x)\n",
-                              "def fill(b, xs):\n    for x in xs:\n        b.push(x)\n\n"
-                              "def f(xs):\n    b = Bag()\n    fill(b, xs)\n"))
-    assert record["time_complexity"] is None
+WRAPPED = BAG.replace("def f(xs):\n    b = Bag()\n    for x in xs:\n        b.push(x)\n",
+                      "def fill(b, xs):\n    for x in xs:\n        b.push(x)\n\ndef f(xs):\n    b = Bag()\n    fill(b, xs)\n")
 
 
-def test_state_growth_inside_a_method_loop_is_not_bounded_per_call():
+def test_an_instance_passed_to_a_wrapper_is_costed_through_the_wrapper():
+    # SEM-04 wrapper calls: fill pushes each of n elements, each push scanning the bag.
+    record = cost(WRAPPED)
+    assert (record["time_complexity"], record["space_complexity"]) == ("O(n²)", "O(n)")
+
+
+@pytest.mark.parametrize("old,new", [
+    ("def fill(b, xs):\n    for x in xs:\n        b.push(x)\n",
+     "STORE = []\n\ndef fill(b, xs):\n    STORE.append(b)\n"),                       # instance escapes
+    ("def fill(b, xs):\n    for x in xs:\n        b.push(x)\n",
+     "def fill(b, xs):\n    b = Bag()\n    b.push(1)\n"),                             # parameter rebound
+    ("def fill(b, xs):\n    for x in xs:\n        b.push(x)\n", "from lib import fill\n"),  # body not visible
+])
+def test_wrappers_that_do_not_only_call_methods_stay_unknown(old, new):
+    assert cost(WRAPPED.replace(old, new))["time_complexity"] is None
+
+
+def test_state_growth_inside_a_method_loop_is_bounded_by_its_trips():
+    # load appends each of n values; each of m membership tests scans up to n entries.
     record = cost("class Acc:\n    def __init__(self):\n        self.items = []\n    def load(self, vs):\n"
-                  "        for v in vs:\n            self.items.append(v)\n    def count(self):\n"
-                  "        return len(self.items)\n\n"
-                  "def f(xs):\n    a = Acc()\n    a.load(xs)\n    t = 0\n    for i in range(a.count()):\n"
-                  "        t += i\n    return t\n")
-    assert record["time_complexity"] is None
-    assert any("unbounded number of times per call" in r for r in record["unknown_reasons"])
+                  "        for v in vs:\n            self.items.append(v)\n    def has(self, v):\n"
+                  "        return v in self.items\n\n"
+                  "def f(xs, ys):\n    a = Acc()\n    a.load(xs)\n    c = 0\n    for y in ys:\n"
+                  "        if a.has(y):\n            c += 1\n    return c\n")
+    assert (record["time_complexity"], record["space_complexity"]) == ("O(m·n)", "O(n)")
+    assert record["dimension_bindings"] == {"n": "xs", "m": "ys"}
