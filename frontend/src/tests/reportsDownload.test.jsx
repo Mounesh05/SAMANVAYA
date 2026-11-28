@@ -38,6 +38,13 @@ describe('CR-011 Reports page', () => {
   it('offers downloads only for reports the backend lists, after a purpose', async () => {
     reportsApi.list.mockResolvedValue({ reports: [{ type: 'delivery_risk', title: 'Delivery & Risk Governance' }] });
     reportsApi.downloadCsv.mockResolvedValue(new Blob(['a,b\n']));
+    // JSDOM cannot navigate, so a real click on the temporary download link logs
+    // "Not implemented: navigation" (I-13). Capture the click instead and check the
+    // file the browser would save.
+    const saved = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function capture() {
+      saved.push({ href: this.getAttribute('href'), download: this.download, attached: this.isConnected });
+    });
     renderReports(roleUser('PM'));
     const button = await screen.findByRole('button', { name: /Download CSV/ });
     expect(screen.getAllByRole('button', { name: /Download CSV/ })).toHaveLength(1);
@@ -47,6 +54,10 @@ describe('CR-011 Reports page', () => {
     await user.click(button);
     await waitFor(() => expect(reportsApi.downloadCsv).toHaveBeenCalledWith('delivery_risk', { purpose: 'Board pack' }));
     expect(await screen.findByRole('status')).toHaveTextContent('recorded in the audit log');
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toEqual({ href: 'blob:report', download: expect.stringMatching(/^delivery_risk_\d{4}-\d{2}-\d{2}\.csv$/), attached: true });
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:report');
+    expect(document.querySelector('a[download]')).toBeNull();
   });
 
   it('shows the backend reason when a download is refused', async () => {
