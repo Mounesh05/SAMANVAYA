@@ -9,7 +9,7 @@ import { useAuthStore } from '../store/useAuthStore';
 import { PERMISSIONS } from '../auth/permissions';
 
 vi.mock('../api/codeQuality.api', () => ({
-  codeQualityApi: { getRun: vi.fn(), getRunFindings: vi.fn(), getDiscoveredFunctions: vi.fn(), retryAiInterpretation: vi.fn() },
+  codeQualityApi: { getRun: vi.fn(), getRunFindings: vi.fn(), getDiscoveredFunctions: vi.fn(), retryAiInterpretation: vi.fn(), cancelRun: vi.fn() },
 }));
 
 let client;
@@ -134,4 +134,18 @@ it('says a report is incomplete in the header when the AI interpretation is miss
     report_incomplete_reasons: ['ai_interpretation_unavailable:MODEL_UNAVAILABLE'] });
   show();
   expect(await screen.findByText('Report incomplete')).toBeInTheDocument();
+});
+
+it('cancels the requester active analysis and displays the terminal status', async () => {
+  const active = { ...RUN, status: 'running', can_cancel: true, report_status: null };
+  codeQualityApi.getRun.mockResolvedValue(active);
+  codeQualityApi.cancelRun.mockImplementation(async () => {
+    codeQualityApi.getRun.mockResolvedValue({ ...active, status: 'cancelled', can_cancel: false });
+    return { status: 'cancelled' };
+  });
+  show();
+  fireEvent.click(await screen.findByRole('button', { name: 'Cancel analysis' }));
+  expect(await screen.findByText('Cancelled')).toBeVisible();
+  expect(codeQualityApi.cancelRun).toHaveBeenCalledWith('RUN-1');
+  expect(screen.queryByRole('button', { name: 'Cancel analysis' })).not.toBeInTheDocument();
 });

@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { codeQualityApi } from '../../api/codeQuality.api';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Card } from '../../components/common/Card';
@@ -251,8 +251,13 @@ export function RunDetailPage() {
     refetchInterval: (query) => ACTIVE.includes(query.state.data?.status) ? 3000 : false,
   });
 
+  const queryClient = useQueryClient();
+  const cancelRun = useMutation({
+    mutationFn: () => codeQualityApi.cancelRun(runId),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['code-quality-run', runId] }),
+  });
   const discoveryOnly = run?.analysis_scope === 'purpose_discovery' || run?.analysis_level === 'purpose_discovery';
-  const findingsEnabled = Boolean(run) && !run.quality_comparison && !ACTIVE.includes(run.status) && !discoveryOnly;
+  const findingsEnabled = Boolean(run) && !run.quality_comparison && !ACTIVE.includes(run.status) && run.status !== 'cancelled' && !discoveryOnly;
   const params = Object.fromEntries(Object.entries(filters).filter(([, value]) => value));
   const { data: findingsData, isLoading: isFindingsLoading, error: findingsError } = useQuery({
     queryKey: ['code-quality-findings', runId, params, page],
@@ -290,6 +295,12 @@ export function RunDetailPage() {
         badge={<span style={{ color: TONE_COLOR[qualityTone(run)] || 'var(--text-secondary)', fontWeight: 600 }}>{qualityStatus(run)}</span>}
       />
       <ReportStatusNotice run={run} />
+      {run?.can_cancel && <PermissionGuard permission={PERMISSIONS.TRIGGER_CODE_ANALYSIS}>
+        <Button variant="secondary" disabled={cancelRun.isPending} onClick={() => cancelRun.mutate()}>
+          Cancel analysis
+        </Button>
+      </PermissionGuard>}
+      {cancelRun.error && <p role="alert">{cancelRun.error.message || 'Cancellation failed.'}</p>}
       {run?.findings_truncated && <p role="note" style={{ marginTop: 0 }}>
         {`This run detected ${run.findings_detected} findings. Only the ${run.findings_count} highest-priority findings were stored, so lists and filters below cover those ${run.findings_count}. Scores use every detected finding.`}
       </p>}

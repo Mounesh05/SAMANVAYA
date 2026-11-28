@@ -183,8 +183,12 @@ async def compare_revisions(api, project_id, owner, repo, pr, files, triggered_b
     if claimed_run is not None:
         if not expected_org or org != expected_org:
             raise ValueError("The project organization has changed")
-        parent = claimed_run["run_id"]
-    parent_filter = claimed_run if claimed_run is not None else {"_id": parent}
+        initial_claim = claimed_run() if callable(claimed_run) else claimed_run
+        parent = initial_claim["run_id"]
+    def parent_filter():
+        if callable(claimed_run):
+            return claimed_run()
+        return claimed_run if claimed_run is not None else {"_id": parent}
     child_ids = {side: parent + "-" + side for side in ("base", "head")}
     try:
         if claimed_run is None:
@@ -292,9 +296,9 @@ async def compare_revisions(api, project_id, owner, repo, pr, files, triggered_b
                 summary.update(await interpret(dict(summary), head_evidence))
             except Exception:
                 logger.exception("PR comparison interpretation could not be stored for %s", parent)
-        await runs.update_one(parent_filter, {"$set": summary})
+        await runs.update_one(parent_filter(), {"$set": summary})
         return {**summary, "run_id": parent, "child_run_ids": child_ids}, head_evidence
     except (Exception, asyncio.CancelledError):
-        await runs.update_one(parent_filter, {"$set": {"status": "failed", "quality_analysis_status": "failed",
+        await runs.update_one(parent_filter(), {"$set": {"status": "failed", "quality_analysis_status": "failed",
                               "completed_at": now(), "error": "PR quality comparison interrupted"}})
         raise

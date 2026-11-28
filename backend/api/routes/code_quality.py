@@ -268,7 +268,38 @@ async def get_run(run_id: str, user: dict = Depends(get_current_user)):
     # Authorization: verify user has access to the run's repository
     await verify_code_quality_access(user, run.get("repository_id"), run)
     
-    return await _visible_ai_result(run, user)
+    result = await _visible_ai_result(run, user)
+    result["can_cancel"] = _cancellable(result, user)
+    return result
+
+
+def _cancellable(run, user):
+    actor = user.get("employee_id")
+    request = run.get("request")
+    return (bool(actor) and isinstance(request, dict) and request.get("actor_id") == actor
+            and "kind" not in run and run.get("status") in {"pending", "running"})
+
+
+@router.post("/runs/{run_id}/cancel")
+async def cancel_run(run_id: str, user: dict = Depends(require_permission(Permission.TRIGGER_CODE_ANALYSIS))):
+    collection = col(RUNS_COLLECTION)
+    scope = {"run_id": run_id, **code_quality_tenant_filter(user)}
+    run = await collection.find_one(scope)
+    if not run:
+        raise HTTPException(status_code=404, detail="Run not found")
+    await verify_code_quality_access(user, run.get("repository_id"), run)
+    if not _cancellable(run, user):
+        raise HTTPException(status_code=409, detail="This analysis cannot be cancelled")
+    cancelled = await collection.update_one(
+        {**scope, "_id": run["_id"], "request.actor_id": user["employee_id"],
+         "kind": {"$exists": False}, "status": {"$in": ["pending", "running"]}},
+        {"$set": {"status": "cancelled", "quality_analysis_status": "cancelled",
+                  "completed_at": datetime.now(timezone.utc).isoformat()},
+         "$unset": {"claimed_by": "", "lease_expires_at": ""}},
+    )
+    if cancelled.matched_count != 1:
+        raise HTTPException(status_code=409, detail="This analysis is no longer active")
+    return {"run_id": run_id, "status": "cancelled"}
 
 
 @router.post("/runs/{run_id}/ai-retry")
@@ -309,15 +340,30 @@ async def retry_ai_interpretation(run_id: str,
         authority = await resolve_code_authority({"employee_id": user.get("employee_id")}, request["context"],
                                                  operation="code_quality")
         ai_analysis, _, latency_ms = await run_interpretation(authority, request)
+        current = await resolve_code_authority({"employee_id": user.get("employee_id")}, request["context"],
+                                               operation="code_quality")
+        if current.scope != authority.scope:
+            raise HTTPException(status_code=403, detail="Analysis authority changed")
     except HTTPException:
+        authority = None
         ai_analysis = failed_interpretation("AUTHORIZATION_FAILED")
     except Exception:
         ai_analysis = failed_interpretation("AGENT_ADAPTER_FAILED")
     fields = _ai_fields(ai_analysis, authority, request.get("static_reasons"), latency_ms=latency_ms)
     fields["ai_provenance"]["evidence_digest"] = evidence_digest(request)  # the same stored evidence
-    await collection.update_one({"run_id": run_id, "ai_retry_state": "running", "ai_retry_claimed_at": claimed_at},
-                                {"$set": {**fields, "ai_retry_state": "done"}})
-    updated = await collection.find_one({"run_id": run_id}, {"_id": 0})
+    retry_fence = (datetime.now(timezone.utc) - timedelta(seconds=AI_RETRY_LEASE_SECONDS)).isoformat()
+    if claimed_at <= retry_fence:
+        raise HTTPException(status_code=409, detail="The AI interpretation retry lease expired")
+    applied = await collection.update_one(
+        {"run_id": run_id, **code_quality_tenant_filter(user), "status": "completed",
+         "ai_retry_state": "running", "ai_retry_claimed_at": claimed_at, "ai_request": request},
+        {"$set": {**fields, "ai_retry_state": "done"}},
+    )
+    if applied.matched_count != 1:
+        raise HTTPException(status_code=409, detail="The AI interpretation retry is no longer current")
+    updated = await collection.find_one({"run_id": run_id, **code_quality_tenant_filter(user)}, {"_id": 0})
+    if not updated:
+        raise HTTPException(status_code=404, detail="Run not found")
     return await _visible_ai_result(updated, user)
 
 
@@ -342,13 +388,16 @@ async def get_run_findings(
     runs_collection = col(RUNS_COLLECTION)
     run = await runs_collection.find_one({"run_id": run_id, **code_quality_tenant_filter(user)},
                                          {"repository_id": 1, "org_id": 1, "organization_id": 1,
-                                          "findings_detected": 1, "findings_truncated": 1})
+                                          "findings_detected": 1, "findings_truncated": 1, "status": 1})
     if not run:
         raise HTTPException(status_code=404, detail="Run not found")
     
     # Authorization: verify user has access to the run's repository
     await verify_code_quality_access(user, run.get("repository_id"), run)
     
+    if run.get("status") == "cancelled":
+        raise HTTPException(status_code=409, detail="Cancelled analyses have no published findings")
+
     query: dict = {"run_id": {"$eq": run_id, "$not": {"$type": "array"}}, **code_quality_tenant_filter(user),
                    "$or": [{"repository_id": {"$exists": False}},
                            {"repository_id": {"$eq": run["repository_id"], "$not": {"$type": "array"}}}]}
@@ -749,6 +798,12 @@ async def _interpret_quality(body, actor_id, context, evidence, findings, result
     except Exception:
         return failed_interpretation("AGENT_ADAPTER_FAILED"), authority, None, None
     ai_analysis, request, latency_ms = await run_interpretation(authority, request)
+    try:
+        current = await resolve_code_authority({"employee_id": actor_id}, context, operation="code_quality")
+        if current.scope != authority.scope:
+            raise HTTPException(status_code=403, detail="Analysis authority changed")
+    except HTTPException:
+        return failed_interpretation("AUTHORIZATION_FAILED"), None, None, latency_ms
     return ai_analysis, authority, request, latency_ms
 
 
@@ -760,7 +815,8 @@ async def _execute_analysis(run_id, body, actor_id, pinned_revision, expected_or
     collection = col(RUNS_COLLECTION)
     findings_col = col(FINDINGS_COLLECTION)
 
-    owned = jobs.owned(run_id)  # CQ-05: every write is fenced on this process's claim
+    def owned():
+        return jobs.owned(run_id)
 
     try:
         # Load project config
@@ -795,15 +851,21 @@ async def _execute_analysis(run_id, body, actor_id, pinned_revision, expected_or
                 # runs carry none. The signed-in user's authority is checked again here.
                 from domain.services.internal_agent_adapter import resolve_code_authority, failed_interpretation
                 from domain.services.quality_interpretation import interpret_comparison
+                actor = {"employee_id": actor_id}
+                scope = {"project_id": body.repository_id, "commit_sha": pr["head"]["sha"],
+                         "organization_id": expected_org, "repo": owner + "/" + repo}
                 try:
-                    authority = await resolve_code_authority(
-                        {"employee_id": actor_id}, {"project_id": body.repository_id, "commit_sha": pr["head"]["sha"],
-                                                    "organization_id": expected_org}, operation="code_quality")
+                    authority = await resolve_code_authority(actor, scope, operation="code_quality")
+                    interpreted = await interpret_comparison(
+                        summary, head_evidence, authority, body.repository_id, pr["head"]["sha"])
+                    fresh = await resolve_code_authority(actor, scope, operation="code_quality")
+                    if fresh.scope != authority.scope:
+                        raise HTTPException(status_code=403, detail="Analysis authority changed")
+                    return interpreted
                 except HTTPException:
                     from domain.services.quality_advisory import static_reasons_for_comparison
                     return _ai_fields(failed_interpretation("AUTHORIZATION_FAILED"), None,
                                       static_reasons_for_comparison(summary))
-                return await interpret_comparison(summary, head_evidence, authority, body.repository_id, pr["head"]["sha"])
 
             await compare_revisions(
                 github, body.repository_id, owner, repo, pr, files, actor_id,
@@ -841,7 +903,7 @@ async def _execute_analysis(run_id, body, actor_id, pinned_revision, expected_or
                             owner, repo, body.repository_ref or config.get("default_branch") or "main",
                         )
                         revision = commit.get("sha")
-                    await collection.update_one(owned, {"$set": {"commit_sha": revision, "repository": owner + "/" + repo}})
+                    await collection.update_one(owned(), {"$set": {"commit_sha": revision, "repository": owner + "/" + repo}})
                     if body.file_scope == "repository":
                         paths = await github.list_repository_analysis_paths(
                             owner, repo, revision, excluded_paths=project_config.excluded_paths,
@@ -852,7 +914,7 @@ async def _execute_analysis(run_id, body, actor_id, pinned_revision, expected_or
                         )
                     if body.file_scope:
                         if not paths:
-                            await collection.update_one(owned, {"$set": {
+                            await collection.update_one(owned(), {"$set": {
                                 "status": "unsupported",
                                 "quality_analysis_status": "unsupported",
                                 "quality_unavailable_reason": "No supported source files found in the selected scope.",
@@ -866,7 +928,7 @@ async def _execute_analysis(run_id, body, actor_id, pinned_revision, expected_or
                             "is_truncated": len(paths) > MAX_FILES,
                         }
                         paths = paths[:MAX_FILES]
-                        await collection.update_one(owned, {"$set": {"changed_files": paths, **scope_details}})
+                        await collection.update_one(owned(), {"$set": {"changed_files": paths, **scope_details}})
                     sources, diagnostics = await github.fetch_analysis_sources(
                         owner, repo, [{"filename": p} for p in paths], revision, include_context=True, verified_snapshot=True,
                     )
@@ -880,7 +942,7 @@ async def _execute_analysis(run_id, body, actor_id, pinned_revision, expected_or
                     context.update(source_files={}, source_diagnostics=[{"kind": "connected_source_unavailable"}])
         if body.analysis_level == "purpose_discovery":
             discovery = await cq_service.discover_functions(paths, context)
-            await collection.update_one(owned, {"$set": {
+            await collection.update_one(owned(), {"$set": {
                 "status": "failed" if discovery.status == "unavailable" else "completed",
                 "analysis_scope": "purpose_discovery", "quality_analysis_status": "not_run",
                 "ai_status": "not_applicable", "report_status": "not_a_quality_report",
@@ -914,7 +976,14 @@ async def _execute_analysis(run_id, body, actor_id, pinned_revision, expected_or
         stored_findings = await store_findings(findings_col, run_id, body.repository_id,
                                                context["organization_id"], findings)
 
-        # Update baseline with this run's metrics
+        # Publish the run before it contributes metrics to future baselines.
+        published = await collection.update_one(owned(), {"$set": {
+            **result, "completed_at": datetime.now(timezone.utc).isoformat(), **stored_findings,
+            **_ai_fields(ai_analysis, authority, static_reasons_for_run(result, truncated=bool(scope_details.get("is_truncated"))),
+                         ai_request, ai_latency),
+        }})
+        if not published.matched_count:
+            return
         if baseline is not None and result["quality_score"] is not None and not scope_details.get("is_truncated"):
             metrics = {
                 "files_changed": float(evidence.files_analyzed),
@@ -931,24 +1000,9 @@ async def _execute_analysis(run_id, body, actor_id, pinned_revision, expected_or
                 metrics["test_coverage"] = evidence.testing.coverage_percentage
             await baseline.update_baseline(body.repository_id, metrics)
 
-        # Update run document with final results
-        now = datetime.now(timezone.utc).isoformat()
-        await collection.update_one(
-            owned,
-            {
-                "$set": {
-                    **result,
-                    "completed_at": now,
-                    **stored_findings,
-                    **_ai_fields(ai_analysis, authority, static_reasons_for_run(result, truncated=bool(scope_details.get("is_truncated"))),
-                                 ai_request, ai_latency),
-                }
-            },
-        )
-
     except Exception as e:
         await collection.update_one(
-            owned,
+            owned(),
             {
                 "$set": {
                     "status": "failed",

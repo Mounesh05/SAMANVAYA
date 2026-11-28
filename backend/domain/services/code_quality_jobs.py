@@ -53,7 +53,10 @@ def slots() -> asyncio.Semaphore:
 
 def owned(run_id):
     """Filter that matches a run only while this process still owns its claim."""
-    return {"run_id": run_id, "claimed_by": INSTANCE_ID, "status": "running"}
+    now = _iso()
+    return {"run_id": run_id, "claimed_by": INSTANCE_ID, "status": "running",
+            "lease_expires_at": {"$gt": now},
+            "$or": [{"work_deadline": {"$gt": now}}, {"work_deadline": {"$exists": False}}]}
 
 
 def active_filter(org_id):
@@ -86,8 +89,14 @@ async def run_with_lease(collection, run_id, work):
     async def heartbeat():
         while not task.done():
             await asyncio.sleep(HEARTBEAT_SECONDS)
-            if not task.done() and not await renew(collection, run_id):
-                logger.warning("Code-quality run %s lost its lease; stopping", run_id)
+            if task.done():
+                return
+            try:
+                renewed = await renew(collection, run_id)
+            except Exception:
+                logger.warning("Code-quality run %s could not renew its lease", run_id)
+                renewed = False
+            if not renewed:
                 task.cancel()
                 return
 

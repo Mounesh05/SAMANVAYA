@@ -250,6 +250,24 @@ async def test_ai_retry_reuses_the_stored_evidence_and_completes_the_report(repo
 
 
 @pytest.mark.anyio
+async def test_ai_retry_rechecks_authority_before_publishing(repository_client, monkeypatch):
+    from fastapi import HTTPException
+
+    client, _, _, db = repository_client
+    await _failed_run(db)
+    resolve, interpret = _model(monkeypatch, completed(analysis="Private model result."))
+    resolve.side_effect = [resolve.return_value, HTTPException(403, "Membership revoked")]
+    response = await client.post(f"{BASE}/runs/RUN-AI/ai-retry")
+    assert response.status_code == 200
+    interpret.assert_awaited_once()
+    assert resolve.await_count == 2
+    stored = await db.code_quality_runs.find_one({"run_id": "RUN-AI"})
+    assert stored["quality_score"] == 90 and stored["report_status"] == "partial"
+    assert stored["ai_analysis"]["errors"] == ["AUTHORIZATION_FAILED"]
+    assert stored["ai_analysis"]["analysis"] is None
+
+
+@pytest.mark.anyio
 async def test_ai_retry_is_bounded(repository_client, monkeypatch):
     client, _, _, db = repository_client
     await _failed_run(db, ai_attempts=3)

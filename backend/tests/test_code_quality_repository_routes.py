@@ -294,3 +294,30 @@ async def test_legacy_intake_requires_files_or_pr(repository_client):
     response = await client.post(f"{BASE}/analyze", json={"repository_id": "P"})
     assert response.status_code == 422
     assert response.json()["detail"] == "At least one real changed file is required"
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("status", ["pending", "running"])
+async def test_owner_can_cancel_quality_run_and_fence_late_results(repository_client, status):
+    from domain.services import code_quality_jobs as jobs
+
+    client, user, _, db = repository_client
+    run_id = "RUN-CANCEL"
+    path = f"{BASE}/runs/{run_id}"
+    await db.code_quality_runs.insert_one({"run_id": run_id, "repository_id": "P", "org_id": "ORG",
+        "status": "pending", "request": {"actor_id": user["employee_id"]}})
+    if status == "running":
+        assert await jobs.claim(db.code_quality_runs, run_id)
+    user["employee_id"] = "QA-OTHER"
+    assert (await client.post(path + "/cancel")).status_code == 409
+    user["org_id"] = "FOREIGN"
+    assert (await client.post(path + "/cancel")).status_code == 404
+    user.update(employee_id="QA-1", org_id="ORG")
+    assert (await client.get(path)).json()["can_cancel"] is True
+    assert (await client.post(path + "/cancel")).json() == {"run_id": run_id, "status": "cancelled"}
+    assert (await client.post(path + "/cancel")).status_code == 409
+    assert (await client.get(path + "/findings")).status_code == 409
+    assert not await jobs.claim(db.code_quality_runs, run_id)
+    late = await db.code_quality_runs.update_one(jobs.owned(run_id), {"$set": {"status": "completed"}})
+    assert late.matched_count == 0
+    report = (await client.get(path)).json()
+    assert report["status"] == "cancelled" and not report["can_cancel"]

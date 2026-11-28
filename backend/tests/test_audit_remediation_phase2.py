@@ -508,3 +508,16 @@ async def test_ai01_model_latency_is_recorded_without_content():
     assert summary["calls"] == 2 and summary["ok"] == 1 and summary["timeouts"] == 1
     assert set(summary) == {"calls", "ok", "timeouts", "errors", "p50_seconds", "p95_seconds", "max_seconds"}
     model_metrics.reset()
+
+async def test_cq05_expired_claim_cannot_renew_or_publish(mock_db, monkeypatch):
+    from datetime import timedelta
+    from domain.services import code_quality_jobs as jobs
+
+    start = jobs._now()
+    monkeypatch.setattr(jobs, "_now", lambda: start)
+    runs = mock_db.code_quality_runs
+    await runs.insert_one({"run_id": "EXPIRING", "status": "pending"})
+    assert await jobs.claim(runs, "EXPIRING")
+    monkeypatch.setattr(jobs, "_now", lambda: start + timedelta(seconds=jobs.LEASE_SECONDS))
+    assert not await jobs.renew(runs, "EXPIRING")
+    assert not (await runs.update_one(jobs.owned("EXPIRING"), {"$set": {"status": "completed"}})).matched_count

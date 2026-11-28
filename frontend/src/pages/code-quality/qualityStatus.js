@@ -50,6 +50,6 @@ export function qualityStatus(run = {}) {
     return allFiles ? 'Analyzed with measurement gaps' : 'Partially analyzed';
   }
   return ({pending: 'Queued', running: 'Analyzing', analyzing: 'Analyzing', completed: 'Completed',
-    failed: 'Failed', unsupported: 'Unsupported', superseded: 'Superseded',
+    failed: 'Failed', cancelled: 'Cancelled', unsupported: 'Unsupported', superseded: 'Superseded',
     insufficient_evidence: 'Insufficient evidence'})[run.status] || 'Status unavailable';
 }

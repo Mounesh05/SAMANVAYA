@@ -9,6 +9,8 @@ export const codeQualityApi = {
     return apiClient.get(`/code-quality/runs/${runId}`);
   },
 
+  cancelRun: (runId) => apiClient.post(`/code-quality/runs/${runId}/cancel`),
+
   // CQ-30: retry only the AI interpretation of a finished report.
   retryAiInterpretation: async (runId) => {
     return apiClient.post(`/code-quality/runs/${runId}/ai-retry`);
