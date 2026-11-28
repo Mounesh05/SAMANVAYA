@@ -321,3 +321,20 @@ async def test_owner_can_cancel_quality_run_and_fence_late_results(repository_cl
     assert late.matched_count == 0
     report = (await client.get(path)).json()
     assert report["status"] == "cancelled" and not report["can_cancel"]
+
+@pytest.mark.anyio
+async def test_concurrent_quality_admission_is_bounded_and_cancel_releases_capacity(repository_client, monkeypatch):
+    import asyncio
+    from core.config import settings
+
+    client, _, _, _ = repository_client
+    monkeypatch.setattr(settings, "CODE_QUALITY_MAX_PENDING_PER_ORG", 2)
+    monkeypatch.setattr(code_quality, "_run_analysis", AsyncMock())
+    body = {"repository_id": "P", "changed_files": ["src/app.py"]}
+    attempts = await asyncio.gather(*(client.post(f"{BASE}/analyze", json=body) for _ in range(8)))
+    admitted = [response for response in attempts if response.status_code == 202]
+    assert len(admitted) == 2
+    assert sum(response.status_code == 429 for response in attempts) == 6
+    run_id = admitted[0].json()["run_id"]
+    assert (await client.post(f"{BASE}/runs/{run_id}/cancel")).status_code == 200
+    assert (await client.post(f"{BASE}/analyze", json=body)).status_code == 202

@@ -296,9 +296,10 @@ async def compare_revisions(api, project_id, owner, repo, pr, files, triggered_b
                 summary.update(await interpret(dict(summary), head_evidence))
             except Exception:
                 logger.exception("PR comparison interpretation could not be stored for %s", parent)
-        await runs.update_one(parent_filter(), {"$set": summary})
+        await runs.update_one(parent_filter(), {"$set": summary, "$unset": {"quality_queue_slot": ""}})
         return {**summary, "run_id": parent, "child_run_ids": child_ids}, head_evidence
     except (Exception, asyncio.CancelledError):
         await runs.update_one(parent_filter(), {"$set": {"status": "failed", "quality_analysis_status": "failed",
-                              "completed_at": now(), "error": "PR quality comparison interrupted"}})
+                              "completed_at": now(), "error": "PR quality comparison interrupted"},
+                              "$unset": {"quality_queue_slot": ""}})
         raise

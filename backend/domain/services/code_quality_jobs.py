@@ -14,9 +14,12 @@ Recovery (at startup and every RECOVERY_INTERVAL_SECONDS):
 """
 
 import asyncio
+import hashlib
 import logging
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
+
+from pymongo.errors import DuplicateKeyError
 
 from core.config import settings
 
@@ -62,6 +65,39 @@ def owned(run_id):
 def active_filter(org_id):
     return {"org_id": org_id, "kind": {"$exists": False}, "status": {"$in": ["pending", "running"]},
             "work_deadline": {"$gt": _iso()}}
+
+
+async def admit(collection, document):
+    """Insert into a Mongo-enforced organization slot or report a full queue."""
+    await collection.create_index("quality_queue_slot", unique=True, sparse=True)
+    org = document["org_id"]
+    prefix = hashlib.sha256(org.encode("utf-8")).hexdigest()
+    slots = [f"{prefix}:{i}" for i in range(settings.CODE_QUALITY_MAX_PENDING_PER_ORG)]
+    # Free expired slots even if the recovery loop has not ticked.
+    await collection.update_many(
+        {"org_id": org, "quality_queue_slot": {"$in": slots},
+         "status": {"$in": ["pending", "running"]}, "work_deadline": {"$lte": _iso()}},
+        {"$set": {"status": "failed", "quality_analysis_status": "failed", "error": DEADLINE,
+                  "completed_at": _iso()}, "$unset": {"quality_queue_slot": ""}},
+    )
+    limit = len(slots)
+    while slots:
+        outside_slots = await collection.count_documents({
+            **active_filter(org), "quality_queue_slot": {"$nin": slots},
+        })
+        allowed = max(0, limit - outside_slots)
+        if allowed >= len(slots):
+            break
+        slots = slots[:allowed]
+    for slot in slots:
+        try:
+            await collection.insert_one({**document, "quality_queue_slot": slot})
+            return True
+        except DuplicateKeyError:
+            # An exact reanalysis may be idempotent even while the queue is full.
+            if await collection.find_one({"_id": document["_id"]}, {"_id": 1}):
+                raise
+    return False
 
 
 async def claim(collection, run_id) -> bool:
@@ -121,10 +157,10 @@ async def recover_once(collection, dispatch):
     interrupted = await collection.update_many(
         {"kind": {"$exists": False}, "status": "running", "claimed_by": {"$exists": True},
          "lease_expires_at": {"$lt": _iso(now)}},
-        {"$set": {**failed, "error": INTERRUPTED}})
+        {"$set": {**failed, "error": INTERRUPTED}, "$unset": {"quality_queue_slot": ""}})
     expired = await collection.update_many(
         {"kind": {"$exists": False}, "status": {"$in": ["pending", "running"]}, "work_deadline": {"$lte": _iso(now)}},
-        {"$set": {**failed, "error": DEADLINE}})
+        {"$set": {**failed, "error": DEADLINE}, "$unset": {"quality_queue_slot": ""}})
     rows = await collection.find(
         {"kind": {"$exists": False}, "status": "pending", "request": {"$exists": True},
          "created_at": {"$lt": _iso(now - timedelta(seconds=PENDING_GRACE_SECONDS))},

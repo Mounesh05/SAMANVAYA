@@ -24,7 +24,6 @@ from typing import Any, Dict, List, Optional, Literal
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from core.config import settings
 from core.database import col
 from core.dependencies import get_current_user, require_permission
 from core.permissions import Permission
@@ -149,10 +148,6 @@ async def start_analysis(
         update={"repository_id": repository_id, "changed_files": changed_files}
     )
 
-    # CQ-05: bounded intake per organisation; waiting work is never unbounded.
-    if await col(RUNS_COLLECTION).count_documents(jobs.active_filter(user.get("org_id"))) >= settings.CODE_QUALITY_MAX_PENDING_PER_ORG:
-        raise HTTPException(429, "Too many analyses are already waiting or running for your organisation. Retry shortly.")
-
     run_id = f"RUN-{uuid.uuid4().hex[:12].upper()}"
     pinned_revision = None
     if body.reanalysis_of:
@@ -186,6 +181,7 @@ async def start_analysis(
 
     # Create the run record in PENDING state
     run_doc = {
+        "_id": run_id,
         "run_id": run_id,
         "repository_id": repository_id,
         "pr_number": body.pr_number,
@@ -228,7 +224,8 @@ async def start_analysis(
     if body.reanalysis_of:
         run_doc.update(_id=run_id, reanalysis_of=body.reanalysis_of, commit_sha=pinned_revision)
     try:
-        await collection.insert_one(run_doc)
+        if not await jobs.admit(collection, run_doc):
+            raise HTTPException(429, "Too many analyses are already waiting or running for your organisation. Retry shortly.")
     except DuplicateKeyError:
         existing = await collection.find_one({"_id": run_id, "repository_id": repository_id, **code_quality_tenant_filter(user)})
         if not existing:
@@ -295,7 +292,7 @@ async def cancel_run(run_id: str, user: dict = Depends(require_permission(Permis
          "kind": {"$exists": False}, "status": {"$in": ["pending", "running"]}},
         {"$set": {"status": "cancelled", "quality_analysis_status": "cancelled",
                   "completed_at": datetime.now(timezone.utc).isoformat()},
-         "$unset": {"claimed_by": "", "lease_expires_at": ""}},
+         "$unset": {"claimed_by": "", "lease_expires_at": "", "quality_queue_slot": ""}},
     )
     if cancelled.matched_count != 1:
         raise HTTPException(status_code=409, detail="This analysis is no longer active")
@@ -709,6 +706,7 @@ async def _visible_ai_result(run, user):
 def analysis_scope(run):
     """Read-time metadata for historical discovery snapshots; never rewrite them."""
     result = dict(run)
+    result.pop("quality_queue_slot", None)
     result.pop("analyzer_evidence", None)
     result.pop("ai_request", None)  # server-side AI input, kept only for the bounded retry
     if expired(run):
@@ -746,7 +744,7 @@ async def _run_analysis(run_id: str, body: AnalyzeRequest, profile: Any, actor_i
             except (TimeoutError, asyncio.CancelledError) as exc:
                 await collection.update_one(jobs.owned(run_id),
                     {"$set": {"status": "failed", "quality_analysis_status": "failed", "error": "Quality worker interrupted or timed out",
-                              "completed_at": datetime.now(timezone.utc).isoformat()}})
+                              "completed_at": datetime.now(timezone.utc).isoformat()}, "$unset": {"quality_queue_slot": ""}})
                 if isinstance(exc, asyncio.CancelledError):
                     raise
     finally:
@@ -921,7 +919,7 @@ async def _execute_analysis(run_id, body, actor_id, pinned_revision, expected_or
                                 "source_selection_count": 0,
                                 "changed_files": [],
                                 "completed_at": datetime.now(timezone.utc).isoformat(),
-                            }})
+                            }, "$unset": {"quality_queue_slot": ""}})
                             return
                         scope_details = {
                             "source_selection_count": len(paths),
@@ -948,7 +946,7 @@ async def _execute_analysis(run_id, body, actor_id, pinned_revision, expected_or
                 "ai_status": "not_applicable", "report_status": "not_a_quality_report",
                 "function_discovery": discovery.model_dump(mode="json"), "commit_sha": context.get("commit_sha"),
                 "completed_at": datetime.now(timezone.utc).isoformat(),
-            }})
+            }, "$unset": {"quality_queue_slot": ""}})
             return
         evidence = await cq_service.analyze_pr(
             changed_files=paths,
@@ -981,7 +979,7 @@ async def _execute_analysis(run_id, body, actor_id, pinned_revision, expected_or
             **result, "completed_at": datetime.now(timezone.utc).isoformat(), **stored_findings,
             **_ai_fields(ai_analysis, authority, static_reasons_for_run(result, truncated=bool(scope_details.get("is_truncated"))),
                          ai_request, ai_latency),
-        }})
+        }, "$unset": {"quality_queue_slot": ""}})
         if not published.matched_count:
             return
         if baseline is not None and result["quality_score"] is not None and not scope_details.get("is_truncated"):
@@ -1008,6 +1006,7 @@ async def _execute_analysis(run_id, body, actor_id, pinned_revision, expected_or
                     "status": "failed",
                     "error": str(e)[:500],
                     "completed_at": datetime.now(timezone.utc).isoformat(),
-                }
+                },
+                "$unset": {"quality_queue_slot": ""},
             },
         )
