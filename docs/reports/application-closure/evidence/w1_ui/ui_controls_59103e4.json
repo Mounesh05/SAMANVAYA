@@ -1,0 +1,249 @@
+{
+  "method": "w1-ui-mutation-controls-v1",
+  "tree_unchanged": true,
+  "controls": [
+    {
+      "control": "standalone gets a comparison table",
+      "file": "src/pages/algorithm-intelligence/AnalysisReport.jsx",
+      "rows": {
+        "UI-01": {
+          "exit_code": 1,
+          "failed_tests": [
+            "\u00d7 UI-01 a single new function shows one standalone card with no comparison vocabulary 270ms"
+          ]
+        },
+        "UI-04": {
+          "exit_code": 1,
+          "failed_tests": [
+            "\u00d7 UI-04 two unrelated algorithms are independent cards without a competitor table 205ms"
+          ]
+        }
+      },
+      "status": "CAUGHT"
+    },
+    {
+      "control": "alternatives shown with previous/current labels",
+      "file": "src/pages/algorithm-intelligence/ReportSections.jsx",
+      "rows": {
+        "UI-03": {
+          "exit_code": 1,
+          "failed_tests": [
+            "\u00d7 UI-03 same-revision alternatives use their real names and declare no winner before eligibility 242ms"
+          ]
+        }
+      },
+      "status": "CAUGHT"
+    },
+    {
+      "control": "unknown bound shown as a fake value",
+      "file": "src/pages/algorithm-intelligence/AnalysisReport.jsx",
+      "rows": {
+        "UI-05": {
+          "exit_code": 1,
+          "failed_tests": [
+            "\u00d7 UI-05 no recognised pattern and unresolved costs are stated as unknown, with no invented metric 82ms"
+          ]
+        }
+      },
+      "status": "CAUGHT"
+    },
+    {
+      "control": "blocked benchmark hides the review action",
+      "file": "src/pages/algorithm-intelligence/AnalysisReport.jsx",
+      "rows": {
+        "UI-06": {
+          "exit_code": 1,
+          "failed_tests": [
+            "\u00d7 UI-06 a missing approved contract keeps static and AI findings and blocks the benchmark with a review action 216ms"
+          ]
+        }
+      },
+      "status": "CAUGHT"
+    },
+    {
+      "control": "retry offered without the attempt limit",
+      "file": "src/pages/algorithm-intelligence/AlgorithmAdvisory.jsx",
+      "rows": {
+        "UI-07": {
+          "exit_code": 1,
+          "failed_tests": [
+            "\u00d7 UI-07 the retry is withheld after three attempts and for historical reports 41ms"
+          ]
+        }
+      },
+      "status": "CAUGHT"
+    },
+    {
+      "control": "first measured candidate declared the winner",
+      "file": "src/pages/code-quality/DecisionResults.jsx",
+      "rows": {
+        "UI-03": {
+          "exit_code": 1,
+          "failed_tests": [
+            "\u00d7 UI-03 same-revision alternatives use their real names and declare no winner before eligibility 1200ms"
+          ]
+        },
+        "UI-08": {
+          "exit_code": 1,
+          "failed_tests": [
+            "\u00d7 UI-08 a fast candidate with wrong output is ineligible and is never the speed winner 183ms"
+          ]
+        },
+        "UI-12": {
+          "exit_code": 1,
+          "failed_tests": [
+            "\u00d7 UI-12 missing or incompatible measurements give a neutral verdict and no comparison delta 1203ms"
+          ]
+        }
+      },
+      "status": "CAUGHT"
+    },
+    {
+      "control": "truncation warning removed",
+      "file": "src/pages/algorithm-intelligence/AnalysisReport.jsx",
+      "rows": {
+        "UI-09": {
+          "exit_code": 1,
+          "failed_tests": [
+            "\u00d7 UI-09 truncated source retrieval carries a coverage warning and no full-coverage claim 169ms"
+          ]
+        }
+      },
+      "status": "CAUGHT"
+    },
+    {
+      "control": "role guard bypassed",
+      "file": "src/auth/RoleGuard.jsx",
+      "rows": {
+        "UI-10": {
+          "exit_code": 1,
+          "failed_tests": [
+            "\u00d7 UI-10 the same deep link sends a role without engineering access to its own dashboard 1011ms"
+          ]
+        }
+      },
+      "status": "CAUGHT"
+    },
+    {
+      "control": "empty run invents a reason-free placeholder function",
+      "file": "src/pages/algorithm-intelligence/AnalysisReport.jsx",
+      "rows": {
+        "UI-11": {
+          "exit_code": 1,
+          "failed_tests": [
+            "\u00d7 UI-11 no supported source gives an empty reason and no invented function 75ms"
+          ]
+        }
+      },
+      "status": "CAUGHT"
+    },
+    {
+      "control": "foreign project report accepted",
+      "file": "src/pages/algorithm-intelligence/RepositoryAnalysis.jsx",
+      "rows": {
+        "UI-13": {
+          "exit_code": 1,
+          "failed_tests": [
+            "\u00d7 UI-13 a foreign or missing run shows the same refusal and nothing about the run 1148ms"
+          ]
+        }
+      },
+      "status": "CAUGHT"
+    },
+    {
+      "control": "failed benchmark request falls back to cache",
+      "file": "src/pages/algorithm-intelligence/AnalysisReport.jsx",
+      "rows": {
+        "UI-13": {
+          "exit_code": 1,
+          "failed_tests": [
+            "\u00d7 UI-13 a refused benchmark request shows no cached measurement 1082ms"
+          ]
+        }
+      },
+      "status": "CAUGHT"
+    },
+    {
+      "control": "algorithm panel nested back into Code Quality",
+      "file": "src/pages/code-quality/CodeQualityPage.jsx",
+      "rows": {
+        "UI-15": {
+          "exit_code": 1,
+          "failed_tests": [
+            "\u00d7 UI-15 the Code Quality page keeps its findings and offers Algorithm Intelligence as a link only 147ms"
+          ]
+        }
+      },
+      "status": "CAUGHT"
+    },
+    {
+      "control": "navigation item removed",
+      "file": "src/components/layout/Sidebar.jsx",
+      "rows": {
+        "UI-16": {
+          "exit_code": 1,
+          "failed_tests": [
+            "\u00d7 UI-16 Algorithm Intelligence is its own navigation item and route, separate from Code Quality 133ms"
+          ]
+        }
+      },
+      "status": "CAUGHT"
+    },
+    {
+      "control": "refresh loses the section",
+      "file": "src/pages/algorithm-intelligence/AlgorithmIntelligencePage.jsx",
+      "rows": {
+        "UI-16": {
+          "exit_code": 1,
+          "failed_tests": [
+            "\u00d7 UI-16 a refreshed workspace URL restores the section and project, and history is scoped to it 1034ms",
+            "\u00d7 UI-16 choosing a section and project is recorded in the URL and Back returns to the previous view 1104ms",
+            "\u00d7 UI-16 a section and a project chosen in quick succession are both kept 1089ms"
+          ]
+        }
+      },
+      "status": "CAUGHT"
+    },
+    {
+      "control": "section and project read from the last render",
+      "file": "src/pages/algorithm-intelligence/AlgorithmIntelligencePage.jsx",
+      "rows": {
+        "UI-16": {
+          "exit_code": 1,
+          "failed_tests": [
+            "\u00d7 UI-16 a section and a project chosen in quick succession are both kept 1093ms"
+          ]
+        }
+      },
+      "status": "CAUGHT"
+    },
+    {
+      "control": "sibling panels share a key",
+      "file": "src/pages/algorithm-intelligence/AlgorithmIntelligencePage.jsx",
+      "rows": {
+        "UI-16": {
+          "exit_code": 1,
+          "failed_tests": [
+            "\u00d7 UI-16 the analyses view for one project renders its source and PR panels without a key collision 58ms"
+          ]
+        }
+      },
+      "status": "CAUGHT"
+    },
+    {
+      "control": "raw JSON evidence restored",
+      "file": "src/pages/code-quality/DecisionResults.jsx",
+      "rows": {
+        "UI-17": {
+          "exit_code": 1,
+          "failed_tests": [
+            "\u00d7 UI-17 a fully populated report is a concise overview with expandable evidence and no raw JSON 268ms"
+          ]
+        }
+      },
+      "status": "CAUGHT"
+    }
+  ],
+  "caught": 17,
+  "total": 17
+}

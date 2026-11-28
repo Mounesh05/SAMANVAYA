@@ -1,0 +1,43 @@
+{
+  "method": "w1-ui-browser-v1",
+  "rows": ["AL2-UI-14", "AL2-UI-16"],
+  "how": "Built-in browser pane (Chromium) against the project's own Vite dev server from the candidate worktree, with /api proxied to evidence/w1_ui/browser_stub.mjs on 127.0.0.1. Signed in through the real login page; the stub does not check credentials and returns a QA profile with the backend-parity permission fixture. Measurements were read in the page with the browser tool's inspection script and are transcribed here from its outputs.",
+  "viewport": "360x780 device emulation (mobile)",
+  "stub_requests": "browser_stub_requests.jsonl (107 requests, all to the local stub; no other backend was contacted)",
+  "defects_found_in_browser": [
+    {"id": "DEF-W1-57", "what": "Overview grid widened the page to 397px at 360px: a long function name (resolve_dependency_order_with_cycle_detection) had no wrap point and set the grid track width", "fix": "AlgorithmIntelligence.css: single minmax(0,1fr) column for .ai-review; headings, dd and summary wrap anywhere"},
+    {"id": "DEF-W1-58", "what": "The standalone report route (/algorithm-intelligence/pr/:id) rendered unstyled and 413px wide: its module never imported the workspace stylesheets, which only loaded when the workspace page had been visited", "fix": "RepositoryAnalysis.jsx imports CodeQuality.css and AlgorithmIntelligence.css"},
+    {"id": "DEF-W1-59", "what": "Section and project were component state only: refresh returned to Analyses with no project and Back could not return to an earlier section", "fix": "Section and project are held in the URL (useSearchParams); changes build on the latest requested URL so quick successive choices keep both"},
+    {"id": "DEF-W1-60", "what": "React reported duplicate sibling key 'P1' on Analyses with a project selected (source panel and PR panel shared the key)", "fix": "Distinct keys 'source:<id>' and 'pr:<id>'"}
+  ],
+  "after_fixes": {
+    "report_sections_at_360": {
+      "workspace_embedded_report": "Overview, Complexity, Benchmarks, Validation & constraints, AI, Evidence for both functions: innerWidth 360, document scrollWidth 360 (12/12)",
+      "standalone_report_route": "the same 12 views on /algorithm-intelligence/pr/PRI-4?project=P1: 360/360 (12/12); the long function name wraps",
+      "comparison_table": "wide table scrolls inside .ai-table-wrap (client 258px, content 883px, overflow-x auto); the page itself does not scroll sideways",
+      "other_views": "Experiments, Requirements, History (P1 and P2) and /code-quality: 360/360"
+    },
+    "keyboard_focus": "Real Tab key presses from the page: Refresh report, Overview, Complexity, Benchmarks, Validation & constraints, AI, Evidence, Find function, Function, Limitations summary, in that order; each matched :focus-visible with a visible ring (solid 1.6px outline) and was fully on screen",
+    "navigation": [
+      {"step": "open menu at 360px, choose Algorithm Intelligence (separate from Code Quality)", "url": "/algorithm-intelligence", "section": "Analyses"},
+      {"step": "choose History, then TaskFlow", "url": "/algorithm-intelligence?section=History&project=P1", "section": "History", "project": "P1", "history": ["ALG-P1-1"]},
+      {"step": "reload the same URL", "url": "/algorithm-intelligence?section=History&project=P1", "section": "History", "project": "P1", "history": ["ALG-P1-1"]},
+      {"step": "choose Analyses", "url": "/algorithm-intelligence?section=Analyses&project=P1", "section": "Analyses", "project": "P1"},
+      {"step": "open the PR #4 report", "url": "/algorithm-intelligence/pr/PRI-4?project=P1", "report": "acme/taskflow-dependency-scheduler · PR #4"},
+      {"step": "Back", "url": "/algorithm-intelligence?section=Analyses&project=P1", "section": "Analyses", "project": "P1"},
+      {"step": "Back", "url": "/algorithm-intelligence?section=History&project=P1", "section": "History", "project": "P1", "history": ["ALG-P1-1"]},
+      {"step": "open History for Billing directly", "url": "/algorithm-intelligence?section=History&project=P2", "history": ["ALG-P2-1"], "note": "only the selected project's history is shown"},
+      {"step": "/code-quality", "observed": "Open Algorithm Intelligence link present; no algorithm report rendered"}
+    ],
+    "console_errors": "none in a fresh tab across Analyses (P1), the report route and /code-quality"
+  },
+  "screenshots": {
+    "browser_360_navigation_menu.jpg": "mobile menu with Code Quality and Algorithm Intelligence as separate items",
+    "browser_360_history_after_reload.jpg": "History for TaskFlow restored after reloading the URL",
+    "browser_360_report_page_after_fix.jpg": "standalone report route at 360px after the DEF-W1-58/57 fixes, function name wrapped"
+  },
+  "limitations": [
+    "The backend is a local stub, not the SAMANVAYA API: sign-in is not verified and data are fixtures. Live authenticated routes against a running stack were not exercised (no disposable stack in this package).",
+    "Chromium device emulation only; no physical phone or other browser engine."
+  ]
+}

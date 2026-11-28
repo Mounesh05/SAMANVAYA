@@ -1,0 +1,204 @@
+{
+  "method": "w1-ui-row-runner-v1",
+  "rows": {
+    "AL2-UI-01": {
+      "status": "PASS",
+      "passed": 3,
+      "tests": [
+        "src/tests/w1AlgorithmUiRows.test.jsx :: UI-01 a single new function shows one standalone card with no comparison vocabulary",
+        "src/tests/prAlgorithmIntelligence.test.jsx :: does not render an artificial comparison table for a standalone algorithm",
+        "src/tests/prAlgorithmIntelligence.test.jsx :: does not show measured comparison for a standalone candidate"
+      ],
+      "problems": []
+    },
+    "AL2-UI-02": {
+      "status": "PASS",
+      "passed": 3,
+      "tests": [
+        "src/tests/w1AlgorithmUiRows.test.jsx :: UI-02 a genuine base/head replacement names both revisions and keeps the validated comparison in scope",
+        "src/tests/prAlgorithmIntelligence.test.jsx :: shows previous and current findings side by side when a predecessor exists",
+        "src/tests/prAlgorithmIntelligence.test.jsx :: shows measured deltas only with eligible comparable metrics"
+      ],
+      "problems": []
+    },
+    "AL2-UI-03": {
+      "status": "PASS",
+      "passed": 1,
+      "tests": [
+        "src/tests/w1AlgorithmUiRows.test.jsx :: UI-03 same-revision alternatives use their real names and declare no winner before eligibility"
+      ],
+      "problems": []
+    },
+    "AL2-UI-04": {
+      "status": "PASS",
+      "passed": 1,
+      "tests": [
+        "src/tests/w1AlgorithmUiRows.test.jsx :: UI-04 two unrelated algorithms are independent cards without a competitor table"
+      ],
+      "problems": []
+    },
+    "AL2-UI-05": {
+      "status": "PASS",
+      "passed": 2,
+      "tests": [
+        "src/tests/w1AlgorithmUiRows.test.jsx :: UI-05 no recognised pattern and unresolved costs are stated as unknown, with no invented metric",
+        "src/tests/prAlgorithmIntelligence.test.jsx :: states plainly when no bound could be established instead of showing an empty value"
+      ],
+      "problems": []
+    },
+    "AL2-UI-06": {
+      "status": "PASS",
+      "passed": 2,
+      "tests": [
+        "src/tests/w1AlgorithmUiRows.test.jsx :: UI-06 a missing approved contract keeps static and AI findings and blocks the benchmark with a review action",
+        "src/tests/prAlgorithmIntelligence.test.jsx :: marks superseded revisions as historical and retains missing-contract evidence"
+      ],
+      "problems": []
+    },
+    "AL2-UI-07": {
+      "status": "PASS",
+      "passed": 2,
+      "tests": [
+        "src/tests/w1AlgorithmUiRows.test.jsx :: UI-07 an unavailable model leaves static results intact, marks the report incomplete and offers an AI-only retry",
+        "src/tests/w1AlgorithmUiRows.test.jsx :: UI-07 the retry is withheld after three attempts and for historical reports"
+      ],
+      "problems": []
+    },
+    "AL2-UI-08": {
+      "status": "PASS",
+      "passed": 1,
+      "tests": [
+        "src/tests/w1AlgorithmUiRows.test.jsx :: UI-08 a fast candidate with wrong output is ineligible and is never the speed winner"
+      ],
+      "problems": []
+    },
+    "AL2-UI-09": {
+      "status": "PASS",
+      "passed": 2,
+      "tests": [
+        "src/tests/w1AlgorithmUiRows.test.jsx :: UI-09 truncated source retrieval carries a coverage warning and no full-coverage claim",
+        "src/tests/w1AlgorithmUiRows.test.jsx :: UI-09 the PR list states partial coverage for the same run"
+      ],
+      "problems": []
+    },
+    "AL2-UI-10": {
+      "status": "PASS",
+      "passed": 2,
+      "tests": [
+        "src/tests/w1AlgorithmUiRows.test.jsx :: UI-10 a Code Quality discovery links to its authorised Algorithm Intelligence report with only the recorded data",
+        "src/tests/w1AlgorithmUiRows.test.jsx :: UI-10 the same deep link sends a role without engineering access to its own dashboard"
+      ],
+      "problems": []
+    },
+    "AL2-UI-11": {
+      "status": "PASS",
+      "passed": 1,
+      "tests": [
+        "src/tests/w1AlgorithmUiRows.test.jsx :: UI-11 no supported source gives an empty reason and no invented function"
+      ],
+      "problems": []
+    },
+    "AL2-UI-12": {
+      "status": "PASS",
+      "passed": 3,
+      "tests": [
+        "src/tests/w1AlgorithmUiRows.test.jsx :: UI-12 missing or incompatible measurements give a neutral verdict and no comparison delta",
+        "src/tests/prAlgorithmIntelligence.test.jsx :: does not compute deltas when the decision reports incomparable methodologies",
+        "src/tests/prAlgorithmIntelligence.test.jsx :: does not compare tradeoff-only measurements from different runtimes"
+      ],
+      "problems": []
+    },
+    "AL2-UI-13": {
+      "status": "PASS",
+      "passed": 5,
+      "tests": [
+        "src/tests/w1AlgorithmUiRows.test.jsx :: UI-13 a foreign or missing run shows the same refusal and nothing about the run",
+        "src/tests/w1AlgorithmUiRows.test.jsx :: UI-13 a refused benchmark request shows no cached measurement",
+        "src/tests/prAlgorithmIntelligence.test.jsx :: does not display cached successful findings after project access is refused",
+        "src/tests/prAlgorithmIntelligence.test.jsx :: does not show a cached comparison after its evidence request is refused",
+        "src/tests/algorithmWorkspace.test.jsx :: never offers self-approval and never displays another project record"
+      ],
+      "problems": []
+    },
+    "AL2-UI-15": {
+      "status": "PASS",
+      "passed": 5,
+      "tests": [
+        "src/tests/w1AlgorithmUiRows.test.jsx :: UI-15 the Code Quality page keeps its findings and offers Algorithm Intelligence as a link only",
+        "src/tests/w1AlgorithmUiRows.test.jsx :: UI-15 Code Quality function discovery has no nested algorithm panel or algorithm request",
+        "src/tests/w1AlgorithmUiRows.test.jsx :: UI-15 behavioural validation history moved to the report, loads on request and stays project scoped",
+        "src/tests/codeQualityScope.test.jsx :: shows partial tools and unavailable coverage with recorded findings",
+        "src/tests/codeQualityScope.test.jsx :: does not replace retrieval failures with zero findings"
+      ],
+      "problems": []
+    },
+    "AL2-UI-16": {
+      "status": "PASS",
+      "passed": 6,
+      "tests": [
+        "src/tests/w1AlgorithmUiRows.test.jsx :: UI-16 Algorithm Intelligence is its own navigation item and route, separate from Code Quality",
+        "src/tests/w1AlgorithmUiRows.test.jsx :: UI-16 a refreshed workspace URL restores the section and project, and history is scoped to it",
+        "src/tests/w1AlgorithmUiRows.test.jsx :: UI-16 choosing a section and project is recorded in the URL and Back returns to the previous view",
+        "src/tests/w1AlgorithmUiRows.test.jsx :: UI-16 a section and a project chosen in quick succession are both kept",
+        "src/tests/w1AlgorithmUiRows.test.jsx :: UI-16 the analyses view for one project renders its source and PR panels without a key collision",
+        "src/tests/algorithmIntelligenceAccess.test.js :: does not depend on the Code Quality permission"
+      ],
+      "problems": []
+    },
+    "AL2-UI-17": {
+      "status": "PASS",
+      "passed": 2,
+      "tests": [
+        "src/tests/w1AlgorithmUiRows.test.jsx :: UI-17 a fully populated report is a concise overview with expandable evidence and no raw JSON",
+        "src/tests/w1AlgorithmUiRows.test.jsx :: UI-17 separators render as middle dots, not question marks"
+      ],
+      "problems": []
+    },
+    "AL2-REG-01 (frontend part)": {
+      "status": "PASS",
+      "vitest_exit": 0,
+      "vitest": {
+        "numTotalTests": 540,
+        "numPassedTests": 540,
+        "numFailedTests": 0,
+        "numPendingTests": 0,
+        "numTodoTests": 0,
+        "numTotalTestSuites": 151,
+        "numFailedTestSuites": 0
+      },
+      "oxlint_exit": 0,
+      "oxlint_errors": 0,
+      "oxlint_warnings": [
+        "src/auth/AuthContext.jsx:5:14: react(only-export-components)",
+        "src/components/common/Toast.jsx:61:17: react(only-export-components)",
+        "src/pages/algorithm-intelligence/FunctionFixtures.jsx:25:17: react(only-export-components)",
+        "src/pages/algorithm-intelligence/FunctionFixtures.jsx:9:14: react(only-export-components)",
+        "src/pages/algorithm-intelligence/ReportSections.jsx:11:14: react(only-export-components)",
+        "src/pages/algorithm-intelligence/ReportSections.jsx:13:14: react(only-export-components)",
+        "src/pages/algorithm-intelligence/ReportSections.jsx:16:14: react(only-export-components)",
+        "src/pages/algorithm-intelligence/ReportSections.jsx:3:14: react(only-export-components)",
+        "src/pages/algorithm-intelligence/ReportSections.jsx:7:14: react(only-export-components)",
+        "src/pages/code-quality/AIInterpretation.jsx:38:17: react(only-export-components)",
+        "src/pages/evaluation/AIEvaluationPage.jsx:67:7: react(set-state-in-effect)",
+        "src/pages/github/GitHubSyncPage.jsx:55:7: react(set-state-in-effect)",
+        "src/pages/performance/PerformancePage.jsx:101:7: react(set-state-in-effect)",
+        "src/pages/qa/QADashboardPage.jsx:42:17: react(only-export-components)",
+        "src/routes/home.jsx:18:31: eslint(no-control-regex)",
+        "src/routes/home.jsx:21:17: react(only-export-components)",
+        "src/routes/home.jsx:32:17: react(only-export-components)",
+        "src/tests/cqPhase1Tabs.test.jsx:104:11: eslint(no-unused-vars)",
+        "src/tests/cqPhase1Tabs.test.jsx:104:24: eslint(no-unused-vars)",
+        "src/tests/cqPhase1Tabs.test.jsx:104:37: eslint(no-unused-vars)",
+        "src/tests/cqPhase1Tabs.test.jsx:104:48: eslint(no-unused-vars)",
+        "src/tests/cqPhase1Tabs.test.jsx:104:63: eslint(no-unused-vars)",
+        "src/tests/utils/test-utils.jsx:48:1: react(only-export-components)"
+      ],
+      "build_exit": 0,
+      "build_lines": [
+        "dist/assets/ErrorState-Qs4L5nJn.js                      1.33 kB \u2502 gzip:   0.72 kB",
+        "\u2713 built in 1.22s",
+        "[INEFFECTIVE_DYNAMIC_IMPORT] src/pages/error/NotFoundPage.jsx is dynamically imported by src/routes/index.jsx but also statically imported by src/routes/home.jsx, dynamic import will not move module into another chunk."
+      ]
+    }
+  }
+}

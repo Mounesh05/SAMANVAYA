@@ -198,6 +198,35 @@ Nothing here is a PASS unless the row's own evidence says so. Historical results
 - **Limitation (SAFE-06):** the candidate source stays on the benchmark run after completion. It is excluded from every read.
 - **Backend suite at `18615d6`:** 4834 passed, 0 failed, 133 skipped (the skips include the opt-in Docker tests, which ran separately: 212 passed). Ruff runtime checks are clean (RCPT-W1-33).
 
+### Checkpoint W1-t, `59103e4`
+- **Scope:** the frontend rows AL2-UI-01..17 and AL2-REG-01 (mode F).
+- **Tests:** `w1AlgorithmUiRows.test.jsx` has 27 tests, one or more per row. They render the shipped report, the run page behind its role guard, the workspace and the Code Quality pages, with the API mocked at the adapter.
+- **Row runner (`evidence/w1_ui/run_ui_rows.py`):**
+  - Runs the whole vitest suite once and maps exact test titles to rows. A missing, failed or skipped test fails its row.
+  - Also runs oxlint and the production build.
+- **Controls (`run_ui_controls.py`):**
+  - 17 source mutations are each caught by every row they name, and the tree is unchanged afterwards.
+  - Mutations include: a winner taken from the first candidate, a bypassed role guard, a cache fallback after refusal, raw JSON restored, a section read from a stale render, and a duplicate key.
+  - Seven of the new tests also fail on the pre-fix UI.
+- **Browser (AL2-UI-14, AL2-UI-16):**
+  - The project's Vite dev server ran in the browser pane at 360x780, with `/api` on a local stub that does not check sign-in.
+  - Measured 24 report views plus 5 other views for page overflow.
+  - Checked focus with real Tab presses, and reload and Back through report → Analyses → History.
+  - Every request went to the stub (`browser_stub_requests.jsonl`).
+- **Fixes:** DEF-W1-52..60.
+  - Separators and raw JSON.
+  - Revision labels, and the review action for a blocked benchmark.
+  - The compatibility panel moved out of Code Quality.
+  - Found in the browser: 360px overflow from long names, the report route without its stylesheets, section and project lost on refresh and Back, and a duplicate sibling key.
+- **Evidence:**
+  - Rows 16/16 vitest-mapped PASS plus UI-14 from the browser.
+  - Frontend 540/540 passed, oxlint at baseline, build OK.
+  - Backend: 4834 passed, 133 skipped (the opt-in Docker and real-Mongo tests; 0 failed); Ruff E9/F63/F7/F82 clean; Bandit with the CI blocking flags (-ll -iii, tests excluded) exit 0, no findings.
+- **Limitations:**
+  - The browser rows used a stub backend, not a live authenticated stack.
+  - pip-audit was not run because it needs an external service.
+  - The real-Mongo tests are still not run.
+
 ### Independent golden run (`evidence/w1_goldens/`)
 
 Sources are written per language for this check. Verdicts compare exponent maps, not strings.
@@ -230,7 +259,7 @@ Remaining abstentions:
 
 ### Open in W1 (next actions, in order)
 1. **Live W1 verification:** rebuild the API image from the candidate and run Algorithm Intelligence on a real PR in the disposable stack. Blocked by EXT-02 (and EXT-04 for the AI path).
-2. **Remaining W1 rows:** F (AL2-UI-01..17, AL2-REG-01), R (AL-23, AL-25) and L (AL-18, AL-19, AL-24, AL2-LIVE-01..08; EXT-02/EXT-04 for the live PR and AI paths). SEM-11 and SEM-12 await EXT-03.
+2. **Remaining W1 rows:** R (AL-23, AL-25) and L (AL-18, AL-19, AL-24, AL2-LIVE-01..08; EXT-02/EXT-04 for the live PR and AI paths). SEM-11 and SEM-12 await EXT-03.
 
 ## Not started in this checkpoint
 - G1: Phase 1 blockers. BASE-06 and CQ-27 need the owner (EXT-01). CQ-50 needs a read-only token on the machine (EXT-02). CQ-48 is local work, still to do.
