@@ -581,6 +581,8 @@ class Analyzer:
                     if value and value.kind in SEQUENCES and (
                         node.get("op") or name in _names(node.get("value"))
                     ):
+                        if value.kind == "str":
+                            raise _Abort("String growth in a loop requires an allocation model and operand length bounds.")
                         raise _Abort("A loop rebuilds a collection from its previous value; growth is unbounded by the current model.")
             if node.get("k") == "call":
                 callee = node.get("callee") or {}

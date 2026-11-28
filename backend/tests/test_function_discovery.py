@@ -72,7 +72,10 @@ def test_bfs_structure_suggests_reachability_never_shortest_paths(extension, sou
         assert conclusion.evidence_refs and set(conclusion.evidence_refs) <= refs
         assert conclusion.method == METHOD and conclusion.source_revision == "head-sha"
         assert conclusion.missing_information
-    assert "confidence" not in function.model_dump_json()
+    payload = function.model_dump()
+    semantic_cost = payload["structure"].pop("semantic_cost")
+    assert semantic_cost["confidence"] in (None, "low", "medium", "high")
+    assert "confidence" not in str(payload)
 
 
 @pytest.mark.parametrize("extension,source", [("py", PY_BFS.replace("pop(0)", "pop()")),
