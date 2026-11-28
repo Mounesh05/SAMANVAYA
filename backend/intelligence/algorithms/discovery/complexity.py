@@ -9,6 +9,7 @@ reviewer can audit it without trusting a number.
 from __future__ import annotations
 
 import ast
+import builtins
 from dataclasses import dataclass, field
 
 METHOD = "static-ast-complexity-v1"
@@ -270,6 +271,8 @@ class Context:
     unknown_reasons: list = field(default_factory=list)
     evidence_lines: list = field(default_factory=list)  # (line, kind) hints for evidence refs
     refinements: list = field(default_factory=list)
+    self_name: str = ""                                 # the function being costed
+    summaries: dict = field(default_factory=dict)       # id(call) -> (time, space) of a resolved callee
 
     def note(self, text):
         if text not in self.derivation:
@@ -303,6 +306,31 @@ class Context:
         self.dims[name] = term
         self.bindings[letter] = label or name
         return term
+
+
+@dataclass
+class _CallContext(Context):
+    """Context for a resolved callee: each formal parameter's size is the size of
+    the caller's argument, resolved lazily in the caller's context, so a summary
+    introduces no dimension of its own."""
+    caller: object = None
+    actuals: dict = field(default_factory=dict)          # formal -> argument expression
+
+    def size(self, name, label=None, measure="length"):
+        if isinstance(name, str) and name not in self.elements:
+            root, sep, rest = name.partition(":")
+            if root in self.actuals:
+                actual = self.actuals[root]
+                if not sep:
+                    if isinstance(actual, ast.Name):
+                        return self.caller.size(actual.id, measure=measure)
+                    if measure == "magnitude":
+                        return _magnitude(actual, self.caller)
+                    return collection_size(actual, self.caller)
+                if isinstance(actual, ast.Name) and actual.id not in self.caller.elements:
+                    return self.caller.size(actual.id + sep + rest, (label or name).replace(root, actual.id, 1))
+                return UNK(f"an element of argument '{root}' has no input-level size")
+        return super().size(name, label, measure)
 
 
 _ANNOTATION_KINDS = (
@@ -529,27 +557,139 @@ def comprehension_cost(expr, ctx, depth):
     return body
 
 
+_SUMMARY_BLOCKERS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda, ast.Yield, ast.YieldFrom,
+                     ast.Await, ast.Global, ast.Nonlocal)
+_DYNAMIC_NAMESPACE = frozenset({"globals", "exec", "eval", "setattr", "vars", "__import__"})
+
+
+def resolvable_functions(module):
+    """Module-level functions a bare-name call resolves to (state ``resolved_local``).
+
+    A function qualifies only when it is a synchronous, undecorated top-level
+    definition bound exactly once in the module and never declared ``global``
+    elsewhere. Any dynamic namespace write (``globals()``, ``exec``, ``setattr``)
+    disables resolution for the whole module. Everything else stays unresolved.
+    """
+    if not isinstance(module, ast.Module):
+        return {}
+    counts = {}
+    for item in ast.walk(module):
+        if isinstance(item, ast.Call) and isinstance(item.func, ast.Name) and item.func.id in _DYNAMIC_NAMESPACE:
+            return {}
+    for statement in module.body:
+        pending = [statement]
+        while pending:
+            current = pending.pop()
+            names = []
+            if isinstance(current, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                names.append(current.name)
+            elif isinstance(current, ast.Name) and isinstance(current.ctx, (ast.Store, ast.Del)):
+                names.append(current.id)
+            elif isinstance(current, ast.alias):
+                names.append((current.asname or current.name).split(".")[0])
+            elif isinstance(current, ast.ExceptHandler) and current.name:
+                names.append(current.name)
+            elif isinstance(current, (ast.MatchAs, ast.MatchStar)) and current.name:
+                names.append(current.name)
+            elif isinstance(current, ast.MatchMapping) and current.rest:
+                names.append(current.rest)
+            for name in names:
+                counts[name] = counts.get(name, 0) + 1
+            if isinstance(current, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                pending.extend(current.decorator_list)
+                continue   # a nested scope's locals are not module bindings
+            if isinstance(current, ast.Lambda):
+                continue
+            pending.extend(ast.iter_child_nodes(current))
+    declared_global = {n for item in ast.walk(module) if isinstance(item, ast.Global) for n in item.names}
+    return {statement.name: statement for statement in module.body
+            if isinstance(statement, ast.FunctionDef) and not statement.decorator_list
+            and counts.get(statement.name) == 1 and statement.name not in declared_global}
+
+
+def _call_summary(node, ctx):
+    """(time, space) of a call to a resolved module-level function, computed once."""
+    key = id(node)
+    if key not in ctx.summaries:
+        ctx.summaries[key] = _summarise_call(node, ctx)
+    return ctx.summaries[key]
+
+
+def _summarise_call(node, ctx):
+    """Cost the callee's body with each parameter bound to its argument's size.
+
+    The summary abstains when the call does not bind every parameter positionally,
+    when the callee is reached recursively or nests more than three helpers, when it
+    contains a nested scope, generator, await or global declaration, when it rebinds
+    or may modify a parameter (the caller's sizes would change), or when its cost
+    depends on a size no argument determines.
+    """
+    label = node.func.id
+    callee = ctx.functions[label]
+    formal = [*callee.args.posonlyargs, *callee.args.args]
+
+    def refuse(reason):
+        ctx.unknown(reason)
+        return UNK(reason), UNK(reason)
+
+    if (callee.args.vararg or callee.args.kwarg or callee.args.kwonlyargs or node.keywords
+            or any(isinstance(argument, ast.Starred) for argument in node.args) or len(node.args) != len(formal)):
+        return refuse(f"Call to '{label}' at line {node.lineno} does not bind every parameter positionally")
+    if label in ctx.active_calls or label == ctx.self_name:
+        return refuse(f"'{label}' is reached recursively at line {node.lineno}; no call summary is derived")
+    if len(ctx.active_calls) >= 3:
+        return refuse(f"Call summaries are limited to three nested helpers (line {node.lineno})")
+    if any(isinstance(item, _SUMMARY_BLOCKERS) for statement in callee.body for item in ast.walk(statement)):
+        return refuse(f"'{label}' contains a nested scope, generator, await or global declaration; "
+                      f"no call summary is derived")
+    names = [parameter.arg for parameter in formal]
+    local = _locally_bound_names(callee)
+    for statement in callee.body:
+        for item in ast.walk(statement):
+            if isinstance(item, ast.Name) and item.id in names and isinstance(item.ctx, (ast.Store, ast.Del)):
+                return refuse(f"'{label}' rebinds its parameter '{item.id}'; no call summary is derived")
+        if _may_mutate(set(names), statement, summarised=frozenset(ctx.functions) - local):
+            return refuse(f"'{label}' may modify an argument, which would change the caller's sizes")
+    annotations = {parameter.arg: ast.unparse(parameter.annotation) if parameter.annotation else ""
+                   for parameter in formal}
+    nested = _CallContext(parameters=annotations, shadowed=local,
+                          functions={k: v for k, v in ctx.functions.items() if k not in local},
+                          active_calls=(*ctx.active_calls, ctx.self_name, label), heap_module=ctx.heap_module,
+                          self_name=label, caller=ctx, actuals=dict(zip(names, node.args)))
+    for parameter, actual in zip(formal, node.args):
+        kind = annotation_kind(annotations[parameter.arg]) or (
+            ctx.kinds.get(actual.id) if isinstance(actual, ast.Name) else None)
+        if kind:
+            nested.kinds[parameter.arg] = kind
+    try:
+        _index_parents(callee)
+        _bind_local_kinds(callee, nested)
+        _bind_copied_sizes(callee, nested)
+        time = block_cost(callee.body, nested)
+        space, _ = _space(callee, nested)
+    except (RecursionError, ValueError, TypeError, AttributeError):  # pragma: no cover - defensive
+        return refuse(f"The body of '{label}' could not be summarised")
+    if nested.bindings:
+        return refuse(f"The cost of '{label}' depends on a size that none of its arguments determines")
+    for assumption in nested.assumptions:
+        ctx.assume(assumption)
+    if time[0] == "unknown" or space[0] == "unknown":
+        for reason in nested.unknown_reasons:
+            ctx.unknown(f"in '{label}': {reason}")
+    if time[0] != "unknown":
+        for note in nested.derivation:
+            ctx.note(note)
+        ctx.note(f"Line {node.lineno} calls '{label}' (defined at line {callee.lineno}); its body is costed with "
+                 f"each parameter bound to the size of its argument.")
+    return time, space
+
+
 def _operation_cost(node, ctx, depth=0):
     label = _call_label(node) or ""
     tail = label.rsplit(".", 1)[-1]
     receiver = node.func.value if isinstance(node.func, ast.Attribute) else None
-    if label in ctx.functions:
-        callee = ctx.functions[label]
-        formal = [*callee.args.posonlyargs, *callee.args.args]
-        if (callee.decorator_list or callee.args.vararg or callee.args.kwarg or callee.args.kwonlyargs
-                or node.keywords or len(formal) != len(node.args) or label in ctx.active_calls
-                or len(ctx.active_calls) >= 3 or len(callee.body) != 1 or not isinstance(callee.body[0], ast.Return)):
-            return UNK(f"Body or signature of '{label}' exceeds the supported call summary")
-        nested = Context(parameters={p.arg: "" for p in formal}, shadowed=ctx.shadowed | {p.arg for p in formal},
-                         functions=ctx.functions, active_calls=(*ctx.active_calls, label), heap_module=ctx.heap_module)
-        nested.dims = {p.arg: collection_size(arg, ctx) for p, arg in zip(formal, node.args)}
-        result = expression_cost(callee.body[0].value, nested, depth=depth + 1)
-        if set(nested.bindings):
-            return UNK(f"'{label}' depends on an unbound dimension")
-        for assumption in nested.assumptions:
-            ctx.assume(assumption)
-        ctx.note(f"Line {node.lineno} uses the body of '{label}' at line {callee.lineno} with substituted arguments.")
-        return result
+    if label in ctx.functions and receiver is None:
+        return _call_summary(node, ctx)[0]
     if receiver is None and label in ctx.shadowed:
         return UNK(f"'{label}' is shadowed and cannot use a built-in cost")
     if receiver is not None and tail not in {"heapify", "heappop", "heappush"}:
@@ -931,12 +1071,14 @@ _READ_ONLY_BUILTINS = frozenset({"len", "abs", "min", "max", "sum", "sorted", "l
                                  "int", "float", "str", "repr", "hash", "id", "any", "all", "zip"})
 
 
-def _may_mutate(names, statement):
+def _may_mutate(names, statement, summarised=frozenset()):
     """Whether ``statement`` might change a collection named in ``names``.
 
     A non-read-only method on it, a keyed store or delete, an augmented store, or
     passing it to any call other than a read-only builtin all count as possible
-    mutation. Nothing is assumed about a call whose body is not visible.
+    mutation. Nothing is assumed about a call whose body is not visible. Calls to
+    ``summarised`` functions are exempt only because their own summary refuses
+    (and the cost becomes unknown) when they may modify a parameter.
     """
     for node in ast.walk(statement):
         if isinstance(node, ast.Call):
@@ -945,7 +1087,8 @@ def _may_mutate(names, statement):
                     and func.attr not in _READ_ONLY_METHODS):
                 return True
             passed = {a.id for a in [*node.args, *(k.value for k in node.keywords)] if isinstance(a, ast.Name)}
-            if passed & names and not (isinstance(func, ast.Name) and func.id in _READ_ONLY_BUILTINS):
+            if passed & names and not (isinstance(func, ast.Name)
+                                       and (func.id in _READ_ONLY_BUILTINS or func.id in summarised)):
                 return True
         if (isinstance(node, ast.Subscript) and isinstance(node.ctx, (ast.Store, ast.Del))
                 and isinstance(node.value, ast.Name) and node.value.id in names):
@@ -1565,7 +1708,10 @@ def estimate(node, name, facts=(), parameter_annotations=None, language="python"
     parameters = {arg.arg: "" for arg in (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs)} if isinstance(
         node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)) else {}
     parameters.update(parameter_annotations or {})
-    context = Context(parameters=parameters, shadowed=_locally_bound_names(node) | set(parameters))
+    context = Context(parameters=parameters, shadowed=_locally_bound_names(node) | set(parameters), self_name=name)
+    module = getattr(node, "_analysis_module", None)
+    context.functions = {key: value for key, value in resolvable_functions(module).items()
+                         if key not in context.shadowed and key != name and value is not node}
     for parameter, annotation in context.parameters.items():
         kind = annotation_kind(annotation)
         if kind:
@@ -1746,6 +1892,16 @@ def _space(node, ctx):
                 if isinstance(value, (ast.List, ast.Tuple)):
                     allocation = MUL(collection_size(value, ctx), collection_size(count, ctx))
                     break
+        if (isinstance(current, ast.Call) and isinstance(current.func, ast.Name)
+                and current.func.id in ctx.functions):
+            callee_space = _call_summary(current, ctx)[1]
+            if callee_space != C(1):
+                # A summary's allocation may be returned and retained, so it is charged per call.
+                for trips in loops:
+                    callee_space = MUL(trips, callee_space) if trips[0] != "unknown" else UNK(trips[1])
+                terms.append(callee_space)
+                notes.append(f"Call at line {current.lineno} to '{current.func.id}' allocates "
+                             f"{render(callee_space) if callee_space[0] != 'unknown' else 'an unknown amount'}.")
         opaque = _opaque_callee(current, ctx)
         if opaque:
             terms.append(UNK(f"call to '{opaque}' at line {current.lineno} may allocate an unknown amount"))
@@ -1792,9 +1948,12 @@ def _opaque_callee(current, ctx):
         return None
     func = current.func
     if isinstance(func, ast.Name):
-        if func.id in ctx.functions:
+        if func.id in ctx.functions or func.id == ctx.self_name:
             return None
-        return func.id if func.id in ctx.parameters or func.id in ctx.shadowed else None
+        if func.id in ctx.parameters or func.id in ctx.shadowed:
+            return func.id
+        # A free name that is not a builtin resolves to code whose body is not visible.
+        return None if func.id in _BUILTIN_NAMES else func.id
     if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
         receiver = func.value.id
         if receiver in ctx.kinds:
@@ -1804,6 +1963,7 @@ def _opaque_callee(current, ctx):
     return None
 
 
+_BUILTIN_NAMES = frozenset(dir(builtins))
 _MATERIALIZING_BUILTINS = frozenset({"list", "set", "tuple", "frozenset", "sorted", "dict"})
 
 
