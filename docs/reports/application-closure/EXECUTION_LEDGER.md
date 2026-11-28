@@ -182,6 +182,22 @@ Nothing here is a PASS unless the row's own evidence says so. Historical results
 - **Status:** the 23 rows **PASS** in mode U.
   - CORE-05 limitation: with unknown production limits, the task-level label for a single candidate reads CONDITIONAL_COMPARISON.
 
+### Checkpoint W1-s, `18615d6`
+- **Scope:** the safety rows AL-21, AL-22 and AL2-SAFE-01..06 (mode S).
+  - **Runner (`evidence/w1_safe/run_safe_rows.py`):** uses the same rules as the core runner. It runs with the host Docker socket and refuses to start unless the Docker tests are enabled.
+  - **Worker images:** checked byte-identical to the candidate's worker files.
+- **New tests:**
+  - Injection and privacy: a PR source carries an injection comment and a secret marker, and every model request is captured. Attacker-shaped model answers are rejected.
+  - Sandbox probes inside real containers.
+  - A seven-role approval and activation matrix, with a source scan for code that turns execution on.
+- **Controls:** run outside the sandbox, every probe gives the unsafe answer. The flag scan finds the tests' own overrides.
+- **Fix:** DEF-W1-51 corrects the approval refusal message, which named the CEO although the CEO cannot approve. Behaviour is unchanged.
+- **Correction to W1-r:** CORE-05 was not "previously untested". `test_approved_new_function_uses_one_candidate_without_comparison` already covered one candidate and completion. The W1-r test adds the decision checks (no winner, eligibility only) and the static-only cases; the core runner now maps both, and the row is re-run at `18615d6`.
+- **Evidence:** 8/8 rows PASS with no skips (`safe_rows_18615d6.json`). 212 opt-in Docker tests passed (202 existing plus the 10 new probes). Core rows are 23/23 at `18615d6`.
+- **Not run:** the two real-Mongo tests (they need a disposable mongod).
+- **Limitation (SAFE-06):** the candidate source stays on the benchmark run after completion. It is excluded from every read.
+- **Backend suite at `18615d6`:** 4834 passed, 0 failed, 133 skipped (the skips include the opt-in Docker tests, which ran separately: 212 passed). Ruff runtime checks are clean (RCPT-W1-33).
+
 ### Independent golden run (`evidence/w1_goldens/`)
 
 Sources are written per language for this check. Verdicts compare exponent maps, not strings.
@@ -214,7 +230,7 @@ Remaining abstentions:
 
 ### Open in W1 (next actions, in order)
 1. **Live W1 verification:** rebuild the API image from the candidate and run Algorithm Intelligence on a real PR in the disposable stack. Blocked by EXT-02 (and EXT-04 for the AI path).
-2. **Remaining W1 rows:** S (AL-21, AL-22, AL2-SAFE-01..06), F (AL2-UI-01..17, AL2-REG-01), R (AL-23, AL-25) and L (AL-18, AL-19, AL-24, AL2-LIVE-01..08; EXT-02/EXT-04 for the live PR and AI paths). SEM-11 and SEM-12 await EXT-03.
+2. **Remaining W1 rows:** F (AL2-UI-01..17, AL2-REG-01), R (AL-23, AL-25) and L (AL-18, AL-19, AL-24, AL2-LIVE-01..08; EXT-02/EXT-04 for the live PR and AI paths). SEM-11 and SEM-12 await EXT-03.
 
 ## Not started in this checkpoint
 - G1: Phase 1 blockers. BASE-06 and CQ-27 need the owner (EXT-01). CQ-50 needs a read-only token on the machine (EXT-02). CQ-48 is local work, still to do.

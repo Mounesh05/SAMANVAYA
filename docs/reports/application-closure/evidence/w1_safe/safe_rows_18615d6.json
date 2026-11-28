@@ -1,0 +1,146 @@
+{
+ "method": "w1-safe-row-runner-v1",
+ "rows": {
+  "AL-21": {
+   "errors": 0,
+   "failed": 0,
+   "passed": 5,
+   "selectors": [
+    "tests/test_pr_algorithm_intelligence.py::test_approval_unblocks_same_revision_without_replaying_a_duplicate",
+    "tests/test_pr_algorithm_intelligence.py::test_approval_queues_new_revision_without_mutating_original",
+    "tests/test_pr_algorithm_intelligence.py::test_duplicate_delivery_and_concurrent_claim_do_not_duplicate_benchmarks",
+    "tests/test_w1_advisory_retry_routes.py::test_benchmark_retry_of_the_same_evidence_does_not_call_the_model_again",
+    "tests/test_behavioral_compatibility.py::test_changed_datasets_or_source_cannot_reuse_approved_validation"
+   ],
+   "skipped": 0,
+   "status": "PASS",
+   "unresolved": []
+  },
+  "AL-22": {
+   "errors": 0,
+   "failed": 0,
+   "passed": 6,
+   "selectors": [
+    "tests/test_behavioral_compatibility_api.py::test_contracts_and_runs_do_not_cross_organization_boundaries",
+    "tests/test_algorithm_stabilization.py::test_function_contract_approval_from_a_different_current_organization_is_not_resolved",
+    "tests/test_algorithm_stabilization.py::test_requirement_approval_from_a_different_current_organization_is_not_enforced",
+    "tests/test_requirement_discovery.py::test_stale_fingerprint_and_superseded_revision_never_enforced",
+    "tests/test_algorithm_requirement_lifecycle.py::test_revoke_preserves_approval_but_removes_authority",
+    "tests/test_algorithm_requirement_lifecycle.py::test_review_independence_and_stale_fingerprint"
+   ],
+   "skipped": 0,
+   "status": "PASS",
+   "unresolved": []
+  },
+  "AL2-SAFE-01": {
+   "errors": 0,
+   "failed": 0,
+   "passed": 10,
+   "selectors": [
+    "tests/test_w1_injection_and_privacy.py::test_no_model_request_carries_source_or_injected_text",
+    "tests/test_w1_injection_and_privacy.py::test_attacker_shaped_model_answers_are_rejected",
+    "tests/test_w1_injection_and_privacy.py::test_benchmark_explanation_prompt_carries_no_source",
+    "tests/test_algorithm_agent.py::test_rejects_new_factual_claims",
+    "tests/test_algorithm_agent.py::test_valid_advice_and_unknown_reference",
+    "tests/test_algorithm_agent.py::test_exact_reference_with_false_observation_or_unrelated_action",
+    "tests/test_algorithm_runner.py::test_too_many_candidates_and_entrypoint_injection"
+   ],
+   "skipped": 0,
+   "status": "PASS",
+   "unresolved": []
+  },
+  "AL2-SAFE-02": {
+   "errors": 0,
+   "failed": 0,
+   "passed": 90,
+   "selectors": [
+    "tests/test_algorithm_benchmark_api.py::test_foreign_run_is_indistinguishable_from_a_missing_run",
+    "tests/test_intel_v4_tenant_lookup.py::test_foreign_run_looks_exactly_like_a_missing_run",
+    "tests/test_algorithm_benchmark_api.py::test_foreign_project_is_indistinguishable_from_a_missing_project",
+    "tests/test_algorithm_benchmark_api.py::test_missing_user_org_cannot_access_tenant_evidence",
+    "tests/test_algorithm_benchmark_api.py::test_project_authorization_on_all_evidence_paths",
+    "tests/test_w1_advisory_retry_routes.py::test_benchmark_retry_of_another_organisations_run_is_not_found",
+    "tests/test_w1_advisory_retry_routes.py::test_pr_retry_for_another_organisation_is_not_found",
+    "tests/test_w1_incremental_discovery.py::test_reuse_is_scoped_to_one_tenant",
+    "tests/test_algorithm_stabilization.py::test_legacy_recommendation_route_cannot_bypass_algorithm_organization_scope",
+    "tests/test_pr_algorithm_workflow_api.py::test_mapped_algorithm_history_needs_no_manual_project_id_and_stays_tenant_scoped"
+   ],
+   "skipped": 0,
+   "status": "PASS",
+   "unresolved": []
+  },
+  "AL2-SAFE-03": {
+   "errors": 0,
+   "failed": 0,
+   "passed": 21,
+   "selectors": [
+    "tests/test_w1_sandbox_probes_docker.py::test_python_probe_finds_the_boundary_closed",
+    "tests/test_w1_sandbox_probes_docker.py::test_node_probe_finds_the_boundary_closed",
+    "tests/test_w1_sandbox_probes_docker.py::test_a_memory_blow_up_ends_the_run_not_the_host",
+    "tests/test_algorithm_runner.py::test_security_flags_stdin_fixed_image_and_schema",
+    "tests/test_algorithm_runner.py::test_timeout_kills_client_and_force_removes_container",
+    "tests/test_algorithm_runner.py::test_cancellation_force_removes_container_and_propagates",
+    "tests/test_algorithm_runner.py::test_unknown_fields_cannot_select_image_or_reach_worker",
+    "tests/test_w1_non_executing_extraction.py::test_the_parser_process_gets_no_server_secrets",
+    "tests/test_algorithm_runner.py::test_trusted_sorting_fixtures_inside_docker_only",
+    "tests/test_algorithm_runner.py::test_every_sample_is_validated_inside_docker"
+   ],
+   "skipped": 0,
+   "status": "PASS",
+   "unresolved": []
+  },
+  "AL2-SAFE-04": {
+   "errors": 0,
+   "failed": 0,
+   "passed": 16,
+   "selectors": [
+    "tests/test_algorithm_benchmark_service.py::test_expired_lease_fails_without_replay",
+    "tests/test_algorithm_benchmark_service.py::test_cancel_while_queued_releases_lease",
+    "tests/test_algorithm_benchmark_service.py::test_cancel_queued_duplicate_does_not_fail_running_owner",
+    "tests/test_pr_algorithm_intelligence.py::test_cancellation_releases_existing_benchmark_lease",
+    "tests/test_algorithm_benchmark_service.py::test_execute_terminal_failures_release_lease",
+    "tests/test_pr_algorithm_intelligence.py::test_new_head_gets_new_analysis_and_stale_run_never_publishes",
+    "tests/test_pr_algorithm_intelligence.py::test_head_change_while_worker_runs_retains_history_without_recommendation",
+    "tests/test_w1_advisory_retry_routes.py::test_pr_retry_drops_an_advisory_whose_revision_changed_during_inference",
+    "tests/test_pr_algorithm_intelligence.py::test_worker_failures_are_terminal_and_do_not_create_replacement_recommendations"
+   ],
+   "skipped": 0,
+   "status": "PASS",
+   "unresolved": []
+  },
+  "AL2-SAFE-05": {
+   "errors": 0,
+   "failed": 0,
+   "passed": 34,
+   "selectors": [
+    "tests/test_w1_config_and_approval_authority.py::test_execution_and_ai_drafts_are_off_by_default",
+    "tests/test_w1_config_and_approval_authority.py::test_no_application_code_switches_execution_on",
+    "tests/test_w1_config_and_approval_authority.py::test_starting_a_run_fails_closed_while_execution_is_off",
+    "tests/test_w1_config_and_approval_authority.py::test_a_policy_write_needs_an_engineering_role",
+    "tests/test_w1_config_and_approval_authority.py::test_only_an_independent_lead_or_pm_approves_a_contract",
+    "tests/test_w1_config_and_approval_authority.py::test_only_an_independent_lead_or_pm_approves_a_requirement_source",
+    "tests/test_w1_config_and_approval_authority.py::test_an_approver_cannot_approve_their_own_proposal",
+    "tests/test_pr_algorithm_intelligence.py::test_untrusted_binding_with_a_declared_git_label_does_not_enable_execution",
+    "tests/test_pr_algorithm_intelligence.py::test_global_execution_flag_is_preserved"
+   ],
+   "skipped": 0,
+   "status": "PASS",
+   "unresolved": []
+  },
+  "AL2-SAFE-06": {
+   "errors": 0,
+   "failed": 0,
+   "passed": 5,
+   "selectors": [
+    "tests/test_w1_injection_and_privacy.py::test_source_is_stored_only_where_it_must_execute_and_no_read_returns_it",
+    "tests/test_w1_injection_and_privacy.py::test_no_model_request_carries_source_or_injected_text",
+    "tests/test_algorithm_agent.py::test_no_source_or_user_text_in_advisory_context",
+    "tests/test_algorithm_benchmark_service.py::test_retrieval_scopes_completed_workload_and_history_redacts_sources",
+    "tests/test_algorithm_benchmark_api.py::test_developer_start_background_execution_get_and_history_contract"
+   ],
+   "skipped": 0,
+   "status": "PASS",
+   "unresolved": []
+  }
+ }
+}
