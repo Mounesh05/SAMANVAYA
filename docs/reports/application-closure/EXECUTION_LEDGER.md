@@ -36,4 +36,10 @@ Specification: `SAMANVAYA_Complete_Application_Closure.zip` (tracking copied to 
 - **Observation:** a snapshot over 100 files is rejected with the generic message "A pinned server-resolved repository snapshot is required". Public routes reject earlier with explicit messages (422 for more than 100 paths, `is_truncated` for repository scope), so this is internal only. To be reviewed in the APP error-surface rows.
 - **Owner actions required:** EXT-01 (credential rotation confirmation and replay authorization), EXT-02 (read-only GitHub token for Click #3902), EXT-05 (a host with a delegated cgroup v2 memory controller), plus the existing EXT-03 and EXT-04.
 - **Invalidation:** none of the prior historical receipts are reused as current evidence. All 54 historical Phase 1 passes must be re-run at the final candidate.
-- **Next exact action:** commit package 1, then revalidate the remaining Phase 1 rows that can run here (real Ollama is now available for the CQ-28/29/30 AI rows), then begin G2 by reading `definitive_phase2/` in full.
+- **Committed:** `daeeb29` (local `feature/application-closure`, clean worktree, not pushed).
+
+## Checkpoint 1b — full backend suite attempt (2026-11-28)
+- `pytest -q tests` (serial; pytest-xdist is not installed). 4489 collected = historical 4361 pass + 123 skip, plus 5 new. 352 passed and 0 failed before the run stalled at `tests/test_algorithm_benchmark_api.py::test_engineering_roles_can_submit[*]` at about 1 test per minute. The cause is the same host limitation as EXT-05: those paths drive the Docker benchmark runner, whose cgroup limits cannot be applied here. The run was cancelled as **INCOMPLETE**, not counted as a pass. The DEF-AC-001 change does not touch the benchmark path.
+- Next: run the suite with the benchmark-runner tests on a capable host (EXT-05), or run the remaining files here excluding only those blocked by EXT-05, listing every exclusion.
+
+- **Next exact action:** then revalidate the remaining Phase 1 rows that can run here (real Ollama is now available for the CQ-28/29/30 AI rows), then begin G2 by reading `definitive_phase2/` in full.
