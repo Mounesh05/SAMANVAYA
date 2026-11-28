@@ -77,6 +77,8 @@ class FunctionDiscovery(BaseModel):
     functions: list[DiscoveredFunction] = Field(default_factory=list)
     requirement_sources: list[dict] = Field(default_factory=list)
     diagnostics: list[dict] = Field(default_factory=list)
+    # What the bounded snapshot covered (closure SEM-07 / I-11); empty on older records.
+    coverage: dict = Field(default_factory=dict)
     limitations: list[str] = Field(default_factory=lambda: [
         "Syntax and lexical bindings only; dynamic dispatch, rebinding and aliases can change runtime behavior.",
         "Patterns and task hypotheses do not establish correctness, equivalence, optimality or functional requirements.",

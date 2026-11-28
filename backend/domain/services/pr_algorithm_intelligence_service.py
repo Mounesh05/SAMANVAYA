@@ -529,7 +529,11 @@ class PRAlgorithmIntelligenceService:
         sources, diagnostics = await self.api.fetch_analysis_sources(
             owner, repo, files, revision, include_context=True, verified_snapshot=True, include_quality_context=False,
         )
-        discovery = (await discover_sources(sources, doc["project_id"], revision, diagnostics)).model_dump(mode="json")
+        changed = [f.get("filename") for f in files if isinstance(f, dict) and f.get("status") != "removed"]
+        # Base and head share most files; extraction is reused only inside this tenant and project.
+        discovery = (await discover_sources(sources, doc["project_id"], revision, diagnostics, priority=changed,
+                                            cache_scope=(doc["organization_id"], doc["project_id"]))
+                     ).model_dump(mode="json")
         run_id = doc["run_id"] + ("-base" if revision == doc["base_sha"] else "-head")
         await self.collection("code_quality_runs").update_one({"run_id": run_id}, {"$setOnInsert": {
             "run_id": run_id, "repository_id": doc["project_id"], "commit_sha": revision, "status": "completed",

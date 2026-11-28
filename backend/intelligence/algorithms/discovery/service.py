@@ -1,10 +1,13 @@
 """Repository discovery and context linking, with explicit partial-analysis bounds."""
 
 import builtins
+import copy
 import hashlib
 import json
 import os
 import posixpath
+import re
+from collections import OrderedDict
 from pathlib import Path
 
 from intelligence.analyzers.base import EXCLUDED_DIRS
@@ -23,6 +26,87 @@ QUALITY_CONTEXT_MANIFESTS = frozenset({
 })
 EXTENSIONS = {".py": "python", ".pyi": "python", ".js": "javascript", ".jsx": "javascript",
               ".mjs": "javascript", ".cjs": "javascript", ".ts": "typescript", ".tsx": "typescript"}
+
+
+COVERAGE_METHOD = "discovery-coverage-v1"
+_CACHE_LIMIT = 512
+_EXTRACTION_CACHE = OrderedDict()
+
+
+def _extractor_fingerprint():
+    """Hash of the code that produces an extraction, so any change invalidates the cache."""
+    here = Path(__file__).resolve()
+    files = sorted(here.parent.glob("*.py")) + sorted((here.parents[3] / "benchmark_worker").glob("*.cjs"))
+    digest = hashlib.sha256()
+    for path in files:
+        try:
+            digest.update(path.name.encode() + b"\0" + path.read_bytes() + b"\0")
+        except OSError:
+            digest.update(path.name.encode() + b"\0missing\0")
+    return digest.hexdigest()
+
+
+EXTRACTOR_FINGERPRINT = _extractor_fingerprint()
+
+
+def clear_extraction_cache():
+    _EXTRACTION_CACHE.clear()
+
+
+def _cache_key(scope, language, path, digest):
+    if not scope:
+        return None
+    if not (isinstance(scope, tuple) and all(isinstance(part, str) and part for part in scope)):
+        raise ValueError("cache_scope must be a tuple of non-empty tenant identifiers")
+    return (scope, language, path, digest, EXTRACTOR_FINGERPRINT)
+
+
+_IMPORT_LINE = re.compile(r"^\s*(?:from\s+\S+\s+import|import\s|export\s.*\sfrom\s)|\brequire\s*\(", re.M)
+
+
+def _module_names(path):
+    stem = Path(path).stem
+    dotted = Path(path).with_suffix("").as_posix().replace("/", ".")
+    return {stem, dotted} - {"__init__", "index", ""}
+
+
+def _imports(source):
+    return "\n".join(line for line in source.splitlines() if _IMPORT_LINE.search(line))[:20000]
+
+
+def _references(source_imports, names):
+    return any(re.search(r"(?<![\w$])" + re.escape(name) + r"(?![\w$])", source_imports) for name in names)
+
+
+def analysis_order(sources, priority=()):
+    """Order in which bounded discovery spends its file, byte and function budget.
+
+    Without a priority list the order is alphabetical (unchanged). With one, the
+    repository requirement file comes first, then the priority (changed) files in
+    their given order, then files that import them or that they import, then
+    tests, then the remaining context, each group alphabetically.
+    """
+    paths = sorted(sources)
+    if not priority:
+        return paths
+    first = [p for p in dict.fromkeys(priority) if p in sources]
+    names = set().union(*(_module_names(p) for p in first)) if first else set()
+    imports = {p: _imports(sources[p]) for p in paths}
+    changed_imports = "\n".join(imports[p] for p in first)
+
+    def rank(path):
+        if path == ".samanvaya/requirements.json":
+            return (0, 0, path)
+        if path in first:
+            return (1, first.index(path), path)
+        if _references(imports[path], names) or _references(changed_imports, _module_names(path)):
+            return (2, 0, path)
+        lowered = path.lower()
+        if "test" in lowered or "spec" in lowered:
+            return (3, 0, path)
+        return (4, 0, path)
+
+    return sorted(paths, key=rank)
 
 
 def identifier(*parts):
@@ -273,11 +357,22 @@ def _resolve_calls(records, raw_records, source_paths=()):
             target.requirement_evidence_refs.append(evidence.id)
 
 
-async def discover_sources(sources: dict[str, str], repository_id: str, revision=None, diagnostics=()) -> FunctionDiscovery:
+async def discover_sources(sources: dict[str, str], repository_id: str, revision=None, diagnostics=(), *,
+                           priority=(), cache_scope=None) -> FunctionDiscovery:
+    """Bounded discovery over a source snapshot.
+
+    ``priority`` (the changed files) decides what the bounds keep; ``cache_scope``
+    (a tuple of tenant identifiers) enables reuse of per-file extraction for
+    identical bytes within that tenant only. Cross-file call resolution is always
+    recomputed, so dependents of a changed file are re-linked on every run.
+    """
     report = FunctionDiscovery(status="available", source_revision=revision, diagnostics=list(diagnostics))
     raw_records = {}
     total_bytes = 0
-    for index, (path, source) in enumerate(sorted(sources.items())):
+    analysed, cached, dropped, skipped, reached = 0, 0, 0, {}, set()
+    order = analysis_order(sources, priority)
+    for position, path in enumerate(order):
+        source = sources[path]
         if path == ".samanvaya/requirements.json":
             try:
                 from domain.schemas.requirement_discovery import RequirementDeclaration
@@ -295,26 +390,42 @@ async def discover_sources(sources: dict[str, str], repository_id: str, revision
             continue
         if not safe_relative_path(path) or not source_language(path):
             report.diagnostics.append({"path": path[:240], "kind": "unsupported_or_unsafe_path"})
+            skipped["unsupported_or_unsafe_path"] = skipped.get("unsupported_or_unsafe_path", 0) + 1
             continue
-        if index >= MAX_FILES or len(report.functions) >= MAX_FUNCTIONS:
+        if analysed >= MAX_FILES or len(report.functions) >= MAX_FUNCTIONS:
             report.diagnostics.append({"kind": "analysis_bound", "message": "File/function limit reached."})
+            skipped["analysis_bound"] = skipped.get("analysis_bound", 0) + len(order) - position
             break
         size = len(source.encode("utf-8"))
         if size > MAX_SOURCE_BYTES or total_bytes + size > MAX_TOTAL_BYTES:
             report.diagnostics.append({"path": path, "kind": "source_bound"})
+            skipped["source_bound"] = skipped.get("source_bound", 0) + 1
             continue
         total_bytes += size
         digest = hashlib.sha256(source.encode()).hexdigest()
         language = source_language(path)
         try:
-            extractor = get_function_extractor(language)
-            parsed = await extractor(source, path)
+            key = _cache_key(cache_scope, language, path, digest)
+            if key is not None and key in _EXTRACTION_CACHE:
+                _EXTRACTION_CACHE.move_to_end(key)
+                parsed = copy.deepcopy(_EXTRACTION_CACHE[key])
+                cached += 1
+            else:
+                extractor = get_function_extractor(language)
+                parsed = await extractor(source, path)
+                if key is not None:
+                    _EXTRACTION_CACHE[key] = copy.deepcopy(parsed)
+                    while len(_EXTRACTION_CACHE) > _CACHE_LIMIT:
+                        _EXTRACTION_CACHE.popitem(last=False)
+            analysed += 1
+            reached.add(path)
             report.diagnostics.extend({"path": path, **d} for d in parsed.get("diagnostics", []))
             if parsed.get("truncated"):
                 report.diagnostics.append({"path": path, "kind": "function_bound"})
-            for raw in parsed["functions"]:
+            for number, raw in enumerate(parsed["functions"]):
                 if len(report.functions) >= MAX_FUNCTIONS:
                     report.diagnostics.append({"path": path, "kind": "function_bound"})
+                    dropped += len(parsed["functions"]) - number
                     break
                 fid = identifier(repository_id, path, digest, raw["qualified_name"], raw["line"], raw.get("column", 0))
                 module_counts = (raw.get("bindings") or {}).get("module")
@@ -337,6 +448,7 @@ async def discover_sources(sources: dict[str, str], repository_id: str, revision
                 raw_records[fid] = raw
                 report.functions.append(function)
         except (SyntaxError, ValueError, TypeError, RecursionError, MemoryError, UnicodeError, OSError, NotImplementedError) as error:
+            skipped["extraction_unavailable"] = skipped.get("extraction_unavailable", 0) + 1
             report.diagnostics.append({"path": path, "kind": type(error).__name__,
                                        "line": getattr(error, "lineno", None),
                                        "message": "Static extraction unavailable for this source; no task conclusion was made."})
@@ -346,6 +458,7 @@ async def discover_sources(sources: dict[str, str], repository_id: str, revision
     # Bound embedded MongoDB evidence independently of source-file bounds.
     while len(report.model_dump_json().encode()) > MAX_REPORT_BYTES and report.functions:
         report.functions.pop()
+        dropped += 1
         if not any(d.get("kind") == "report_bound" for d in report.diagnostics):
             report.diagnostics.append({"kind": "report_bound"})
     retained = {f.function_id for f in report.functions}
@@ -363,6 +476,21 @@ async def discover_sources(sources: dict[str, str], repository_id: str, revision
                 call["possible_function_ids"] = kept
     if report.diagnostics:
         report.status = "partial" if report.functions else "unavailable"
+    wanted = [p for p in dict.fromkeys(priority) if source_language(p)]
+    bound_kinds = {"analysis_bound", "source_bound", "function_bound", "report_bound", "file_bound",
+                   "repository_tree_truncated", "repository_context_unavailable", "source_unavailable"}
+    report.coverage = {
+        "method": COVERAGE_METHOD,
+        "complete": not any(d.get("kind") in bound_kinds for d in report.diagnostics) and not skipped and not dropped,
+        "files_received": len(sources), "files_analysed": analysed, "files_from_cache": cached,
+        "files_skipped": dict(sorted(skipped.items())),
+        "changed_files": len(wanted), "changed_files_analysed": sum(p in reached for p in wanted),
+        "changed_files_not_analysed": [p for p in wanted if p not in reached][:20],
+        "functions_retained": len(report.functions), "functions_dropped": dropped,
+        "bounds": {"files": MAX_FILES, "source_bytes": MAX_SOURCE_BYTES, "total_bytes": MAX_TOTAL_BYTES,
+                   "functions": MAX_FUNCTIONS, "report_bytes": MAX_REPORT_BYTES},
+        "order": "changed, dependencies and dependents, tests, other context" if wanted else "alphabetical",
+    }
     return report
 
 
@@ -406,4 +534,5 @@ async def discover_repository(repo_path, repository_id, revision=None, changed_f
             total += len(data)
         except (OSError, UnicodeError):
             diagnostics.append({"path": path, "kind": "source_unavailable"})
-    return await discover_sources(sources, repository_id, revision, diagnostics)
+    return await discover_sources(sources, repository_id, revision, diagnostics,
+                                  priority=[p for p in changed_files if p in sources])
