@@ -111,6 +111,16 @@ Nothing here is a PASS unless the row's own evidence says so. Historical results
 - **Backend suite at `83935bd`:** 4629 passed, 0 failed, 123 skipped (RCPT-W1-21). Goldens, held-out and names output byte-identical (RCPT-W1-22).
 - **Rows moved to PASS (mode U):** SEM-05, I-07.
 
+### Checkpoint W1-l, `5b9552f`
+- **Scope (SEM-09, I-14, D-W1-11):** one confidence contract, `complexity.canonical_confidence`.
+  - **Values:** confidence is always one of high/medium/low/none on complexity records. A record with no bound is `none` (it was `low`, DEF-W1-35).
+  - **Historical JS records:** they keep the retired estimator's documented `medium` default, but a stored null or a non-canonical word is no longer passed through (DEF-W1-36).
+  - **History API:** it presents every complexity record of a stored row under the contract without rewriting storage (DEF-W1-37).
+  - **Unchanged:** discovery records still carry no confidence (D-W1-02).
+- **Tests:** `tests/test_w1_confidence_contract.py` (14 cases, including the index-head BFS in TS and a real-route read of old-format rows).
+- **Backend suite at `5b9552f`:** 4643 passed, 0 failed, 123 skipped (RCPT-W1-23). Evidence outputs byte-identical (RCPT-W1-24).
+- **Rows moved to PASS (mode U):** SEM-09. I-14 re-verified at `5b9552f`.
+
 ### Independent golden run (`evidence/w1_goldens/`)
 
 Sources are written per language for this check. Verdicts compare exponent maps, not strings.
@@ -143,7 +153,7 @@ Remaining abstentions:
 
 ### Open in W1 (next actions, in order)
 1. **Live W1 verification:** rebuild the API image from the candidate and run Algorithm Intelligence on a real PR in the disposable stack. Blocked by EXT-02 (and EXT-04 for the AI path).
-2. **Remaining W1 rows:** SEM-07, SEM-09..SEM-12, and the AL/AL2 golden rows.
+2. **Remaining W1 rows:** SEM-07, SEM-10, SEM-11, SEM-12, and the AL/AL2 golden rows.
 
 ## Not started in this checkpoint
 - G1: Phase 1 blockers. BASE-06 and CQ-27 need the owner (EXT-01). CQ-50 needs a read-only token on the machine (EXT-02). CQ-48 is local work, still to do.
