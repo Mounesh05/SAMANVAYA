@@ -1,0 +1,331 @@
+{
+ "method": "w1-core-row-runner-v1",
+ "rows": {
+  "AL-12": {
+   "errors": 0,
+   "failed": 0,
+   "passed": 4,
+   "selectors": [
+    "tests/test_pr_algorithm_intelligence.py::test_missing_contract_preserves_static_findings_without_execution",
+    "tests/test_pr_algorithm_intelligence.py::test_global_execution_flag_is_preserved",
+    "tests/test_pr_algorithm_intelligence.py::test_ollama_unavailability_does_not_block_deterministic_workflow",
+    "tests/test_w1_mode_a_standalone.py::test_a_new_function_with_execution_disabled_is_static_only"
+   ],
+   "skipped": 0,
+   "status": "PASS",
+   "unresolved": []
+  },
+  "AL-13": {
+   "errors": 0,
+   "failed": 0,
+   "passed": 4,
+   "selectors": [
+    "tests/test_pr_algorithm_intelligence.py::test_unapproved_or_candidate_controlled_contract_cannot_trigger_execution",
+    "tests/test_behavioral_compatibility.py::test_missing_and_proposed_contracts_do_not_execute_or_establish_compatibility",
+    "tests/test_behavioral_compatibility.py::test_changed_datasets_or_source_cannot_reuse_approved_validation",
+    "tests/test_pr_algorithm_intelligence.py::test_approval_does_not_resume_stale_pr"
+   ],
+   "skipped": 0,
+   "status": "PASS",
+   "unresolved": []
+  },
+  "AL-14": {
+   "errors": 0,
+   "failed": 0,
+   "passed": 2,
+   "selectors": [
+    "tests/test_pr_algorithm_intelligence.py::test_mode_a_function_without_a_predecessor_is_analysed_not_marked_unsupported",
+    "tests/test_pr_algorithm_intelligence.py::test_new_or_renamed_function_has_no_assumed_previous_implementation"
+   ],
+   "skipped": 0,
+   "status": "PASS",
+   "unresolved": []
+  },
+  "AL-15": {
+   "errors": 0,
+   "failed": 0,
+   "passed": 5,
+   "selectors": [
+    "tests/test_pr_algorithm_intelligence.py::test_python_javascript_typescript_previous_current_identification",
+    "tests/test_behavioral_compatibility.py::test_matching_signatures_need_actual_behavioral_evidence_and_complete_coverage",
+    "tests/test_behavioral_compatibility.py::test_relationships_use_revision_identity_and_context_without_certifying_replacement"
+   ],
+   "skipped": 0,
+   "status": "PASS",
+   "unresolved": []
+  },
+  "AL-16": {
+   "errors": 0,
+   "failed": 0,
+   "passed": 4,
+   "selectors": [
+    "tests/test_pr_algorithm_intelligence.py::test_mode_c_pairs_two_declarations_referenced_by_one_static_assertion",
+    "tests/test_pr_algorithm_intelligence.py::test_shared_assertion_does_not_turn_test_support_into_an_alternative",
+    "tests/test_intel_v4_mode_c.py::test_python_only_directly_compared_calls_become_mode_c",
+    "tests/test_intel_v4_mode_c.py::test_javascript_only_directly_compared_calls_become_mode_c"
+   ],
+   "skipped": 0,
+   "status": "PASS",
+   "unresolved": []
+  },
+  "AL-17": {
+   "errors": 0,
+   "failed": 0,
+   "passed": 15,
+   "selectors": [
+    "tests/test_pr_algorithm_intelligence.py::test_correctness_failure_prevents_any_superiority_claim",
+    "tests/test_algorithm_evidence.py::test_incorrect_fastest_never_wins_and_only_valid_has_no_speed_claim",
+    "tests/test_w1_oracle_mutation_generators.py::test_a_forbidden_mutation_is_a_correctness_failure",
+    "tests/test_w1_oracle_mutation_generators.py::test_a_faster_mutating_candidate_cannot_win",
+    "tests/test_function_workers.py::test_data_only_invocation_checks"
+   ],
+   "skipped": 0,
+   "status": "PASS",
+   "unresolved": []
+  },
+  "AL-20": {
+   "errors": 0,
+   "failed": 0,
+   "passed": 6,
+   "selectors": [
+    "tests/test_deterministic_decision.py::test_incompatible_or_absent_methodology_never_compares",
+    "tests/test_algorithm_evidence.py::test_historical_measurements_cannot_fill_missing_current_evidence",
+    "tests/test_deterministic_decision.py::test_historical_missing_measurements_are_not_upgraded_to_pass",
+    "tests/test_deterministic_decision.py::test_new_protocol_cannot_be_silently_downgraded"
+   ],
+   "skipped": 0,
+   "status": "PASS",
+   "unresolved": []
+  },
+  "AL2-CORE-01": {
+   "errors": 0,
+   "failed": 0,
+   "passed": 20,
+   "selectors": [
+    "tests/test_w1_call_summaries.py::test_a_resolved_helper_is_costed_from_its_body",
+    "tests/test_w1_call_summaries.py::test_calls_a_summary_cannot_justify_abstain",
+    "tests/test_w1_call_summaries.py::test_an_unresolved_free_name_is_not_treated_as_allocation_free",
+    "tests/test_w1_non_executing_extraction.py::test_discovery_flow_and_complexity_never_execute_the_source",
+    "tests/test_w1_non_executing_extraction.py::test_the_parser_process_gets_no_server_secrets"
+   ],
+   "skipped": 0,
+   "status": "PASS",
+   "unresolved": []
+  },
+  "AL2-CORE-02": {
+   "errors": 0,
+   "failed": 0,
+   "passed": 9,
+   "selectors": [
+    "tests/test_function_discovery.py::test_renaming_and_misleading_comments_do_not_change_purpose",
+    "tests/test_function_discovery.py::test_method_names_alone_do_not_establish_behaviour",
+    "tests/test_static_algorithm_analysis.py::test_a_constant_plain_function_is_a_helper_rather_than_an_algorithm"
+   ],
+   "skipped": 0,
+   "status": "PASS",
+   "unresolved": []
+  },
+  "AL2-CORE-03": {
+   "errors": 0,
+   "failed": 0,
+   "passed": 7,
+   "selectors": [
+    "tests/test_w1_discovery_scopes.py::test_a_whole_repository_scope_is_pinned_and_complete",
+    "tests/test_w1_discovery_scopes.py::test_a_selected_directory_is_analysed_first_and_reported",
+    "tests/test_w1_discovery_scopes.py::test_a_file_bound_truncation_is_reported_and_marks_coverage_incomplete",
+    "tests/test_w1_discovery_scopes.py::test_an_oversized_source_is_reported_not_silently_dropped",
+    "tests/test_code_quality_repository_routes.py::test_selected_files_expands_directories_with_or_without_trailing_slash",
+    "tests/test_w1_incremental_discovery.py::test_the_pr_flow_prioritises_changed_files_and_reports_coverage"
+   ],
+   "skipped": 0,
+   "status": "PASS",
+   "unresolved": []
+  },
+  "AL2-CORE-04": {
+   "errors": 0,
+   "failed": 0,
+   "passed": 3,
+   "selectors": [
+    "tests/test_intel_v4_mode_c.py::test_python_only_directly_compared_calls_become_mode_c",
+    "tests/test_pr_algorithm_intelligence.py::test_mode_c_pairs_two_declarations_referenced_by_one_static_assertion",
+    "tests/test_behavioral_compatibility_api.py::test_provisional_relationship_endpoint_and_history_are_read_only"
+   ],
+   "skipped": 0,
+   "status": "PASS",
+   "unresolved": []
+  },
+  "AL2-CORE-05": {
+   "errors": 0,
+   "failed": 0,
+   "passed": 3,
+   "selectors": [
+    "tests/test_w1_mode_a_standalone.py::test_an_approved_new_function_is_measured_alone_with_no_competitor_or_winner",
+    "tests/test_w1_mode_a_standalone.py::test_a_new_function_without_an_approved_contract_is_static_only",
+    "tests/test_deterministic_decision.py::test_one_eligible_candidate_never_implies_multiple_eligible_or_comparative_superiority"
+   ],
+   "skipped": 0,
+   "status": "PASS",
+   "unresolved": []
+  },
+  "AL2-CORE-06": {
+   "errors": 0,
+   "failed": 0,
+   "passed": 4,
+   "selectors": [
+    "tests/test_pr_algorithm_intelligence.py::test_new_head_gets_new_analysis_and_stale_run_never_publishes",
+    "tests/test_pr_algorithm_intelligence.py::test_head_change_while_worker_runs_retains_history_without_recommendation",
+    "tests/test_pr_workflow_durability.py::test_historical_report_is_immutable_and_new_revision_is_a_new_job",
+    "tests/test_pr_algorithm_intelligence.py::test_approval_does_not_resume_stale_pr"
+   ],
+   "skipped": 0,
+   "status": "PASS",
+   "unresolved": []
+  },
+  "AL2-CORE-07": {
+   "errors": 0,
+   "failed": 0,
+   "passed": 2,
+   "selectors": [
+    "tests/test_w1_oracle_mutation_generators.py::test_two_implementations_agreeing_on_a_wrong_answer_are_both_rejected",
+    "tests/test_w1_oracle_mutation_generators.py::test_both_wrong_yields_no_eligible_implementation_and_no_winner"
+   ],
+   "skipped": 0,
+   "status": "PASS",
+   "unresolved": []
+  },
+  "AL2-CORE-08": {
+   "errors": 0,
+   "failed": 0,
+   "passed": 16,
+   "selectors": [
+    "tests/test_w1_oracle_mutation_generators.py::test_seeded_inputs_are_reproducible_and_identical_in_python_and_node",
+    "tests/test_w1_oracle_mutation_generators.py::test_a_different_seed_changes_the_input",
+    "tests/test_algorithm_runner.py::test_input_generation_is_deterministic_and_distributions_preserve_multiset",
+    "tests/test_pr_algorithm_intelligence.py::test_ai_draft_is_not_approval_or_execution",
+    "tests/test_pr_algorithm_intelligence.py::test_ai_draft_without_external_oracle_abstains"
+   ],
+   "skipped": 0,
+   "status": "PASS",
+   "unresolved": []
+  },
+  "AL2-CORE-09": {
+   "errors": 0,
+   "failed": 0,
+   "passed": 5,
+   "selectors": [
+    "tests/test_deterministic_decision.py::test_unknown_threshold_does_not_invent_constraints_or_block_time",
+    "tests/test_deterministic_decision.py::test_explicit_unresolved_relationships_are_conflicts",
+    "tests/test_pr_algorithm_intelligence.py::test_conflicting_authorized_requirements_skip_automatic_execution",
+    "tests/test_requirement_discovery.py::test_outdated_pr_and_historical_benchmarks_do_not_establish_limits"
+   ],
+   "skipped": 0,
+   "status": "PASS",
+   "unresolved": []
+  },
+  "AL2-CORE-10": {
+   "errors": 0,
+   "failed": 0,
+   "passed": 21,
+   "selectors": [
+    "tests/test_w1_requirement_units.py::test_declared_units_convert_exactly_to_the_canonical_unit",
+    "tests/test_w1_requirement_units.py::test_mismatched_or_ambiguous_units_are_rejected",
+    "tests/test_w1_requirement_units.py::test_policy_constraints_stay_canonical_only",
+    "tests/test_w1_requirement_units.py::test_a_millisecond_budget_fails_a_slower_observation",
+    "tests/test_w1_requirement_units.py::test_a_millisecond_budget_passes_a_faster_observation",
+    "tests/test_w1_requirement_units.py::test_a_mebibyte_budget_is_evaluated_in_bytes_at_the_boundary",
+    "tests/test_w1_requirement_units.py::test_an_rss_budget_in_mebibytes_is_not_satisfied_by_memray_evidence",
+    "tests/test_deterministic_decision.py::test_established_memory_budget_with_wrong_or_missing_evidence_is_unverified"
+   ],
+   "skipped": 0,
+   "status": "PASS",
+   "unresolved": []
+  },
+  "AL2-CORE-11": {
+   "errors": 0,
+   "failed": 0,
+   "passed": 4,
+   "selectors": [
+    "tests/test_deterministic_decision.py::test_all_fail_and_fail_plus_unverified_are_distinct",
+    "tests/test_deterministic_decision.py::test_conflict_and_correctness_failure_remain_independent_findings",
+    "tests/test_deterministic_decision.py::test_correctness_failure_is_contract_wide_even_outside_policy_required_subset"
+   ],
+   "skipped": 0,
+   "status": "PASS",
+   "unresolved": []
+  },
+  "AL2-CORE-12": {
+   "errors": 0,
+   "failed": 0,
+   "passed": 9,
+   "selectors": [
+    "tests/test_deterministic_decision.py::test_no_policy_objective_means_tradeoffs_not_legacy_request_time_objective",
+    "tests/test_w1_tradeoff_options.py::test_a_speed_memory_tradeoff_keeps_both_options_and_names_no_winner",
+    "tests/test_w1_tradeoff_options.py::test_one_option_dominating_the_rest_is_still_not_a_winner",
+    "tests/test_w1_tradeoff_options.py::test_a_time_difference_within_the_practical_threshold_is_a_tie",
+    "tests/test_w1_tradeoff_options.py::test_equal_options_do_not_dominate_each_other",
+    "tests/test_w1_tradeoff_options.py::test_dominance_is_not_assessed_without_comparable_stable_evidence",
+    "tests/test_algorithm_evidence.py::test_memory_winner_can_be_slower"
+   ],
+   "skipped": 0,
+   "status": "PASS",
+   "unresolved": []
+  },
+  "AL2-CORE-13": {
+   "errors": 0,
+   "failed": 0,
+   "passed": 4,
+   "selectors": [
+    "tests/test_deterministic_decision.py::test_unstable_timings_are_inconclusive",
+    "tests/test_algorithm_growth_series.py::test_known_growth_held_out"
+   ],
+   "skipped": 0,
+   "status": "PASS",
+   "unresolved": []
+  },
+  "AL2-CORE-14": {
+   "errors": 0,
+   "failed": 0,
+   "passed": 3,
+   "selectors": [
+    "tests/test_decision_integration.py::test_reevaluation_preserves_evidence_original_decision_and_legacy_recommendation",
+    "tests/test_decision_integration.py::test_new_explanation_never_selects_legacy_winner_or_model_invented_facts",
+    "tests/test_algorithm_benchmark_service.py::test_historical_winner_never_overrides_current_passing_evidence"
+   ],
+   "skipped": 0,
+   "status": "PASS",
+   "unresolved": []
+  },
+  "AL2-CORE-15": {
+   "errors": 0,
+   "failed": 0,
+   "passed": 11,
+   "selectors": [
+    "tests/test_w1_advisory_retry_routes.py::test_benchmark_retry_runs_only_the_model_and_keeps_the_measurement",
+    "tests/test_w1_advisory_retry_routes.py::test_benchmark_retry_of_the_same_evidence_does_not_call_the_model_again",
+    "tests/test_w1_advisory_retry_routes.py::test_benchmark_retry_waits_for_deterministic_execution",
+    "tests/test_w1_advisory_retry_routes.py::test_pr_retry_on_the_current_revision_publishes_only_an_advisory",
+    "tests/test_w1_advisory_retry_routes.py::test_pr_retry_for_a_historical_revision_is_refused_before_the_model",
+    "tests/test_w1_advisory_retry_routes.py::test_pr_retry_after_a_new_approval_is_refused",
+    "tests/test_w1_advisory_retry_routes.py::test_pr_retry_drops_an_advisory_whose_revision_changed_during_inference",
+    "tests/test_w1_advisory_retry_routes.py::test_pr_retry_when_freshness_cannot_be_verified_is_unavailable"
+   ],
+   "skipped": 0,
+   "status": "PASS",
+   "unresolved": []
+  },
+  "AL2-CORE-16": {
+   "errors": 0,
+   "failed": 0,
+   "passed": 6,
+   "selectors": [
+    "tests/test_requirement_discovery.py::test_forged_approval_fields_rejected_and_self_approval_denied",
+    "tests/test_behavioral_compatibility.py::test_contract_approval_is_independent_role_scoped_atomic_and_immutable",
+    "tests/test_algorithm_requirement_lifecycle.py::test_review_independence_and_stale_fingerprint",
+    "tests/test_decision_integration.py::test_api_rejects_forged_authority_before_execution"
+   ],
+   "skipped": 0,
+   "status": "PASS",
+   "unresolved": []
+  }
+ }
+}

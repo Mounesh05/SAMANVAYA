@@ -170,6 +170,18 @@ Nothing here is a PASS unless the row's own evidence says so. Historical results
 - **Backend suite at `6e74044`:** 4728 passed, 0 failed, 123 skipped. Ruff runtime checks are clean on backend, ci and evidence (RCPT-W1-31).
 - **Status:** AL-01..AL-11 and AL2-MATH-01..18 **PASS** (mode U). The goldens were transcribed by the implementing agent; independent labelling is SEM-12 (EXT-03).
 
+### Checkpoint W1-r, `39d315c`
+- **Scope:** the 23 mode-U contract, mode and decision rows: AL-12..AL-17, AL-20 and AL2-CORE-01..16.
+  - **Runner (`evidence/w1_core/run_core_rows.py`):** each row names its tests. The runner resolves each name to exactly one file, runs the row with a JUnit report, and fails the row on any missing, failed, errored or skipped test.
+  - **Fixes:** DEF-W1-49 converts ms/s and bytes/KiB/MiB exactly at the requirement boundary, with policies kept canonical. DEF-W1-50 adds the non-dominated trade-off set, which never names a winner. Decision D-W1-14.
+  - **New tests:** advisory retry routes (CORE-15); oracle, forbidden mutation and Python/Node generator parity (AL-17, CORE-07, CORE-08); scope accounting (CORE-03); Mode A standalone measurement (CORE-05, previously untested).
+  - **Retracted:** I first suspected CORE-10 compared milliseconds to seconds. The schemas only ever admitted seconds and bytes, so that was not a bug; the real gap was missing conversion.
+- **Controls:** removing the route freshness gate fails 6 retry tests, and removing the post-inference recheck fails 1. The unit tests cannot run against the previous code, which has no conversion and whose schema rejects milliseconds.
+- **Evidence:** 23/23 rows PASS with no skips (`core_rows_39d315c.json`). Golden, held-out, name and AL2 hashes are unchanged.
+- **Backend suite at `39d315c`:** 4798 passed, 0 failed, 123 skipped. Ruff runtime checks are clean (RCPT-W1-32).
+- **Status:** the 23 rows **PASS** in mode U.
+  - CORE-05 limitation: with unknown production limits, the task-level label for a single candidate reads CONDITIONAL_COMPARISON.
+
 ### Independent golden run (`evidence/w1_goldens/`)
 
 Sources are written per language for this check. Verdicts compare exponent maps, not strings.
@@ -202,7 +214,7 @@ Remaining abstentions:
 
 ### Open in W1 (next actions, in order)
 1. **Live W1 verification:** rebuild the API image from the candidate and run Algorithm Intelligence on a real PR in the disposable stack. Blocked by EXT-02 (and EXT-04 for the AI path).
-2. **Remaining W1 rows:** none in mode U for the goldens. SEM-11 and SEM-12 await EXT-03 (a real CI run; an independent labeller). The rest of W1's AL/AL2 rows (contracts, modes, benchmark, live, safety, UI) are next.
+2. **Remaining W1 rows:** S (AL-21, AL-22, AL2-SAFE-01..06), F (AL2-UI-01..17, AL2-REG-01), R (AL-23, AL-25) and L (AL-18, AL-19, AL-24, AL2-LIVE-01..08; EXT-02/EXT-04 for the live PR and AI paths). SEM-11 and SEM-12 await EXT-03.
 
 ## Not started in this checkpoint
 - G1: Phase 1 blockers. BASE-06 and CQ-27 need the owner (EXT-01). CQ-50 needs a read-only token on the machine (EXT-02). CQ-48 is local work, still to do.
