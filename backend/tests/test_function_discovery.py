@@ -109,10 +109,14 @@ def test_custom_and_unfamiliar_functions_still_have_metadata(extension, source):
     assert function.uncertainty and function.function_id
 
 
+# Closure I-02: method-name facts count only for receivers of an established kind,
+# so these sources use receivers the flow analysis establishes (a builtin call, a
+# list copy, an array spread or slice).
 @pytest.mark.parametrize("extension,source", [
     ("py", "def unknown(values):\n    return sum(sorted(values))"),
-    ("js", "function unknown(values) { return values.filter(x => x > 0).sort(); }"),
-    ("ts", "function unknown(values: number[]) { return values.filter(x => x > 0).sort(); }"),
+    ("py", "def unknown(values):\n    xs = list(values)\n    xs.sort()\n    return sum(xs)\n"),
+    ("js", "function unknown(values) { const xs = [...values]; xs.sort(); let t = 0; for (const x of xs) { t += x; } return t; }"),
+    ("ts", "function unknown(values: number[]) { const xs = values.slice(); xs.sort(); let t = 0; for (const x of xs) { t += x; } return t; }"),
 ])
 def test_multiple_patterns_do_not_force_a_single_task(extension, source):
     function = first(source, extension)
@@ -122,14 +126,37 @@ def test_multiple_patterns_do_not_force_a_single_task(extension, source):
 
 
 @pytest.mark.parametrize("extension,source", [
-    ("py", "def recursive(graph, node, seen):\n    seen.add(node)\n    for neighbor in graph[node]:\n        if neighbor not in seen:\n            recursive(graph, neighbor, seen)\n    return seen"),
-    ("js", "function recursive(graph, node, seen) { seen.add(node); for (const n of graph[node]) { if (!seen.has(n)) recursive(graph,n,seen); } return seen; }"),
+    ("py", "def recursive(graph, node, seen: set):\n    seen.add(node)\n    for neighbor in graph[node]:\n        if neighbor not in seen:\n            recursive(graph, neighbor, seen)\n    return seen"),
     ("ts", "function recursive(graph: any, node: string, seen: Set<string>) { seen.add(node); for (const n of graph[node]) { if (!seen.has(n)) recursive(graph,n,seen); } return seen; }"),
 ])
 def test_recursive_exploration(extension, source):
     function = first(source, extension)
     assert {"recursion", "recursive_graph_exploration"} <= {p.kind for p in function.detected_patterns}
     assert function.possible_task == "graph_reachability"
+
+
+# Closure I-02: the same shapes with receivers whose kind is not established. The
+# method names (add, has, filter, sort) alone no longer establish set tracking,
+# filtering or ordering; the observations remain, marked, and the structural
+# recursion/adjacency evidence is still reported.
+@pytest.mark.parametrize("extension,source,absent", [
+    ("py", "def recursive(graph, node, seen):\n    seen.add(node)\n    for neighbor in graph[node]:\n        if neighbor not in seen:\n            recursive(graph, neighbor, seen)\n    return seen",
+     {"visited_set_tracking"}),
+    ("js", "function recursive(graph, node, seen) { seen.add(node); for (const n of graph[node]) { if (!seen.has(n)) recursive(graph,n,seen); } return seen; }",
+     {"visited_set_tracking"}),
+    ("js", "function unknown(values) { return values.filter(x => x > 0).sort(); }",
+     {"sorting_operations", "collection_filtering"}),
+    ("ts", "function unknown(values: number[]) { return values.filter(x => x > 0).sort(); }",
+     {"sorting_operations", "collection_filtering"}),
+    ("py", "def unknown(report):\n    report.sort()\n    report.add(1)\n    return report\n",
+     {"sorting_operations", "visited_set_tracking"}),
+])
+def test_method_names_alone_do_not_establish_behaviour(extension, source, absent):
+    function = first(source, extension)
+    assert not absent & {p.kind for p in function.detected_patterns}
+    marked = [e for e in function.evidence if any(a.startswith("method:") for a in e.arguments)]
+    assert marked and all("receiver_unverified" in e.arguments for e in marked)
+    assert function.possible_task != "graph_reachability"
 
 
 @pytest.mark.parametrize("extension,source", [("py", "def incomplete(:"), ("js", "function incomplete( {"), ("ts", "const x: = (")])

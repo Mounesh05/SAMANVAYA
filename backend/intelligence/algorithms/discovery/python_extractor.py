@@ -267,10 +267,12 @@ def extract(source: str, path: str) -> dict:
                         call = node.value
                         if isinstance(call.func, ast.Attribute):
                             receiver, method = symbol(call.func.value), call.func.attr
+                            # Method-name facts carry their method; rules use them only when the
+                            # flow analysis established the receiver's kind (closure I-02).
                             if method == "popleft" or (method == "pop" and call.args and isinstance(call.args[0], ast.Constant) and call.args[0].value == 0):
-                                fact("fifo_remove", call, receiver, target.id)
+                                fact("fifo_remove", call, receiver, target.id, arguments=["method:" + method])
                             elif method == "pop" and not call.args:
-                                fact("lifo_remove", call, receiver, target.id)
+                                fact("lifo_remove", call, receiver, target.id, arguments=["method:pop"])
             if isinstance(node, (ast.For, ast.AsyncFor)):
                 fact("iteration", node, symbol(node.iter), symbol(node.target))
                 indexed = adjacency(node.iter)
@@ -309,7 +311,7 @@ def extract(source: str, path: str) -> dict:
                     receiver, method = symbol(node.func.value), node.func.attr
                     if method in {"append", "add", "sort"}:
                         fact({"append": "sequence_append", "add": "set_add", "sort": "sorting_call"}[method], node,
-                             receiver, symbol(node.args[0]) if node.args else "")
+                             receiver, symbol(node.args[0]) if node.args else "", arguments=["method:" + method])
             if isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp)) and any(g.ifs for g in node.generators):
                 fact("filtering_comprehension", node)
             if isinstance(node, ast.AugAssign) and isinstance(node.op, ast.Add):

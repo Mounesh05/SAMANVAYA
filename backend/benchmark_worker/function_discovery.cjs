@@ -147,11 +147,13 @@ function extract(sourceText, filePath) {
               const parent = n.parent;
               const assigned = ts.isVariableDeclaration(parent) ? symbol(parent.name) :
                 ts.isBinaryExpression(parent) && parent.operatorToken.kind === ts.SyntaxKind.EqualsToken ? symbol(parent.left) : '';
-              if (method === 'shift') fact('fifo_remove', n, receiver, assigned);
-              if (method === 'pop') fact('lifo_remove', n, receiver, assigned);
+              // Method-name facts carry their method; rules use them only when the flow
+              // analysis established the receiver's kind (closure I-02).
+              if (method === 'shift') fact('fifo_remove', n, receiver, assigned, '', '', ['method:shift']);
+              if (method === 'pop') fact('lifo_remove', n, receiver, assigned, '', '', ['method:pop']);
               const kinds = {push: 'sequence_append', add: 'set_add', sort: 'sorting_call', filter: 'filtering_call',
                 find: 'searching_call', findIndex: 'searching_call', reduce: 'aggregation_call', has: 'membership_guard'};
-              if (kinds[method]) fact(kinds[method], n, receiver, symbol(n.arguments[0]));
+              if (kinds[method]) fact(kinds[method], n, receiver, symbol(n.arguments[0]), '', '', ['method:' + method]);
             }
             // Tests supply observed expectations, never verified requirements.
             if (target === 'expect' && n.arguments[0] && ts.isCallExpression(n.arguments[0])) {

@@ -1337,7 +1337,7 @@ def analyze(document, parameters, language=None, annotations=None, imports=None,
     local_names = {n for block in blocks[1:] for n in block["writes"] + block["may_writes"]} - set(parameters)
     effects = _Effects(language, parameters, annotations, imports, module_names, dynamic_namespace, local_names)
     settled_effects = effects.run(blocks, predecessors)
-    unknown_effects = [{"op_id": block["op_id"], "line": block["line"], "reason": reason}
+    unknown_effects = [{"op_id": block["op_id"], "line": block["line"], "end_line": block["end"], "reason": reason}
                        for block in blocks for reason in block["unknown_effects"]]
     if not settled_effects:
         unknown_effects.append({"op_id": "op:entry", "line": None, "reason": "data-flow iteration bound reached"})

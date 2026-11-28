@@ -2,10 +2,21 @@
 
 import asyncio
 import json
+import os
 import shutil
 from pathlib import Path
 
 from intelligence.algorithms.discovery.python_extractor import extract
+
+
+# The parser process needs only to find node and its parser package. It never
+# executes submitted source, and it receives none of the server's environment
+# (database URLs, keys, tokens) as defence in depth (closure I-16).
+PARSER_ENVIRONMENT = ("PATH", "NODE_PATH", "SYSTEMROOT", "TMPDIR", "TEMP", "TMP", "LANG")
+
+
+def parser_environment():
+    return {key: os.environ[key] for key in PARSER_ENVIRONMENT if key in os.environ}
 
 
 async def python_source(source, path):
@@ -20,6 +31,7 @@ async def typescript_source(source, path):
     proc = await asyncio.create_subprocess_exec(
         node, "--max-old-space-size=128", str(script),
         stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+        env=parser_environment(),
     )
     try:
         output, _ = await asyncio.wait_for(proc.communicate(json.dumps({"source": source, "path": path}).encode()), 10)

@@ -1,5 +1,6 @@
 """Extensible structural rules. Algorithm names and comments are never inputs."""
 
+import re
 from dataclasses import dataclass
 from typing import Callable
 
@@ -32,8 +33,35 @@ def register_rule(rule: PatternRule):
     PATTERN_RULES[rule.name] = rule
 
 
+UNVERIFIED_RECEIVER = "receiver_unverified"
+_UNKNOWN_METHOD = re.compile(r"method '([\w$]+)' on|\.([\w$]+)' has no documented effect")
+
+
+def mark_unverified_receivers(function):
+    """A fact named after a method (``x.sort()``, ``q.pop()``, ``s.add(v)``) holds only
+    when the flow analysis established the receiver's kind and that kind documents
+    the method (closure I-02). Otherwise the fact stays as an observation but is
+    marked and no rule uses it: a method name alone never establishes behaviour.
+    """
+    flow = (function.structure or {}).get("control_flow") or {}
+    unknown = flow.get("unknown_effects") or []
+    conservative = flow.get("status") != "available" or len(unknown) >= 64 or any(
+        effect.get("line") is None for effect in unknown)
+    spans = []
+    for effect in unknown:
+        match = _UNKNOWN_METHOD.search(effect.get("reason") or "")
+        if match and effect.get("line") is not None:
+            spans.append((effect["line"], effect.get("end_line") or effect["line"], match.group(1) or match.group(2)))
+    for evidence in function.evidence:
+        method = next((a.split(":", 1)[1] for a in evidence.arguments if a.startswith("method:")), None)
+        if method is None or UNVERIFIED_RECEIVER in evidence.arguments:
+            continue
+        if conservative or any(start <= evidence.line <= end and name == method for start, end, name in spans):
+            evidence.arguments.append(UNVERIFIED_RECEIVER)
+
+
 def facts(function, kind):
-    return [e for e in function.evidence if e.kind == kind]
+    return [e for e in function.evidence if e.kind == kind and UNVERIFIED_RECEIVER not in e.arguments]
 
 
 def traversal(function, removal):
@@ -142,6 +170,7 @@ _FROZEN = True
 
 
 def resolve(function: DiscoveredFunction) -> DiscoveredFunction:
+    mark_unverified_receivers(function)
     function.detected_patterns = []
     for rule in PATTERN_RULES.values():
         evidence = rule.observe(function)
