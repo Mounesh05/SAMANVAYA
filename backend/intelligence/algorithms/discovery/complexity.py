@@ -2343,8 +2343,14 @@ def estimate(node, name, facts=(), parameter_annotations=None, language="python"
             _bind_local_kinds(node, context)
             _bind_copied_sizes(node, context)
             context.string_accumulators = _string_accumulators(node)
-        local_time = (expression_cost(node.body, context) if isinstance(node, ast.Lambda)
-                      else block_cost(node.body, context))
+        if isinstance(node, ast.Lambda):
+            local_time, provenance = expression_cost(node.body, context), []
+        else:
+            local_time, provenance = C(1), []
+            for statement in node.body:
+                cost = statement_cost(statement, context)
+                local_time = ADD(local_time, cost)
+                provenance.append((statement, cost))
         local_space, space_notes = _space(node, context)
         for state in state_locals:
             # Instance state lives in this frame for as long as the instance.
@@ -2405,6 +2411,8 @@ def estimate(node, name, facts=(), parameter_annotations=None, language="python"
 
     used = _term_dims(time_term) | _term_dims(space_term)
     bindings = {dim: label for dim, label in context.bindings.items() if dim in used}
+    if not refinement and not _self_calls(node, name) and time_term[0] != "unknown":
+        derivation.extend(_provenance_notes(provenance, bindings, context))
     dimensions = [dim for dim in dimensions if dim in used]
     record = {
         "method": METHOD, "status": status, "language": language,
@@ -2424,6 +2432,33 @@ def estimate(node, name, facts=(), parameter_annotations=None, language="python"
     if not record["space_complexity"]:
         record["space_complexity_reason"] = space_term[1] if space_term[0] == "unknown" else None
     return record
+
+
+def _provenance_notes(provenance, bindings, ctx):
+    """Which source lines contribute each non-constant part of the time bound, and
+    which parameters introduce no dimension (so no term is invented for them)."""
+    notes = []
+    for statement, cost in provenance:
+        if cost[0] == "unknown" or not _term_dims(cost):
+            continue
+        start, end = statement.lineno, getattr(statement, "end_lineno", statement.lineno) or statement.lineno
+        where = f"Line {start} contributes" if start == end else f"Lines {start}-{end} contribute"
+        notes.append(f"Term provenance: {where} {big_o(cost)}.")
+    roots = {_root_name(label) for label in bindings.values()}
+    for parameter in ctx.parameters:
+        if parameter in ("self", "cls") or parameter in roots:
+            continue
+        notes.append(f"Excluded dimension: parameter '{parameter}' controls no analysed operation, "
+                     f"so it introduces no term.")
+    return notes
+
+
+def _root_name(label):
+    text = str(label)
+    for index, char in enumerate(text):
+        if not (char.isalnum() or char == "_"):
+            return text[:index]
+    return text
 
 
 _GRAPH_BINDINGS = (
@@ -2617,10 +2652,16 @@ def _growth_term(current, ctx):
     if not isinstance(current, ast.Call) or not isinstance(current.func, ast.Attribute):
         return None
     receiver = current.func.value
+    if (current.func.attr == "heappush" and _call_label(current) == "heapq.heappush" and ctx.heap_module
+            and current.args and isinstance(current.args[0], ast.Name)):
+        return C(1)  # heappush adds one entry to the heap list it is given
     if not isinstance(receiver, ast.Name) or current.func.attr not in _GROWING_METHODS:
         return None
-    if current.func.attr in ("extend", "update", "insert"):
+    if current.func.attr in ("extend", "update"):
         argument = current.args[0] if current.args else None
-        size = collection_size(argument, ctx) if argument is not None else C(1)
-        return size if size[0] != "unknown" else C(1)
-    return C(1)
+        if argument is None:
+            return C(1)
+        size = collection_size(argument, ctx)
+        return size if size[0] != "unknown" else UNK(f"growth by '{current.func.attr}' at line {current.lineno} "
+                                                       f"adds an unknown number of entries")
+    return C(1)  # insert adds one entry
