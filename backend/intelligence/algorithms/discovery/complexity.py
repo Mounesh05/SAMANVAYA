@@ -9,6 +9,7 @@ reviewer can audit it without trusting a number.
 from __future__ import annotations
 
 import ast
+import copy
 import builtins
 from dataclasses import dataclass, field
 
@@ -579,20 +580,12 @@ _SUMMARY_BLOCKERS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.La
 _DYNAMIC_NAMESPACE = frozenset({"globals", "exec", "eval", "setattr", "vars", "__import__"})
 
 
-def resolvable_functions(module):
-    """Module-level functions a bare-name call resolves to (state ``resolved_local``).
-
-    A function qualifies only when it is a synchronous, undecorated top-level
-    definition bound exactly once in the module and never declared ``global``
-    elsewhere. Any dynamic namespace write (``globals()``, ``exec``, ``setattr``)
-    disables resolution for the whole module. Everything else stays unresolved.
-    """
-    if not isinstance(module, ast.Module):
-        return {}
-    counts = {}
+def _module_binding_counts(module):
+    """How often each name is bound at module level; None when the namespace is dynamic."""
     for item in ast.walk(module):
         if isinstance(item, ast.Call) and isinstance(item.func, ast.Name) and item.func.id in _DYNAMIC_NAMESPACE:
-            return {}
+            return None
+    counts = {}
     for statement in module.body:
         pending = [statement]
         while pending:
@@ -618,6 +611,253 @@ def resolvable_functions(module):
             if isinstance(current, ast.Lambda):
                 continue
             pending.extend(ast.iter_child_nodes(current))
+    return counts
+
+
+_EMPTY_CONSTRUCTORS = frozenset({"list", "set", "dict", "deque"})
+
+
+def resolvable_classes(module):
+    """Plain module classes whose instances can be rewritten into local state.
+
+    A class qualifies only when it is a top-level definition bound once, with no
+    bases (or ``object``), decorators or keywords; its body holds only undecorated
+    synchronous methods, no dunder other than ``__init__``; ``__init__(self)``
+    assigns each attribute once from an empty collection or a constant; and no
+    method stores to ``self``, calls another method or uses ``self`` other than as
+    ``self.<attribute>``. The module must never assign or delete an attribute of
+    the class. Returns {name: (state {attr: value}, methods {name: FunctionDef})}.
+    """
+    counts = _module_binding_counts(module) if isinstance(module, ast.Module) else None
+    if counts is None:
+        return {}
+    patched = {item.value.id for item in ast.walk(module)
+               if isinstance(item, ast.Attribute) and isinstance(item.ctx, (ast.Store, ast.Del))
+               and isinstance(item.value, ast.Name)}
+    declared_global = {n for item in ast.walk(module) if isinstance(item, ast.Global) for n in item.names}
+    classes = {}
+    for statement in module.body:
+        if not isinstance(statement, ast.ClassDef) or counts.get(statement.name) != 1:
+            continue
+        if (statement.decorator_list or statement.keywords or statement.name in patched
+                or statement.name in declared_global
+                or any(not (isinstance(b, ast.Name) and b.id == "object") for b in statement.bases)):
+            continue
+        summary = _plain_class(statement)
+        if summary is not None:
+            classes[statement.name] = summary
+    return classes
+
+
+def _plain_class(cls):
+    body = list(cls.body)
+    if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
+        body = body[1:]
+    methods = {}
+    for item in body:
+        if not isinstance(item, ast.FunctionDef) or item.decorator_list or item.name in methods:
+            return None
+        if item.name.startswith("__") and item.name != "__init__":
+            return None
+        arguments = item.args
+        if (arguments.vararg or arguments.kwarg or arguments.kwonlyargs or arguments.defaults
+                or arguments.kw_defaults or arguments.posonlyargs or not arguments.args):
+            return None
+        methods[item.name] = item
+    init = methods.pop("__init__", None)
+    state = {}
+    if init is not None:
+        if len(init.args.args) != 1:
+            return None
+        receiver = init.args.args[0].arg
+        for statement in init.body:
+            if (isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant)
+                    and statement is init.body[0]):
+                continue
+            if not (isinstance(statement, ast.Assign) and len(statement.targets) == 1
+                    and isinstance(statement.targets[0], ast.Attribute)
+                    and isinstance(statement.targets[0].value, ast.Name)
+                    and statement.targets[0].value.id == receiver
+                    and statement.targets[0].attr not in state):
+                return None
+            value = statement.value
+            empty = (isinstance(value, (ast.List, ast.Set, ast.Dict)) and not getattr(value, "elts", None)
+                     and not getattr(value, "keys", None)
+                     or isinstance(value, ast.Call) and isinstance(value.func, ast.Name)
+                     and value.func.id in _EMPTY_CONSTRUCTORS and not value.args and not value.keywords
+                     or isinstance(value, ast.Constant))
+            if not empty:
+                return None
+            state[statement.targets[0].attr] = value
+    for method in methods.values():
+        receiver = method.args.args[0].arg
+        for item in ast.walk(method):
+            if isinstance(item, _SUMMARY_BLOCKERS) and item is not method:
+                return None
+            if isinstance(item, ast.Attribute) and isinstance(item.value, ast.Name) and item.value.id == receiver:
+                if item.attr not in state or not isinstance(item.ctx, ast.Load):
+                    return None
+        uses = [n for n in ast.walk(method) if isinstance(n, ast.Name) and n.id == receiver]
+        attributes = [n for n in ast.walk(method) if isinstance(n, ast.Attribute)
+                      and isinstance(n.value, ast.Name) and n.value.id == receiver]
+        if len(uses) != len(attributes):
+            return None   # a bare receiver (returned, passed, rebound) escapes the state model
+        if any(isinstance(n, ast.Name) and n.id.startswith(receiver + "__") for n in ast.walk(method)):
+            return None
+    return state, methods
+
+
+class _StateRewriter(ast.NodeTransformer):
+    """``self.attr`` -> ``self__attr`` inside a method body."""
+
+    def __init__(self, receiver):
+        self.receiver = receiver
+
+    def visit_Attribute(self, node):
+        if isinstance(node.value, ast.Name) and node.value.id == self.receiver:
+            return ast.copy_location(ast.Name(id=f"self__{node.attr}", ctx=ast.Load()), node)
+        return self.generic_visit(node)
+
+
+def _method_function(class_name, method, state):
+    """A module-level function equivalent to ``method`` with the state as parameters."""
+    receiver = method.args.args[0].arg
+    body = [_StateRewriter(receiver).visit(copy.deepcopy(statement)) for statement in method.body]
+    params = [ast.arg(arg=f"self__{attr}") for attr in state] + [copy.deepcopy(a) for a in method.args.args[1:]]
+    function = ast.FunctionDef(name=f"{class_name}__{method.name}",
+                               args=ast.arguments(posonlyargs=[], args=params, vararg=None, kwonlyargs=[],
+                                                  kw_defaults=[], kwarg=None, defaults=[]),
+                               body=body, decorator_list=[], returns=None, type_params=[])
+    ast.copy_location(function, method)
+    ast.fix_missing_locations(function)
+    _index_parents(function)
+    function._state_params = {f"self__{attr}" for attr in state}
+    function._state_growth = {}
+    for index, attr in enumerate(state):
+        function._state_growth[index] = _per_call_growth(function, f"self__{attr}")
+    return function
+
+
+def _per_call_growth(function, name):
+    """Entries one call adds to a state parameter: unit growth sites outside loops."""
+    probe = Context(shadowed=_locally_bound_names(function))
+    total = []
+    for item, loops in _walk_with_loops(function):
+        if not (isinstance(item, ast.Name) and item.id == name and isinstance(item.ctx, ast.Load)):
+            continue
+        parent = getattr(item, "_parent", None)
+        if isinstance(parent, ast.Attribute) and parent.attr in _BULK_GROWING_METHODS:
+            return UNK(f"'{function.name}' grows its state by a variable amount")
+        growth = _growth_of_use(item, name, probe)
+        if growth is None:
+            continue
+        if growth[0] == "unknown" or loops:
+            return UNK(f"'{function.name}' grows its state an unbounded number of times per call"
+                       if growth[0] != "unknown" else growth[1])
+        total.append(growth)
+    return ADD(*total) if total else None
+
+
+def _devirtualise(node, module, ctx):
+    """Rewrite local instances of plain module classes into local state.
+
+    ``q = Line()`` becomes one local per attribute (``q__items = []``) and each
+    ``q.put(x)`` a call to the equivalent function ``Line__put(q__items, x)``.
+    An instance is rewritten only when it is bound once at the top level with no
+    constructor arguments and every other use is a positional call to a method of
+    the class. Returns (node, state locals, method functions); the input is not
+    modified.
+    """
+    classes = resolvable_classes(module) if isinstance(module, ast.Module) else {}
+    if not classes or not isinstance(node, ast.FunctionDef):
+        return node, [], {}
+    existing = {item.id for item in ast.walk(node) if isinstance(item, ast.Name)} | _locally_bound_names(node)
+    instances = {}
+    for statement in node.body:
+        if (isinstance(statement, ast.Assign) and len(statement.targets) == 1
+                and isinstance(statement.targets[0], ast.Name) and isinstance(statement.value, ast.Call)
+                and isinstance(statement.value.func, ast.Name) and statement.value.func.id in classes
+                and statement.value.func.id not in existing - {statement.value.func.id}
+                and not statement.value.args and not statement.value.keywords):
+            instances.setdefault(statement.targets[0].id, []).append(statement)
+    _index_parents(node)
+    rewrite = {}
+    for name, assigns in instances.items():
+        class_name = assigns[0].value.func.id
+        state, methods = classes[class_name]
+        uses = [item for item in ast.walk(node) if isinstance(item, ast.Name) and item.id == name]
+        ok = len(assigns) == 1 and all(f"{name}__{attr}" not in existing for attr in state)
+        for item in uses:
+            if item is assigns[0].targets[0]:
+                continue
+            parent, call = getattr(item, "_parent", None), None
+            if isinstance(parent, ast.Attribute) and parent.value is item:
+                call = getattr(parent, "_parent", None)
+            if not (isinstance(call, ast.Call) and call.func is parent and parent.attr in methods
+                    and not call.keywords and not any(isinstance(a, ast.Starred) for a in call.args)
+                    and len(call.args) == len(methods[parent.attr].args.args) - 1):
+                ok = False
+                break
+        if ok:
+            rewrite[name] = (class_name, state, methods, assigns[0])
+    if not rewrite:
+        return node, [], {}
+
+    functions = {}
+    state_locals = []
+    for name, (class_name, state, methods, _) in rewrite.items():
+        for method in methods.values():
+            key = f"{class_name}__{method.name}"
+            if key not in functions:
+                functions[key] = _method_function(class_name, method, state)
+        state_locals.extend(f"{name}__{attr}" for attr in state)
+
+    for name, (_, _, _, assign) in rewrite.items():
+        assign._instance_of = name           # survives the copy below
+
+    class Rewriter(ast.NodeTransformer):
+        def visit_Assign(self, statement):
+            for name, (_, state, _, _) in rewrite.items():
+                if getattr(statement, "_instance_of", None) == name:
+                    return [ast.copy_location(ast.Assign(targets=[ast.Name(id=f"{name}__{attr}", ctx=ast.Store())],
+                                                         value=copy.deepcopy(value)), statement)
+                            for attr, value in state.items()] or [ast.copy_location(ast.Pass(), statement)]
+            return self.generic_visit(statement)
+
+        def visit_Call(self, call):
+            self.generic_visit(call)
+            func = call.func
+            if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name) and func.value.id in rewrite:
+                name = func.value.id
+                class_name, state, _, _ = rewrite[name]
+                arguments = [ast.Name(id=f"{name}__{attr}", ctx=ast.Load()) for attr in state] + list(call.args)
+                return ast.copy_location(ast.Call(func=ast.Name(id=f"{class_name}__{func.attr}", ctx=ast.Load()),
+                                                  args=arguments, keywords=[]), call)
+            return call
+
+    rewritten = Rewriter().visit(copy.deepcopy(node))
+    for _, _, _, assign in rewrite.values():
+        del assign._instance_of
+    ast.fix_missing_locations(rewritten)
+    for item in ast.walk(rewritten):
+        if hasattr(item, "_parent"):
+            del item._parent
+    ctx.note("Instances of " + ", ".join(sorted({v[0] for v in rewrite.values()})) + " are analysed as local state: "
+             "each method is costed from its body with the instance attributes as parameters.")
+    return rewritten, state_locals, functions
+
+
+def resolvable_functions(module):
+    """Module-level functions a bare-name call resolves to (state ``resolved_local``).
+
+    A function qualifies only when it is a synchronous, undecorated top-level
+    definition bound exactly once in the module and never declared ``global``
+    elsewhere. Any dynamic namespace write (``globals()``, ``exec``, ``setattr``)
+    disables resolution for the whole module. Everything else stays unresolved.
+    """
+    counts = _module_binding_counts(module) if isinstance(module, ast.Module) else None
+    if counts is None:
+        return {}
     declared_global = {n for item in ast.walk(module) if isinstance(item, ast.Global) for n in item.names}
     return {statement.name: statement for statement in module.body
             if isinstance(statement, ast.FunctionDef) and not statement.decorator_list
@@ -661,14 +901,22 @@ def _summarise_call(node, ctx):
                       f"no call summary is derived")
     names = [parameter.arg for parameter in formal]
     local = _locally_bound_names(callee)
+    annotations = {parameter.arg: ast.unparse(parameter.annotation) if parameter.annotation else ""
+                   for parameter in formal}
+    probe = Context(parameters=dict(annotations), shadowed=local)
+    for parameter, actual in zip(formal, node.args):
+        kind = annotation_kind(annotations[parameter.arg]) or (
+            ctx.kinds.get(actual.id) if isinstance(actual, ast.Name) else None)
+        if kind:
+            probe.kinds[parameter.arg] = kind
+    _bind_local_kinds(callee, probe)
     for statement in callee.body:
         for item in ast.walk(statement):
             if isinstance(item, ast.Name) and item.id in names and isinstance(item.ctx, (ast.Store, ast.Del)):
                 return refuse(f"'{label}' rebinds its parameter '{item.id}'; no call summary is derived")
-        if _may_mutate(set(names), statement, summarised=frozenset(ctx.functions) - local):
+        if _may_mutate(set(names) - getattr(callee, "_state_params", set()), statement,
+                       summarised=frozenset(ctx.functions) - local, collections=frozenset(probe.kinds)):
             return refuse(f"'{label}' may modify an argument, which would change the caller's sizes")
-    annotations = {parameter.arg: ast.unparse(parameter.annotation) if parameter.annotation else ""
-                   for parameter in formal}
     nested = _CallContext(parameters=annotations, shadowed=local,
                           functions={k: v for k, v in ctx.functions.items() if k not in local},
                           active_calls=(*ctx.active_calls, ctx.self_name, label), heap_module=ctx.heap_module,
@@ -890,11 +1138,18 @@ def _growth_of_use(item, name, ctx):
         return None
     if isinstance(parent, _SIZE_NEUTRAL_PARENTS):
         return None
+    if (isinstance(parent, ast.Call) and _call_label(parent) in _HEAP_FUNCTIONS and parent.args
+            and parent.args[0] is item and "heapq" not in ctx.shadowed and ctx.heap_module):
+        return C(1) if _call_label(parent) == "heapq.heappush" else None
     if isinstance(parent, ast.Call) and isinstance(parent.func, ast.Name) and any(a is item for a in parent.args):
         callee = parent.func.id
         if callee in _READ_ONLY_BUILTINS and callee not in ctx.shadowed:
             return None
         if callee in ctx.functions:
+            position = next(i for i, a in enumerate(parent.args) if a is item)
+            growth = getattr(ctx.functions[callee], "_state_growth", {})
+            if position in growth:
+                return growth[position]   # per-call entries added to this instance attribute
             return None  # a summary refuses (cost unknown) when the callee may modify its argument
     return UNK(f"local '{name}' may be aliased or modified at line {line}; its size is not derived")
 
@@ -1217,14 +1472,23 @@ _READ_ONLY_BUILTINS = frozenset({"len", "abs", "min", "max", "sum", "sorted", "l
                                  "int", "float", "str", "repr", "hash", "id", "any", "all", "zip"})
 
 
-def _may_mutate(names, statement, summarised=frozenset()):
+_HEAP_FUNCTIONS = frozenset({"heapq.heappush", "heapq.heappop", "heapq.heapify", "heapq.heapreplace",
+                             "heapq.heappushpop"})
+_ARGUMENT_SAFE_METHODS = frozenset({
+    "append", "add", "appendleft", "insert", "setdefault", "extend", "update", "extendleft",
+    "remove", "discard", "index", "count", "get", "pop"})
+
+
+def _may_mutate(names, statement, summarised=frozenset(), collections=frozenset()):
     """Whether ``statement`` might change a collection named in ``names``.
 
     A non-read-only method on it, a keyed store or delete, an augmented store, or
     passing it to any call other than a read-only builtin all count as possible
     mutation. Nothing is assumed about a call whose body is not visible. Calls to
     ``summarised`` functions are exempt only because their own summary refuses
-    (and the cost becomes unknown) when they may modify a parameter.
+    (and the cost becomes unknown) when they may modify a parameter. A documented
+    method of a built-in collection named in ``collections`` stores or reads its
+    arguments without modifying them.
     """
     for node in ast.walk(statement):
         if isinstance(node, ast.Call):
@@ -1233,8 +1497,16 @@ def _may_mutate(names, statement, summarised=frozenset()):
                     and func.attr not in _READ_ONLY_METHODS):
                 return True
             passed = {a.id for a in [*node.args, *(k.value for k in node.keywords)] if isinstance(a, ast.Name)}
-            if passed & names and not (isinstance(func, ast.Name)
-                                       and (func.id in _READ_ONLY_BUILTINS or func.id in summarised)):
+            collection_method = (isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name)
+                                 and func.value.id in collections and func.attr in _ARGUMENT_SAFE_METHODS)
+            if _call_label(node) in _HEAP_FUNCTIONS and node.args:
+                # heapq reorders or grows its first argument and only stores the others.
+                first = node.args[0]
+                if isinstance(first, ast.Name) and first.id in names:
+                    return True
+                collection_method = True
+            if passed & names and not collection_method and not (
+                    isinstance(func, ast.Name) and (func.id in _READ_ONLY_BUILTINS or func.id in summarised)):
                 return True
         if (isinstance(node, ast.Subscript) and isinstance(node.ctx, (ast.Store, ast.Del))
                 and isinstance(node.value, ast.Name) and node.value.id in names):
@@ -1863,6 +2135,12 @@ def estimate(node, name, facts=(), parameter_annotations=None, language="python"
     module = getattr(node, "_analysis_module", None)
     context.functions = {key: value for key, value in resolvable_functions(module).items()
                          if key not in context.shadowed and key != name and value is not node}
+    original = node
+    node, state_locals, methods = _devirtualise(node, module, context)
+    if node is not original:
+        context.functions.update(methods)
+        context.shadowed = _locally_bound_names(node) | set(parameters)
+        context.node = node
     for parameter, annotation in context.parameters.items():
         kind = annotation_kind(annotation)
         if kind:
@@ -1887,6 +2165,9 @@ def estimate(node, name, facts=(), parameter_annotations=None, language="python"
         local_time = (expression_cost(node.body, context) if isinstance(node, ast.Lambda)
                       else block_cost(node.body, context))
         local_space, space_notes = _space(node, context)
+        for state in state_locals:
+            # Instance state lives in this frame for as long as the instance.
+            local_space = ADD(local_space, context.size(state))
     except (RecursionError, ValueError, TypeError, AttributeError) as error:  # pragma: no cover - defensive
         return _unknown_record(f"structural analysis could not be completed ({type(error).__name__})")
 
