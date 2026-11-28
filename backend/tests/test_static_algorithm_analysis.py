@@ -214,7 +214,8 @@ def test_independent_symbolic_dimensions_are_not_discarded_by_total_degree():
 
 def test_branching_decrement_recurrence_has_exponential_time_and_linear_stack():
     result = estimate("def fib(n):\n    if n <= 1: return n\n    return fib(n - 1) + fib(n - 2)\n", "fib")
-    assert result["time_complexity"] == "O(2^n)"
+    # AL2-MATH-08: the tight base (golden ratio, rounded up), not the loose 2^n.
+    assert result["time_complexity"] == "O(1.619^n)"
     assert result["space_complexity"] == "O(n)"
 
 

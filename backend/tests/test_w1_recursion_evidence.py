@@ -35,7 +35,7 @@ DERIVED = [
     ("def f(n):\n    if n <= 1:\n        return 0\n    return f(n // 2) + 1\n",
      None, "O(log n)", "O(log n)"),
     ("def f(n):\n    if n <= 1:\n        return n\n    return f(n - 1) + f(n - 2)\n",
-     "function f(n) { if (n <= 1) { return n; } return f(n - 1) + f(n - 2); }", "O(2^n)", "O(n)"),
+     "function f(n) { if (n <= 1) { return n; } return f(n - 1) + f(n - 2); }", "O(1.619^n)", "O(n)"),
     ("def f(xs):\n    if len(xs) <= 1:\n        return xs\n    mid = len(xs) // 2\n    return f(xs[:mid]) + f(xs[mid:])\n",
      None, "O(n log n)", "O(n)"),
 ]

@@ -45,7 +45,7 @@ PAIRS = [
      "            return mid\n        if xs[mid] < t:\n            lo = mid + 1\n        else:\n            hi = mid - 1\n    return -1\n",
      "O(log n)", "O(1)"),
     ("function fib(n: number): number { if (n <= 1) return n; return fib(n - 1) + fib(n - 2); }",
-     "def fib(n):\n    if n <= 1:\n        return n\n    return fib(n - 1) + fib(n - 2)\n", "O(2^n)", "O(n)"),
+     "def fib(n):\n    if n <= 1:\n        return n\n    return fib(n - 1) + fib(n - 2)\n", "O(1.619^n)", "O(n)"),
     ("function f(xs: number[]) { return xs.slice(); }", "def f(xs):\n    return xs[:]\n", "O(n)", "O(n)"),
 ]
 

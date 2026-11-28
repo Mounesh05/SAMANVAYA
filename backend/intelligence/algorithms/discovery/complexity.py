@@ -11,6 +11,7 @@ from __future__ import annotations
 import ast
 import copy
 import builtins
+import math
 from dataclasses import dataclass, field
 
 METHOD = "static-ast-complexity-v1"
@@ -561,9 +562,17 @@ def _alias_size(statement, ctx):
         ctx.dims[name] = size
 
 
+SORT_ASSUMPTION = ("Sorting model: a comparison sort of k elements costs O(k log k) comparisons of constant cost "
+                   "(CPython Timsort; JavaScript Array.prototype.sort is engine-defined). Its auxiliary space is "
+                   "implementation-dependent (Timsort uses up to k/2 references) and is not charged separately.")
+
+
 def _sorted_cost(value, ctx):
     size = collection_size(value, ctx)
-    return MUL(size, LOG(size)) if size[0] != "unknown" else size
+    if size[0] == "unknown":
+        return size
+    ctx.assume(SORT_ASSUMPTION)
+    return MUL(size, LOG(size))
 
 
 def expression_cost(expr, ctx, *, depth=0):
@@ -1994,7 +2003,7 @@ def recursion_cost(node, name, ctx):
 
     if not scalar(guard.body[0].value):
         return None
-    factors = []
+    factors, steps = [], []
     pending = [step.value]
     while pending:
         expr = pending.pop()
@@ -2011,6 +2020,7 @@ def recursion_cost(node, name, ctx):
             return None
         if isinstance(arg.op, ast.Sub) and arg.right.value >= 1:
             factors.append("decreasing")
+            steps.append(arg.right.value)
         elif isinstance(arg.op, ast.FloorDiv) and arg.right.value >= 2:
             factors.append("dividing")
         else:
@@ -2021,11 +2031,40 @@ def recursion_cost(node, name, ctx):
     depth = LOG(size) if set(factors) == {"dividing"} else size
     if len(factors) > 1 and depth != size:
         return None
-    time = depth if len(factors) == 1 else ("exponential", len(factors), size)
     ctx.assume("Nonnegative integer input, fixed-cost scalar arithmetic and storage, unchanged function binding.")
     ctx.note(f"The base guard terminates inputs at or below {threshold}. Each remaining frame makes "
              f"{len(factors)} shrinking call(s) with constant local work; depth is bounded by {render(depth)}.")
-    return time, depth
+    if len(factors) == 1:
+        return depth, depth
+    if set(factors) == {"decreasing"}:
+        steps.sort()
+        base, exact = _recurrence_base(steps)
+        shown = str(int(round(base))) if exact else f"{math.ceil(base * 1000) / 1000:.3f}"
+        named = " (the golden ratio, phi)" if sorted(steps) == [1, 2] else ""
+        ctx.note(f"T(n) = {' + '.join(f'T(n-{c})' for c in steps)} + O(1): the characteristic equation "
+                 f"{' + '.join(f'x^-{c}' for c in steps)} = 1 has largest root x = {base:.4f}{named}, so "
+                 f"T(n) = Theta(x^n){'' if exact else f'; the base is shown rounded up to {shown}, an upper bound'}.")
+        return ("exponential", shown, size), depth
+    ctx.note(f"Mixed decreasing and dividing calls: the call tree is bounded by {len(factors)}^n "
+             "(each frame makes that many calls and depth is at most n). This is an upper bound, not a tight one.")
+    return ("exponential", len(factors), size), depth
+
+
+def _recurrence_base(steps):
+    """Largest real root x > 1 of sum(x^-c) = 1 for T(n) = sum T(n - c) + O(1)."""
+    def excess(x):
+        return sum(x ** -c for c in steps) - 1
+    low, high = 1.0, float(len(steps))
+    if abs(excess(high)) < 1e-12:
+        return high, True
+    for _ in range(200):
+        middle = (low + high) / 2
+        if excess(middle) > 0:
+            low = middle
+        else:
+            high = middle
+    exact = abs(high - round(high)) < 1e-9 and abs(excess(round(high))) < 1e-12
+    return high, exact
 
 
 def _half_slice(arg, parameter, mid):
@@ -2357,6 +2396,7 @@ def estimate(node, name, facts=(), parameter_annotations=None, language="python"
             "limitations": list(_LIMITATIONS),
         }
 
+    space_split = []
     try:
         _index_parents(node)
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -2371,10 +2411,11 @@ def estimate(node, name, facts=(), parameter_annotations=None, language="python"
                 cost = statement_cost(statement, context)
                 local_time = ADD(local_time, cost)
                 provenance.append((statement, cost))
-        local_space, space_notes = _space(node, context)
+        local_space, space_notes = _space(node, context, space_split)
         for state in state_locals:
             # Instance state lives in this frame for as long as the instance.
             local_space = ADD(local_space, context.size(state))
+            space_split.append((context.size(state), False))
     except (RecursionError, ValueError, TypeError, AttributeError) as error:  # pragma: no cover - defensive
         return _unknown_record(f"structural analysis could not be completed ({type(error).__name__})")
 
@@ -2445,6 +2486,14 @@ def estimate(node, name, facts=(), parameter_annotations=None, language="python"
         "confidence": confidence, "unknown_reasons": list(dict.fromkeys(unknown_reasons)),
         "limitations": list(_LIMITATIONS),
     }
+    split_terms = space_split
+    if (split_terms is not None and not refinement and not _self_calls(node, name)
+            and space_term[0] != "unknown" and all(term[0] != "unknown" for term, _ in split_terms)):
+        output = [term for term, is_output in split_terms if is_output]
+        auxiliary = [term for term, is_output in split_terms if not is_output]
+        record["space_breakdown"] = {"output": big_o(ADD(*output)) if output else "O(1)",
+                                     "auxiliary": big_o(ADD(*auxiliary)) if auxiliary else "O(1)",
+                                     "basis": SPACE_SPLIT_BASIS}
     if conditional:
         record["conditional"] = True
         record["conditional_on"] = ["Each recursive call returns at most as many elements as its argument."]
@@ -2515,10 +2564,65 @@ def _unknown_record(reason):
     }
 
 
-def _space(node, ctx):
-    """Auxiliary space: collections that grow, plus any recursion depth."""
+SPACE_SPLIT_BASIS = ("Output space counts allocations that are returned directly or bound to a name that is "
+                     "assigned once and returned; everything else, including temporary copies, is auxiliary. "
+                     "Aliases of the returned value are not tracked.")
+
+
+def _returned_sites(node):
+    names, nodes = set(), set()
+    body = list(node.body) if not isinstance(node, ast.Lambda) else []
+    if isinstance(node, ast.Lambda):
+        nodes.add(id(node.body))
+    stores = {}
+    for child in ast.walk(node):
+        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)) and child is not node:
+            continue
+        if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Store):
+            stores[child.id] = stores.get(child.id, 0) + 1
+    for statement in body:
+        for child in ast.walk(statement):
+            if isinstance(child, ast.Return) and child.value is not None:
+                nodes.add(id(child.value))
+                if isinstance(child.value, ast.Name):
+                    names.add(child.value.id)
+    return {name for name in names if stores.get(name) == 1}, nodes
+
+
+def _is_output(site, names, nodes):
+    if id(site) in nodes:
+        return True
+    # A keyed or indexed store into the returned container (``memo[k] = v``).
+    stored = site.targets if isinstance(site, ast.Assign) else [site.target] if isinstance(
+        site, (ast.AugAssign, ast.AnnAssign)) else []
+    if any(isinstance(t, ast.Subscript) and isinstance(t.value, ast.Name) and t.value.id in names for t in stored):
+        return True
+    if (isinstance(site, ast.Subscript) and isinstance(site.ctx, ast.Store) and isinstance(site.value, ast.Name)
+            and site.value.id in names):
+        return True
+    if (isinstance(site, ast.Call) and isinstance(site.func, ast.Attribute) and isinstance(site.func.value, ast.Name)
+            and site.func.value.id in names):
+        return True
+    parent = getattr(site, "_parent", None)
+    targets = parent.targets if isinstance(parent, ast.Assign) else [parent.target] if isinstance(
+        parent, ast.AnnAssign) else []
+    return any(isinstance(target, ast.Name) and target.id in names for target in targets)
+
+
+def _space(node, ctx, split=None):
+    """Auxiliary space: collections that grow, plus any recursion depth.
+
+    With ``split`` (a list), each charged term is also appended as (term, is_output).
+    """
     terms = []
     notes = []
+    returned_names, returned_nodes = _returned_sites(node) if split is not None else (set(), set())
+
+    def charge(term, site):
+        terms.append(term)
+        if split is not None:
+            split.append((term, site is not None and _is_output(site, returned_names, returned_nodes)))
+
     body = list(node.body) if not isinstance(node, ast.Lambda) else [node.body]
     stack = [(child, ()) for child in reversed(body)]
     seen = set()
@@ -2544,7 +2648,7 @@ def _space(node, ctx):
                     stack.extend((child, loops) for child in reversed(case.body))
             continue
         if loops and _concatenation_target(current) in ctx.string_accumulators:
-            terms.append(UNK(STRING_CONCATENATION))
+            charge(UNK(STRING_CONCATENATION), None)
             notes.append(f"String accumulation at line {current.lineno}: {STRING_CONCATENATION}")
             continue
         growth = _growth_term(current, ctx)
@@ -2553,7 +2657,7 @@ def _space(node, ctx):
             term = growth
             for trips in reversed(loops):
                 term = MUL(trips, term) if trips[0] != "unknown" else UNK(trips[1])
-            terms.append(term)
+            charge(term, current)
             notes.append(f"Collection growth at line {getattr(current, 'lineno', '?')} contributes "
                          f"{render(term) if term[0] != 'unknown' else 'an unknown amount'} of auxiliary space.")
         allocation = None
@@ -2572,12 +2676,12 @@ def _space(node, ctx):
                 # A summary's allocation may be returned and retained, so it is charged per call.
                 for trips in loops:
                     callee_space = MUL(trips, callee_space) if trips[0] != "unknown" else UNK(trips[1])
-                terms.append(callee_space)
+                charge(callee_space, current)
                 notes.append(f"Call at line {current.lineno} to '{current.func.id}' allocates "
                              f"{render(callee_space) if callee_space[0] != 'unknown' else 'an unknown amount'}.")
         opaque = _opaque_callee(current, ctx)
         if opaque:
-            terms.append(UNK(f"call to '{opaque}' at line {current.lineno} may allocate an unknown amount"))
+            charge(UNK(f"call to '{opaque}' at line {current.lineno} may allocate an unknown amount"), None)
         copied = _materialized_copy(current, ctx)
         if copied is not None:
             allocation = copied
@@ -2588,13 +2692,13 @@ def _space(node, ctx):
         if allocation is not None:
             for trips in loops:
                 allocation = MUL(trips, allocation)
-            terms.append(allocation)
+            charge(allocation, current)
         if isinstance(current, (ast.List, ast.Set, ast.Dict, ast.ListComp, ast.SetComp, ast.DictComp)):
             parent = getattr(current, "_parent", None)
             # An assigned or argument literal is already counted through its trips.
             if not (isinstance(parent, (ast.Assign, ast.AnnAssign, ast.NamedExpr))
                     or isinstance(parent, ast.Call) and isinstance(parent.func, ast.Attribute)):
-                terms.append(C(1))
+                charge(C(1), None)
         if isinstance(current, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
             # Allocations inside the element run once per generated tuple.
             cardinality = C(1)

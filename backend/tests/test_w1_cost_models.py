@@ -65,7 +65,7 @@ def test_a_generator_stored_and_consumed_later_has_no_invented_time_bound():
 @pytest.mark.parametrize("source,time,space", [
     ("def f(n):\n    if n <= 0:\n        return 0\n    return f(n - 1) + 1\n", "O(n)", "O(n)"),
     ("def f(n):\n    if n <= 1:\n        return 0\n    return f(n // 2) + 1\n", "O(log n)", "O(log n)"),
-    ("def f(n):\n    if n <= 1:\n        return n\n    return f(n - 1) + f(n - 2)\n", "O(2^n)", "O(n)"),
+    ("def f(n):\n    if n <= 1:\n        return n\n    return f(n - 1) + f(n - 2)\n", "O(1.619^n)", "O(n)"),
 ])
 def test_recurrences_report_time_and_stack_depth_under_a_stated_input_model(source, time, space):
     record = estimate(source)
