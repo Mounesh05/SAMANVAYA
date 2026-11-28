@@ -200,7 +200,7 @@ function extract(sourceText, filePath) {
           is_async: !!node.modifiers?.some(m => m.kind === ts.SyntaxKind.AsyncKeyword),
           parameters: node.parameters.slice(0, 32).map(p => ({name: p.name.getText(source).slice(0, 80), annotation: p.type?.getText(source).slice(0, 120) || null, has_default: !!p.initializer, variadic: !!p.dotDotDotToken})),
           return_annotation: node.type?.getText(source).slice(0, 120) || null,
-          control_statements: controlFlow(ts, node, source),
+          control_statements: controlFlow(ts, node, source, kind === ts.ScriptKind.TS || kind === ts.ScriptKind.TSX ? 'typescript' : 'javascript'),
           structure: {...(structural.functions.find(f => f.line === line(node)) || {loops, branches}),
             // Legacy restricted estimate, kept for historical readers only; new
             // reports are costed by the shared engine from semantic_ir.

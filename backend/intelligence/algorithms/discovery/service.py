@@ -317,8 +317,12 @@ async def discover_sources(sources: dict[str, str], repository_id: str, revision
                     report.diagnostics.append({"path": path, "kind": "function_bound"})
                     break
                 fid = identifier(repository_id, path, digest, raw["qualified_name"], raw["line"], raw.get("column", 0))
+                module_counts = (raw.get("bindings") or {}).get("module")
                 raw["structure"]["control_flow"] = analyze_flow(
-                    raw.pop("control_statements", None), [p["name"] for p in raw["parameters"]])
+                    raw.pop("control_statements", None), [p["name"] for p in raw["parameters"]], language=language,
+                    annotations={p["name"]: p.get("annotation") for p in raw["parameters"]},
+                    imports=raw.get("imports") or {}, module_names=set(module_counts or ()),
+                    dynamic_namespace="bindings" in raw and module_counts is None)
                 evidence = [PurposeEvidence(
                     id=identifier(fid, i, fact["kind"], fact["line"]), path=path,
                     source_revision=revision, source_hash=digest, **fact,
