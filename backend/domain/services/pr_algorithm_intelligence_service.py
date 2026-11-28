@@ -279,7 +279,7 @@ def static_findings(function, source):
             # compatibility with the legacy restricted estimate, labelled as such.
             parser_cost = structure["static_cost"]
             record["complexity"] = {**parser_cost, "language": language, "legacy_estimator": True,
-                                    "confidence": parser_cost.get("confidence", "medium" if parser_cost.get("status") == "estimated" else "none")}
+                                    "confidence": complexity.canonical_confidence(parser_cost, legacy_default="medium")}
         else:
             record["complexity"] = complexity.estimate(node, function.get("name") or "", facts=facts,
                                                        parameter_annotations=annotations, language=language)
@@ -298,6 +298,16 @@ def static_findings(function, source):
                                         complexity=record["complexity"])
     record["status"] = "analyzed"
     return record
+
+
+def canonical_row_confidence(row):
+    """Stored rows predate the confidence contract; present them under it without rewriting storage."""
+    for holder in (row, row.get("static"), row.get("static_previous")):
+        record = (holder or {}).get("complexity") if isinstance(holder, dict) else None
+        if isinstance(record, dict):
+            record["confidence"] = complexity.canonical_confidence(
+                record, legacy_default="medium" if record.get("legacy_estimator") else None)
+    return row
 
 
 def run_status(rows):

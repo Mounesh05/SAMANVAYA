@@ -29,6 +29,26 @@ _LIMITATIONS = (
 )
 
 _REMOVING_METHODS = frozenset({"pop", "popleft", "remove", "popitem"})
+CONFIDENCE_LEVELS = ("high", "medium", "low", "none")
+
+
+def canonical_confidence(record, legacy_default=None):
+    """The one confidence contract for a complexity record (SEM-09, D-W1-11).
+
+    Confidence is always present and one of high/medium/low/none. A record with no
+    bound (status 'unknown', or no status) is 'none'. A missing, null or
+    unrecognised value is 'none', except that a historical record may pass the
+    default its own estimator documented (the legacy JS estimator used 'medium'
+    for an estimated bound).
+    """
+    record = record or {}
+    status = record.get("status")
+    if status not in ("estimated", "partial"):
+        return "none"
+    value = record.get("confidence")
+    if value in CONFIDENCE_LEVELS:
+        return value
+    return legacy_default if legacy_default in CONFIDENCE_LEVELS else "none"
 _HASHED_KINDS = frozenset({"set", "mapping"})
 HASHING_ASSUMPTION = ("Hashing model: set and dict membership and keyed operations take expected constant time (uniform hashing of "
                       "constant-size keys; inserts are amortized over table resizes); their worst case is linear in the "
@@ -2382,7 +2402,8 @@ def estimate(node, name, facts=(), parameter_annotations=None, language="python"
         space_term = local_space
         status = "estimated" if time_term[0] != "unknown" and space_term[0] != "unknown" else (
             "partial" if time_term[0] != "unknown" or space_term[0] != "unknown" else "unknown")
-        confidence = "high" if status == "estimated" and _key(time_term)[0] <= 2 else ("medium" if status == "estimated" else "low")
+        confidence = ("high" if status == "estimated" and _key(time_term)[0] <= 2 else
+                      "medium" if status == "estimated" else "low" if status == "partial" else "none")
         unknown_reasons = list(context.unknown_reasons)
         if time_term[0] == "unknown":
             unknown_reasons.insert(0, "time: " + time_term[1])
