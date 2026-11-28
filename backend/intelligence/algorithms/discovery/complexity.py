@@ -19,12 +19,30 @@ LETTERS = ("n", "m", "p", "q", "r", "s", "t", "u", "w", "x", "y", "z")
 _LIMITATIONS = (
     "Static syntax-derived bound: it is not a measurement and does not prove a runtime Big-O class.",
     "Dimensions denote the size of the referenced input or intermediate collection; the binding for each symbol is listed separately.",
-    "Library costs use documented typical bounds (sorting, heap, hash membership); unresolved call targets make the bound unknown.",
-    "The worst case is reported unless a case is explicitly labelled otherwise; average and amortized cases are not inferred from syntax.",
+    "Library costs use documented bounds (sorting, heap, hashing); unresolved call targets make the bound unknown.",
+    "The worst case is reported, with one stated exception: operations on a value established as a set or dict "
+    "(membership, get, setdefault, keyed access, add, discard, remove, keyed pop) use the expected constant cost of "
+    "hashing, and every bound that relies on it lists that assumption. Membership on a sequence or a value of "
+    "unestablished type is a scan bounded by its size. Amortized cases are not inferred from syntax.",
     "A bound derived from structural guards assumes the observed guard holds on every inspected path.",
 )
 
 _REMOVING_METHODS = frozenset({"pop", "popleft", "remove", "popitem"})
+_HASHED_KINDS = frozenset({"set", "mapping"})
+HASHING_ASSUMPTION = ("Hashing model: set and dict membership and keyed operations take expected constant time (uniform hashing of "
+                      "constant-size keys); their worst case is linear in the container size.")
+
+
+def _hashed(expr, ctx):
+    """True when expr is established as a set or dict, so the hashing model applies."""
+    if isinstance(expr, (ast.Set, ast.SetComp, ast.Dict, ast.DictComp)):
+        return True
+    if isinstance(expr, ast.Name):
+        return ctx.kinds.get(expr.id) in _HASHED_KINDS
+    if (isinstance(expr, ast.Call) and isinstance(expr.func, ast.Attribute) and expr.func.attr == "keys"
+            and not expr.args and isinstance(expr.func.value, ast.Name)):
+        return ctx.kinds.get(expr.func.value.id) == "mapping"
+    return False
 _GROWING_METHODS = frozenset({"append", "add", "extend", "insert", "update", "appendleft"})
 
 
@@ -538,6 +556,8 @@ def expression_cost(expr, ctx, *, depth=0):
             bounds = (expr.slice.lower, expr.slice.upper, expr.slice.step)
             return ADD(base, collection_size(expr.value, ctx),
                        *(expression_cost(bound, ctx, depth=depth + 1) for bound in bounds))
+        if _hashed(expr.value, ctx):
+            ctx.assume(HASHING_ASSUMPTION)
         return ADD(base, expression_cost(expr.slice, ctx, depth=depth + 1))
     if isinstance(expr, ast.Attribute):
         return expression_cost(expr.value, ctx, depth=depth + 1)
@@ -559,9 +579,11 @@ def expression_cost(expr, ctx, *, depth=0):
 
 
 def _membership_cost(container, subject, ctx):
-    size = collection_size(container, ctx)
-    ctx.assume("A membership test is bounded by the container size; hash-based containers are typically constant time.")
-    return size
+    if _hashed(container, ctx):
+        ctx.assume(HASHING_ASSUMPTION)
+        return C(1)
+    ctx.assume("A membership test on a sequence or on a value of unestablished type scans it: bounded by its size.")
+    return collection_size(container, ctx)
 
 
 def comprehension_cost(expr, ctx, depth):
@@ -1075,6 +1097,10 @@ def _operation_cost(node, ctx, depth=0):
         target = node.args[0] if node.args else receiver
         size = collection_size(target, ctx) if target is not None else UNK("heap operation target is unknown")
         return LOG(size) if size[0] != "unknown" else size
+    if tail in ("remove", "discard", "pop") and receiver is not None and _hashed(receiver, ctx) and (
+            tail != "pop" or node.args):
+        ctx.assume(HASHING_ASSUMPTION)
+        return C(1)
     if tail in _REMOVING_METHODS and receiver is not None:
         if tail == "remove" or tail == "pop" and node.args:
             size = collection_size(receiver, ctx)
@@ -1086,17 +1112,25 @@ def _operation_cost(node, ctx, depth=0):
         if tail in ("extend", "update"):
             argument = node.args[0] if node.args else None
             return collection_size(argument, ctx) if argument is not None else C(1)
+        if tail == "add" and _hashed(receiver, ctx):
+            ctx.assume(HASHING_ASSUMPTION)
         return C(1)
     if tail in ("get", "setdefault", "has_key", "contains", "index", "count") and receiver is not None:
         if tail == "index":
             return collection_size(receiver, ctx)
         if tail == "count":
             return collection_size(receiver, ctx)
+        if _hashed(receiver, ctx):
+            ctx.assume(HASHING_ASSUMPTION)
         return C(1)
     if tail in ("keys", "values", "items") and receiver is not None:
         return C(1)
-    if tail in ("add", "difference_update", "intersection_update", "symmetric_difference_update") and receiver is not None:
+    if tail == "add" and receiver is not None:
+        if _hashed(receiver, ctx):
+            ctx.assume(HASHING_ASSUMPTION)
         return C(1)
+    if tail in ("difference_update", "intersection_update", "symmetric_difference_update") and receiver is not None:
+        return collection_size(node.args[0], ctx) if node.args else C(1)
     if tail in ("update",) and receiver is not None:
         return collection_size(node.args[0], ctx) if node.args else C(1)
     if label in ("len", "abs", "hash", "id", "bool", "int", "float", "str", "ord", "divmod"):

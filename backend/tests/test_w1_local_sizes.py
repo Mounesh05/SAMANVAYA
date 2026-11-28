@@ -29,10 +29,10 @@ def estimate(source, name="f"):
     ("def f(xs, ys):\n    seen = []\n    for x in xs:\n        seen.append(x)\n    c = 0\n    for y in ys:\n"
      "        if y in seen:\n            c += 1\n    return c\n", "O(m·n)", {"n": "xs", "m": "ys"}),
     # Growth inside a comprehension is multiplied by its cardinality: seen holds at most n
-    # entries. `in` is costed at the container size (the engine's documented worst case,
-    # with the typical-hash assumption recorded), so n tests of up to n entries: O(n²).
+    # entries. Under the stated hashing model (D-W1-10) each set test and add is expected O(1),
+    # so the n tests are O(n) and the sort of up to n kept values dominates: O(n log n).
     ("def f(values):\n    seen = set()\n    kept = [v for v in values if v not in seen and not seen.add(v)]\n"
-     "    return sorted(kept)\n", "O(n²)", {"n": "values"}),
+     "    return sorted(kept)\n", "O(n log n)", {"n": "values"}),
     ("def f(xs):\n    k = len(xs)\n    s = 0\n    for i in range(k):\n        s += i\n    return s\n", "O(n)", {"n": "xs"}),
 ])
 def test_local_sizes_are_derived_in_input_dimensions(source, time, bindings):
