@@ -139,6 +139,16 @@ Nothing here is a PASS unless the row's own evidence says so. Historical results
 - **Backend suite at `97397dc`:** 4667 passed, 0 failed, 123 skipped. Ruff runtime checks are clean (RCPT-W1-27).
 - **Status:** SEM-11 and I-15 are **BLOCKED**, not PASS. Their acceptance needs a real Actions run with artifact id and download (EXT-03, EXT-02).
 
+### Checkpoint W1-o, `e6d5ed4`
+- **Scope (SEM-07, I-11):** incremental reuse and bounded context.
+  - **Finding:** discovery walked files alphabetically, so under the bounds a changed file could be dropped while unrelated context was kept, and nothing said so (DEF-W1-42). The file bound also counted skipped `.md`/`.txt` paths (DEF-W1-43).
+  - **Order:** with the changed files given, discovery analyses the requirements file, the changed files, files that import them or that they import, tests, then the rest. Without them the order stays alphabetical.
+  - **Coverage:** every report has a `coverage` record: files received, analysed, from cache and skipped by reason; changed files analysed and not analysed; functions retained and dropped; the bounds; the order used.
+  - **Reuse:** per-file extraction is reused only for identical bytes under the same `(organization_id, project_id)` and extractor fingerprint (a hash of `discovery/*.py` and `benchmark_worker/*.cjs`, so a parser or library-model change invalidates it). Cross-file call resolution is always recomputed, so callers of a changed file are re-linked. No scope means no reuse; a malformed scope is rejected.
+- **Tests:** `tests/test_w1_incremental_discovery.py` (14). A cached base-to-head run equals a clean one; renaming a callee unlinks its byte-identical caller; no reuse across organisations or projects.
+- **Backend suite at `e6d5ed4`:** 4681 passed, 0 failed, 123 skipped. Ruff runtime checks are clean. Goldens, held-out and name-independence outputs are unchanged (RCPT-W1-28).
+- **Status:** SEM-07 and I-11 **PASS** (mode U). The cache is in-process only; live PR verification stays blocked by EXT-02.
+
 ### Independent golden run (`evidence/w1_goldens/`)
 
 Sources are written per language for this check. Verdicts compare exponent maps, not strings.
@@ -171,7 +181,7 @@ Remaining abstentions:
 
 ### Open in W1 (next actions, in order)
 1. **Live W1 verification:** rebuild the API image from the candidate and run Algorithm Intelligence on a real PR in the disposable stack. Blocked by EXT-02 (and EXT-04 for the AI path).
-2. **Remaining W1 rows:** SEM-07, SEM-12, and the AL/AL2 golden rows. SEM-11 awaits a real CI run (EXT-03).
+2. **Remaining W1 rows:** SEM-12 and the AL/AL2 golden rows. SEM-11 awaits a real CI run (EXT-03).
 
 ## Not started in this checkpoint
 - G1: Phase 1 blockers. BASE-06 and CQ-27 need the owner (EXT-01). CQ-50 needs a read-only token on the machine (EXT-02). CQ-48 is local work, still to do.
