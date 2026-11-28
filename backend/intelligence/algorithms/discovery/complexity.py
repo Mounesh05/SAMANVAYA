@@ -272,6 +272,8 @@ class Context:
     evidence_lines: list = field(default_factory=list)  # (line, kind) hints for evidence refs
     refinements: list = field(default_factory=list)
     self_name: str = ""                                 # the function being costed
+    node: object = None                                 # its definition, for local size derivation
+    deriving: set = field(default_factory=set)          # locals whose size is being derived
     summaries: dict = field(default_factory=dict)       # id(call) -> (time, space) of a resolved callee
 
     def note(self, text):
@@ -299,6 +301,21 @@ class Context:
             return self.size(owner + ":element length", owner + ":maximum element length")
         if name in self.dims:
             return self.dims[name]
+        root = name.partition(":")[0]
+        if root in self.shadowed and root not in self.parameters:
+            # A local is never an input dimension: derive its size or abstain.
+            if name != root:
+                return UNK(f"elements of local '{root}' have no derived size")
+            if root in self.deriving:
+                return UNK(f"the size of local '{root}' depends on itself")
+            self.deriving.add(root)
+            try:
+                term = _derive_local_size(root, self)
+            finally:
+                self.deriving.discard(root)
+            if term[0] != "unknown":
+                self.dims[root] = term
+            return term
         if len(self.bindings) >= len(LETTERS):
             return UNK("input dimension limit reached")
         letter = LETTERS[len(self.bindings)]
@@ -655,7 +672,7 @@ def _summarise_call(node, ctx):
     nested = _CallContext(parameters=annotations, shadowed=local,
                           functions={k: v for k, v in ctx.functions.items() if k not in local},
                           active_calls=(*ctx.active_calls, ctx.self_name, label), heap_module=ctx.heap_module,
-                          self_name=label, caller=ctx, actuals=dict(zip(names, node.args)))
+                          self_name=label, node=callee, caller=ctx, actuals=dict(zip(names, node.args)))
     for parameter, actual in zip(formal, node.args):
         kind = annotation_kind(annotations[parameter.arg]) or (
             ctx.kinds.get(actual.id) if isinstance(actual, ast.Name) else None)
@@ -794,6 +811,135 @@ def iteration_trips(iterable, ctx):
     if isinstance(iterable, ast.Subscript):
         return collection_size(iterable, ctx)
     return UNK("iterable form has no statically known trip count")
+
+
+_UNIT_GROWING_METHODS = frozenset({"append", "add", "appendleft", "insert", "setdefault"})
+_BULK_GROWING_METHODS = frozenset({"extend", "update", "extendleft"})
+_SIZE_NEUTRAL_METHODS = frozenset({"sort", "reverse", "clear", "discard"})
+_SIZE_NEUTRAL_PARENTS = (ast.Compare, ast.Return, ast.BoolOp, ast.UnaryOp, ast.FormattedValue, ast.IfExp, ast.If,
+                         ast.While, ast.Assert)
+
+
+def _derive_local_size(name, ctx):
+    """Upper bound on a local collection's size, in input dimensions.
+
+    The local must be bound exactly once, by a top-level assignment. Its size is
+    the size of that value plus every growth site (append/add/insert or a keyed
+    store adds one; extend/update add their argument's size) multiplied by the
+    trip counts of the loops and comprehensions around it. Removals and reads add
+    nothing, so the bound holds at every point. Any alias, unknown method, use as
+    an argument to a call whose body is not summarised, or use inside a nested
+    scope leaves the size unknown.
+    """
+    node = ctx.node
+    if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return UNK(f"local '{name}' has no visible definition")
+    stores = [item for item in ast.walk(node)
+              if isinstance(item, ast.Name) and item.id == name and isinstance(item.ctx, (ast.Store, ast.Del))]
+    assign = getattr(stores[0], "_parent", None) if len(stores) == 1 else None
+    if not (isinstance(assign, ast.Assign) and len(assign.targets) == 1 and assign.targets[0] is stores[0]
+            and any(statement is assign for statement in node.body)):
+        return UNK(f"local '{name}' is not bound once at the top level; its size is not derived")
+    for scope in ast.walk(node):
+        if scope is not node and isinstance(scope, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            if any(isinstance(item, ast.Name) and item.id == name for item in ast.walk(scope)):
+                return UNK(f"local '{name}' is used in a nested scope; its size is not derived")
+    value = assign.value
+    empty = (isinstance(value, ast.Call) and isinstance(value.func, ast.Name) and not value.args and not value.keywords
+             and value.func.id in {"list", "set", "dict", "tuple", "frozenset", "deque"}
+             and value.func.id not in ctx.shadowed and value.func.id not in ctx.parameters)
+    terms = [C(1) if empty else collection_size(value, ctx)]
+    for item, loops in _walk_with_loops(node):
+        if not (isinstance(item, ast.Name) and item.id == name and isinstance(item.ctx, ast.Load)):
+            continue
+        growth = _growth_of_use(item, name, ctx)
+        if growth is None:
+            continue
+        for loop in reversed(loops):
+            if growth[0] == "unknown":
+                break
+            trips = _loop_trips(loop, ctx)
+            growth = MUL(trips, growth) if trips[0] != "unknown" else UNK(trips[1])
+        terms.append(growth)
+    bound = ADD(*terms)
+    if bound[0] != "unknown":
+        ctx.note(f"Local '{name}' (line {assign.lineno}) holds at most {render(bound)} entries: its initial value "
+                 f"plus every growth site times the trips around it.")
+    return bound
+
+
+def _growth_of_use(item, name, ctx):
+    """Growth one execution of this use adds to ``name``; None when it adds none."""
+    parent = getattr(item, "_parent", None)
+    line = getattr(item, "lineno", "?")
+    if isinstance(parent, ast.Attribute) and parent.value is item:
+        call = getattr(parent, "_parent", None)
+        if not (isinstance(call, ast.Call) and call.func is parent) or isinstance(parent.ctx, (ast.Store, ast.Del)):
+            return UNK(f"attribute of local '{name}' at line {line} is not a documented method call")
+        method = parent.attr
+        if method in _UNIT_GROWING_METHODS:
+            return C(1)
+        if method in _BULK_GROWING_METHODS:
+            return collection_size(call.args[0], ctx) if call.args else UNK(f"'{method}' without an argument")
+        if method in _REMOVING_METHODS or method in _READ_ONLY_METHODS or method in _SIZE_NEUTRAL_METHODS:
+            return None
+        return UNK(f"method '{method}' on local '{name}' at line {line} has no documented effect on its size")
+    if isinstance(parent, ast.Subscript) and parent.value is item:
+        return C(1) if isinstance(parent.ctx, ast.Store) else None
+    if isinstance(parent, (ast.For, ast.AsyncFor, ast.comprehension)) and parent.iter is item:
+        return None
+    if isinstance(parent, _SIZE_NEUTRAL_PARENTS):
+        return None
+    if isinstance(parent, ast.Call) and isinstance(parent.func, ast.Name) and any(a is item for a in parent.args):
+        callee = parent.func.id
+        if callee in _READ_ONLY_BUILTINS and callee not in ctx.shadowed:
+            return None
+        if callee in ctx.functions:
+            return None  # a summary refuses (cost unknown) when the callee may modify its argument
+    return UNK(f"local '{name}' may be aliased or modified at line {line}; its size is not derived")
+
+
+def _walk_with_loops(node):
+    """Every node in the function body with the loops and comprehensions around it."""
+    stack = [(child, ()) for child in reversed(node.body)]
+    while stack:
+        current, loops = stack.pop()
+        yield current, loops
+        if isinstance(current, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            continue
+        if isinstance(current, (ast.For, ast.AsyncFor)):
+            inner = loops + (current,)
+            stack.extend((child, loops) for child in reversed(current.orelse))
+            stack.extend((child, inner) for child in reversed(current.body))
+            stack.extend(((current.iter, loops), (current.target, inner)))
+            continue
+        if isinstance(current, ast.While):
+            inner = loops + (current,)
+            stack.extend((child, loops) for child in reversed(current.orelse))
+            stack.extend((child, inner) for child in reversed(current.body))
+            stack.append((current.test, inner))
+            continue
+        if isinstance(current, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+            inner = loops + (current,)
+            elements = [current.key, current.value] if isinstance(current, ast.DictComp) else [current.elt]
+            stack.extend((child, inner) for child in reversed(elements))
+            for generator in reversed(current.generators):
+                stack.append((generator.iter, loops))
+                stack.append((generator.target, inner))
+                stack.extend((condition, inner) for condition in generator.ifs)
+            continue
+        stack.extend((child, loops) for child in reversed(list(ast.iter_child_nodes(current))))
+
+
+def _loop_trips(loop, ctx):
+    if isinstance(loop, (ast.For, ast.AsyncFor)):
+        return iteration_trips(loop.iter, ctx)
+    if isinstance(loop, ast.While):
+        return while_trips(loop, ctx)
+    cardinality = C(1)
+    for generator in loop.generators:
+        cardinality = MUL(cardinality, iteration_trips(generator.iter, ctx))
+    return cardinality
 
 
 def _magnitude(expr, ctx):
@@ -1529,8 +1675,12 @@ def divide_and_conquer_cost(node, name, ctx):
             ctx.kinds[statement.targets[0].id] = "sequence"
     ctx.dims[mid] = UNK("midpoint index is a scalar")
     _bind_local_kinds(work_node, ctx)
-    local_time = block_cost(work_node.body, ctx)
-    local_space, _ = _space(work_node, ctx)
+    original, ctx.node = ctx.node, work_node   # local sizes are derived over the analysed body
+    try:
+        local_time = block_cost(work_node.body, ctx)
+        local_space, _ = _space(work_node, ctx)
+    finally:
+        ctx.node = original
     work = _poly_log(local_time) if local_time[0] != "unknown" else None
     storage = _poly_log(local_space) if local_space[0] != "unknown" else None
     if work is None or storage is None:
@@ -1708,7 +1858,8 @@ def estimate(node, name, facts=(), parameter_annotations=None, language="python"
     parameters = {arg.arg: "" for arg in (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs)} if isinstance(
         node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)) else {}
     parameters.update(parameter_annotations or {})
-    context = Context(parameters=parameters, shadowed=_locally_bound_names(node) | set(parameters), self_name=name)
+    context = Context(parameters=parameters, shadowed=_locally_bound_names(node) | set(parameters), self_name=name,
+                      node=node)
     module = getattr(node, "_analysis_module", None)
     context.functions = {key: value for key, value in resolvable_functions(module).items()
                          if key not in context.shadowed and key != name and value is not node}
