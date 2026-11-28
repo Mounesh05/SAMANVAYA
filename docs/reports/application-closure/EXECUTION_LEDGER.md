@@ -129,6 +129,16 @@ Nothing here is a PASS unless the row's own evidence says so. Historical results
 - **After (`101ed68`, RCPT-W1-26):** Vitest 513/0/0, exit 0, empty stderr. `npm run lint` exits 0 (0 errors, 23 pre-existing warnings). `vite build` exits 0.
 - **Rows moved to PASS (mode U):** SEM-10, I-13. Limitation: the historical CI log is unavailable (EXT-02), and a real CI run needs EXT-03.
 
+### Checkpoint W1-n, `97397dc`
+- **Scope (SEM-11, I-15):** JUnit uploads.
+  - **Finding:** the test-runs API never returns 404 (it answers 401/403/409), so the historical 404 means a wrong URL, most likely a base already ending in `/api`. The upload step was `continue-on-error` and each failure was only echoed, so the run stayed green (DEF-W1-39).
+  - **Uploader:** a base ending in `/api` is rejected, and HTTP errors name the endpoint, never the token (DEF-W1-40). The repository and provisioned copies are now one script, kept identical by a test (DEF-W1-41): failed on any failure or a non-zero exit, otherwise passed if anything passed, else skipped. Zero-test reports are refused.
+  - **Workflow:** the upload step fails on a failed upload or a missing report. Repositories without secrets still skip. JUnit reports and the manifest are kept as the artifact `junit-reports`.
+  - **Pre-existing order-dependent test:** `test_intel_v4_ci_evidence` failed when run after `test_upload_junit_results`, because both import different copies as `upload_junit_results`. It is resolved by the single script.
+- **Tests:** `tests/test_w1_junit_upload.py`. It runs the workflow's own upload-step script with bash against a local HTTP server.
+- **Backend suite at `97397dc`:** 4667 passed, 0 failed, 123 skipped. Ruff runtime checks are clean (RCPT-W1-27).
+- **Status:** SEM-11 and I-15 are **BLOCKED**, not PASS. Their acceptance needs a real Actions run with artifact id and download (EXT-03, EXT-02).
+
 ### Independent golden run (`evidence/w1_goldens/`)
 
 Sources are written per language for this check. Verdicts compare exponent maps, not strings.
@@ -161,7 +171,7 @@ Remaining abstentions:
 
 ### Open in W1 (next actions, in order)
 1. **Live W1 verification:** rebuild the API image from the candidate and run Algorithm Intelligence on a real PR in the disposable stack. Blocked by EXT-02 (and EXT-04 for the AI path).
-2. **Remaining W1 rows:** SEM-07, SEM-11, SEM-12, and the AL/AL2 golden rows.
+2. **Remaining W1 rows:** SEM-07, SEM-12, and the AL/AL2 golden rows. SEM-11 awaits a real CI run (EXT-03).
 
 ## Not started in this checkpoint
 - G1: Phase 1 blockers. BASE-06 and CQ-27 need the owner (EXT-01). CQ-50 needs a read-only token on the machine (EXT-02). CQ-48 is local work, still to do.
