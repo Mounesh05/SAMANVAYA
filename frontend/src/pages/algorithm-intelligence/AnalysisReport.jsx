@@ -8,6 +8,7 @@ import { useSessionScope } from '../../store/useSessionScope';
 import { ComplexitySummary, StaticComparison, TestEvidenceGrouping } from './ReportSections';
 import { DecisionResults } from '../code-quality/DecisionResults';
 import { AlgorithmAdvisory } from './AlgorithmAdvisory';
+import { BehavioralCompatibilitySection } from '../code-quality/BehavioralCompatibilitySection';
 
 const sections = ['Overview', 'Complexity', 'Benchmarks', 'Validation & constraints', 'AI', 'Evidence'];
 const human = value => typeof value === 'string' ? value.replaceAll('_', ' ') : 'Not recorded';
@@ -21,6 +22,23 @@ export function EmpiricalGrowth({ report }) {
         {c.held_out_sizes?.length > 0 && <p>Held-out sizes {c.held_out_sizes.join(', ')}</p>}
       </div></div>) : <p>{human(report.status)}</p>}
   </section>;
+}
+
+/** Behavioral validation recorded for one function identity, loaded only on request. */
+export function FunctionCompatibilityHistory({ projectId, functionId }) {
+  const scope = useSessionScope();
+  const [enabled, setEnabled] = useState(false);
+  const { data, error } = useQuery({ queryKey: ['function-compatibility', scope, projectId, functionId],
+    queryFn: () => algorithmsApi.getFunctionCompatibility(projectId, functionId), enabled: enabled && Boolean(projectId && functionId), retry: false });
+  if (!projectId || !functionId) return null;
+  return <div className="ai-stack">
+    <Button variant="outline" size="sm" onClick={() => setEnabled(true)}>Load behavioral compatibility history</Button>
+    {error && <p role="alert">Could not load compatibility evidence: {error.message}</p>}
+    {data && !error && <p>Historical validation scope only; a changed source requires fresh validation.</p>}
+    {data && !error && !data.history?.length && <p>No behavioral validation recorded for this function identity.</p>}
+    {!error && (data?.history || []).map(item => <details className="ai-disclosure" key={item.run_id}><summary>Run {item.run_id} · {human(item.status)}</summary>
+      <BehavioralCompatibilitySection report={item.behavioral_compatibility} /></details>)}
+  </div>;
 }
 
 export function AnalysisReport({ run, refresh, onReview, kind = 'pr' }) {
@@ -37,6 +55,8 @@ export function AnalysisReport({ run, refresh, onReview, kind = 'pr' }) {
     queryFn: () => algorithmsApi.getRun(childId), enabled: Boolean(childId && ['Benchmarks', 'Validation & constraints'].includes(section)), retry: false });
   const measured = !child.isError && child.data?.run_id === childId && child.data?.project_id === run.project_id ? child.data : null;
   const observed = fn?.detected_patterns?.map(p => human(p.kind)) || [];
+  const revisions = row?.mode === 'B' && run.base_sha && run.head_sha ? ['Base ' + run.base_sha.slice(0, 12), 'Head ' + run.head_sha.slice(0, 12)] : null;
+  const blocked = row && (row.benchmark_status === 'blocked' || row.comparison_status === 'blocked');
   return <section className="ai-stack" aria-label="Algorithm analysis report">
     <div className="ai-list-row"><div><strong>{run.repository || run.repository_id || run.project_id}{run.pr_number && ' · PR #' + run.pr_number}</strong>
       <p>{run.head_sha?.slice(0, 12) || run.commit_sha?.slice(0, 12)} · {human(run.status)}{run.historical_only && ' · Historical'}</p>
@@ -57,9 +77,11 @@ export function AnalysisReport({ run, refresh, onReview, kind = 'pr' }) {
         <dl><dt>Language</dt><dd>{human(fn?.language)}</dd><dt>Assessment</dt><dd>{({ A: 'Standalone', B: 'Revision comparison', C: 'Same-revision alternatives' })[row.mode] || 'Static analysis'}</dd>
           <dt>Static time / space</dt><dd>{row.complexity?.time_complexity || 'Unknown'} / {row.complexity?.space_complexity || 'Unknown'}</dd>
           <dt>Benchmark</dt><dd>{human(row.benchmark_status || row.comparison_status)}</dd><dt>Validation</dt><dd>{human(row.compatibility || row.finding_status)}</dd></dl>
-        {(row.benchmark_reason || row.reason) && <p>{row.benchmark_reason || row.reason}</p>}</div>}
+        {revisions && <p>Revisions: {revisions.join(' → ')}</p>}
+        {(row.benchmark_reason || row.reason) && <p>{row.benchmark_reason || row.reason}</p>}
+        {blocked && onReview && <Button variant="outline" size="sm" onClick={onReview}>Review requirements</Button>}</div>}
       {row && section === 'Complexity' && <>{row.complexity ? <ComplexitySummary complexity={row.complexity} /> : <p>Static complexity was not established.</p>}
-        {row.previous && <div className="ai-table-wrap"><StaticComparison row={row} /></div>}</>}
+        {row.previous && <div className="ai-table-wrap"><StaticComparison row={row} labels={revisions} /></div>}</>}
       {row && section === 'Benchmarks' && <><h4>Measured workloads</h4>
         {measured ? <><div className="ai-table-wrap"><table><thead><tr><th>Implementation</th><th>Case</th><th>Correctness</th><th>Invocation samples (s)</th></tr></thead>
           <tbody>{(measured.results || []).flatMap(result => (result.cases || []).map((c,i) => <tr key={result.candidate + ':' + i}>
@@ -70,7 +92,8 @@ export function AnalysisReport({ run, refresh, onReview, kind = 'pr' }) {
         {row.requirement_proposal && <p>Requirement draft · {human(row.requirement_proposal.review_status || row.requirement_proposal.status)}</p>}
         {measured?.decision && <DecisionResults decision={measured.decision} revisions={measured.decision_revisions} />}
         {child.isError && <p role="alert">Validation evidence could not be loaded.</p>}
-        {row.reason && <p>{row.reason}</p>}{onReview && <Button variant="outline" onClick={onReview}>Review requirements</Button>}</>}
+        {row.reason && <p>{row.reason}</p>}{onReview && <Button variant="outline" onClick={onReview}>Review requirements</Button>}
+        <FunctionCompatibilityHistory key={fn?.function_id} projectId={run.project_id} functionId={fn?.function_id} /></>}
       {section === 'Evidence' && <div className="ai-stack"><p>Run {run.run_id}</p><p>Source revision {run.head_sha || run.commit_sha || 'Unavailable'}</p>
         {fn && <p>{fn.path}{fn.line ? ' · Lines ' + fn.line + '–' + (fn.end_line || fn.line) : ''}</p>}
         {row && <TestEvidenceGrouping evidence={row.static?.test_expectations} />}

@@ -27,7 +27,7 @@ export function AlgorithmAdvisory({ run, kind, refresh }) {
   return <section className="ai-stack" aria-label="Algorithm AI advisory">
     <h4>AI advisory</h4>
     <p>Report: {run.report_status || 'historical'} · AI: {expired ? 'interrupted' : status.replaceAll('_', ' ')}</p>
-    {report?.model && <small>{report.model}{report.completed_at && ' ? ' + report.completed_at}</small>}
+    {report?.model && <small>{report.model}{report.completed_at && ' · ' + report.completed_at}</small>}
     {report?.status === 'completed' && report.advisory && <div className="ai-stack">
       <p>{report.advisory.summary}</p>
       {(report.advisory.suggestions || []).map((s, i) => <div className="ai-review" key={i}>

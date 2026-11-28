@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
@@ -54,8 +55,22 @@ function BenchmarkHistory({ projectId }) {
 }
 
 function Workspace({ scope }) {
-  const [section, setSection] = useState(() => sections.find(s => s === new URLSearchParams(window.location.search).get('section')) || 'Analyses');
-  const [selection, setSelection] = useState(() => new URLSearchParams(window.location.search).get('project') || '');
+  // Section and project live in the URL, so refresh, back/forward and shared links return to the same view.
+  const [params, setParams] = useSearchParams();
+  const section = sections.find(s => s === params.get('section')) || 'Analyses';
+  const selection = params.get('project') || '';
+  // Each change builds on the latest requested URL (React Router hands functional updates the last rendered
+  // params), so quick successive choices never use a stale section or project. Back/forward resets the base.
+  const latest = useRef(params);
+  useEffect(() => { latest.current = params; }, [params]);
+  const go = change => {
+    const merged = { section: latest.current.get('section') || '', project: latest.current.get('project') || '', ...change };
+    const next = new URLSearchParams(Object.entries(merged).filter(([, v]) => v));
+    latest.current = next;
+    setParams(next);
+  };
+  const setSection = next => go({ section: next });
+  const setSelection = project => go({ project });
   const projects = useQuery({ queryKey: ['algorithm-projects', scope], queryFn: () => projectsApi.list(), retry: false });
   const options = projects.isSuccess ? (projects.data || []).filter(p => p.id).map(p => ({ value: p.id, label: p.name || p.id })) : [];
   const projectId = options.some(p => p.value === selection) ? selection : '';
@@ -71,8 +86,8 @@ function Workspace({ scope }) {
       {projects.isPending && <p role="status">Loading projects…</p>}
       {projects.isError && <p role="alert">{projects.error.message} <Button variant="outline" size="sm" onClick={() => projects.refetch()}>Retry</Button></p>}
     </div>
-    {section === 'Analyses' && projectId && <RepositoryAnalysis key={projectId} projectId={projectId} />}
-    {section === 'Analyses' && !projects.isError && <PRAlgorithmIntelligencePanel key={projectId || 'all'} projectId={projectId} onReview={id => {setSelection(id); setSection('Requirements');}} compact />}
+    {section === 'Analyses' && projectId && <RepositoryAnalysis key={'source:' + projectId} projectId={projectId} />}
+    {section === 'Analyses' && !projects.isError && <PRAlgorithmIntelligencePanel key={'pr:' + (projectId || 'all')} projectId={projectId} onReview={id => go({ section: 'Requirements', project: id })} compact />}
     {needsProject && !projectId && <Card><p>Select a project to continue.</p></Card>}
     {section === 'Experiments' && projectId && <AlgorithmComparisonPanel key={projectId} workspaceProject={projectId} />}
     {section === 'Requirements' && projectId && <RequirementReviewWorkspace key={projectId} projectId={projectId} />}

@@ -1,5 +1,20 @@
 import React from 'react';
 
+const LIMIT = 50;
+const text = value => { const s = String(value); return s.length > 300 ? s.slice(0, 300) + '…' : s; };
+
+/** Evidence as labelled fields: bounded depth, items and text, never a raw JSON dump. */
+export function EvidenceFields({ value, depth = 0 }) {
+  if (value === null || value === undefined || value === '') return <span>Not recorded</span>;
+  if (typeof value !== 'object') return <span>{text(value)}</span>;
+  if (depth >= 4) return <span>Nested evidence omitted</span>;
+  const entries = Array.isArray(value) ? value.map((item, i) => [String(i + 1), item]) : Object.entries(value);
+  if (!entries.length) return <span>None</span>;
+  return <dl className="evidence-fields">{entries.slice(0, LIMIT).map(([key, item]) => <React.Fragment key={key}>
+    <dt>{key.replaceAll('_', ' ')}</dt><dd><EvidenceFields value={item} depth={depth + 1} /></dd></React.Fragment>)}
+    {entries.length > LIMIT && <><dt>More</dt><dd>{entries.length - LIMIT} further entries not shown</dd></>}</dl>;
+}
+
 export function DecisionResults({ decision, revisions = [] }) {
   if (!decision) return null;
   return <section aria-label="Deterministic decision">
@@ -22,7 +37,7 @@ export function DecisionResults({ decision, revisions = [] }) {
       <ul aria-label={`Constraint evaluations for ${candidate.candidate}`}>{candidate.constraint_evaluations.map((check, i) => <li key={i}>
         {check.constraint_id}: {check.status} · {check.classification} · Scope: {check.dataset_id ?? 'required dataset set'} · Source: {check.source_reference}
         <details><summary>Constraint evidence</summary>
-          <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(check, null, 2)}</pre>
+          <EvidenceFields value={check} />
         </details>
       </li>)}</ul>
     </div>)}
@@ -41,8 +56,8 @@ export function DecisionResults({ decision, revisions = [] }) {
     <ul>{decision.limitations.map((limitation, i) => <li key={i}>{limitation}</li>)}</ul>
     <details>
       <summary>Policy, provenance, fingerprints and preserved revisions ({revisions.length})</summary>
-      <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify({ policy: decision.policy_snapshot, identities: decision.identities,
-        policy_fingerprint: decision.policy_fingerprint, provenance: decision.provenance, revisions }, null, 2)}</pre>
+      <EvidenceFields value={{ policy: decision.policy_snapshot, identities: decision.identities,
+        policy_fingerprint: decision.policy_fingerprint, provenance: decision.provenance, revisions }} />
     </details>
   </section>;
 }

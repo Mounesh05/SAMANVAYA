@@ -1,4 +1,5 @@
 import React from 'react';
+import { EvidenceFields } from './DecisionResults';
 
 export function BehavioralCompatibilitySection({ report }) {
   if (!report) return null;
@@ -18,8 +19,8 @@ export function BehavioralCompatibilitySection({ report }) {
     <h5>Unverified behavior</h5>
     <ul>{(report.unverified_behavior || []).map((reason, i) => <li key={i}>{reason}</li>)}</ul>
     <details><summary>Approved scope, requirements and provenance</summary>
-      <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify({ contract: report.contract_resolution, requirements: report.requirements,
-        relationship: report.relationship, evidence_binding: report.evidence_binding, evidence_refs: report.evidence_refs }, null, 2)}</pre>
+      <EvidenceFields value={{ contract: report.contract_resolution, requirements: report.requirements,
+        relationship: report.relationship, evidence_binding: report.evidence_binding, evidence_refs: report.evidence_refs }} />
     </details>
     <ul>{(report.limitations || []).map((limit, i) => <li key={i}>{limit}</li>)}</ul>
   </section>;

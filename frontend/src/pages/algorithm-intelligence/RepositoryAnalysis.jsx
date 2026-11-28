@@ -11,6 +11,9 @@ import { useSessionScope } from '../../store/useSessionScope';
 import { useAuthStore } from '../../store/useAuthStore';
 import { hasPermission, PERMISSIONS } from '../../auth/permissions';
 import { AnalysisReport } from './AnalysisReport';
+// The run page is its own route: load the workspace styles here too, not only via the workspace page.
+import '../code-quality/CodeQuality.css';
+import './AlgorithmIntelligence.css';
 
 export function RepositoryAnalysis({ projectId }) {
   const scope = useSessionScope();

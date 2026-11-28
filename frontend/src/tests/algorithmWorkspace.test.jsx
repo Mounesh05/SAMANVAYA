@@ -1,5 +1,6 @@
 import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { withPermissions } from './utils/roleUser';
@@ -16,7 +17,7 @@ vi.mock('../api/algorithms.api', () => ({ algorithmsApi: {
 let client;
 function mount() {
   client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  return render(<QueryClientProvider client={client}><AlgorithmIntelligencePage /></QueryClientProvider>);
+  return render(<QueryClientProvider client={client}><MemoryRouter><AlgorithmIntelligencePage /></MemoryRouter></QueryClientProvider>);
 }
 const contract = { project_id: 'p1', contract_id: 'c1', payload_fingerprint: 'exact-fingerprint',
   status: 'PROPOSED', proposed_by: 'different-author', contract: { name: 'Scheduling', version: '1' },

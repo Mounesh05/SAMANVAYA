@@ -15,6 +15,8 @@
 }
 .ai-project-filter { width: min(100%, 360px); }
 .ai-workspace p, .ai-workspace li { line-height: 1.5; overflow-wrap: anywhere; }
+/* Identifiers such as long function names have no break points; let headings wrap instead of widening the page. */
+.ai-workspace h3, .ai-workspace h4, .ai-workspace h5, .ai-workspace dd, .ai-workspace summary { overflow-wrap: anywhere; min-width: 0; }
 .ai-list-row {
   display: flex;
   align-items: flex-start;
@@ -34,7 +36,7 @@
 }
 .ai-disclosure summary { cursor: pointer; font-weight: 600; overflow-wrap: anywhere; }
 .ai-disclosure[open] > summary { margin-bottom: .75rem; }
-.ai-review { display: grid; gap: .875rem; }
+.ai-review { display: grid; grid-template-columns: minmax(0, 1fr); gap: .875rem; }
 .ai-review h4, .ai-review p { margin: 0; }
 .ai-review dl { display: grid; gap: .5rem; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
 .ai-review dt { color: var(--text-muted); font-size: .8125rem; }

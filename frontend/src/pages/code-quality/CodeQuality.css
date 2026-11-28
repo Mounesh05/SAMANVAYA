@@ -355,3 +355,15 @@
   text-align: start;
   border-block-end: 1px solid var(--border-subtle);
 }
+.evidence-fields {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  gap: .25rem .75rem;
+  margin: .5rem 0;
+  max-height: 20rem;
+  overflow: auto;
+  font-size: .8125rem;
+}
+.evidence-fields .evidence-fields { max-height: none; margin: 0; }
+.evidence-fields dt { color: var(--text-muted); }
+.evidence-fields dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }

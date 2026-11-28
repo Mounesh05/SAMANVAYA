@@ -83,7 +83,7 @@ export function TestEvidenceGrouping({ evidence }) {
 }
 
 /** Only render a comparison for a real counterpart. Standalone bounds are rendered separately. */
-export function StaticComparison({ row }) {
+export function StaticComparison({ row, labels }) {
   if (!row.previous) return null;
   const before = row.static_previous;
   const after = row.static;
@@ -95,7 +95,7 @@ export function StaticComparison({ row }) {
   return <section aria-label="Static comparison">
     <h5>{row.mode === 'C' ? 'Same-revision alternatives' : 'Static comparison'}</h5>
     <table>
-      <thead><tr><th>Aspect</th><th>{row.mode === 'C' ? row.previous.qualified_name : 'Previous'}</th><th>{row.mode === 'C' ? row.current?.qualified_name : 'Current'}</th></tr></thead>
+      <thead><tr><th>Aspect</th><th>{row.mode === 'C' ? row.previous.qualified_name : labels?.[0] || 'Previous'}</th><th>{row.mode === 'C' ? row.current?.qualified_name : labels?.[1] || 'Current'}</th></tr></thead>
       <tbody>
         <tr><td>Declaration</td><td>{row.previous ? row.previous.qualified_name : 'No base counterpart'}</td>
           <td>{row.current?.qualified_name}</td></tr>

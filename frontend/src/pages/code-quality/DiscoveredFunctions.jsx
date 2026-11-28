@@ -3,22 +3,6 @@ import { useQuery } from '@tanstack/react-query';
 import { codeQualityApi } from '../../api/codeQuality.api';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
-import { algorithmsApi } from '../../api/algorithms.api';
-import { BehavioralCompatibilitySection } from './BehavioralCompatibilitySection';
-
-function FunctionCompatibilityHistory({ projectId, functionId }) {
-  const [enabled, setEnabled] = useState(false);
-  const { data, error } = useQuery({ queryKey: ['function-compatibility', projectId, functionId],
-    queryFn: () => algorithmsApi.getFunctionCompatibility(projectId, functionId), enabled: enabled && Boolean(projectId) });
-  if (!projectId) return null;
-  return <div>
-    <Button variant="secondary" onClick={() => setEnabled(true)}>Load behavioral compatibility history</Button>
-    {error && <p role="alert">Could not load compatibility evidence: {error.message}</p>}
-    {data && <p>Historical validation scope only; a changed source requires fresh validation.</p>}
-    {data && !data.history?.length && <p>No behavioral validation recorded for this function identity.</p>}
-    {(data?.history || []).map(run => <div key={run.run_id}><p>Run {run.run_id}: {run.status}</p><BehavioralCompatibilitySection report={run.behavioral_compatibility} /></div>)}
-  </div>;
-}
 
 export function DiscoveredFunctions({ runId, pending = false }) {
   const [skip, setSkip] = useState(0);
@@ -58,7 +42,8 @@ export function DiscoveredFunctions({ runId, pending = false }) {
         </details>
         <details><summary>Pattern evidence</summary><pre style={{ whiteSpace: 'pre-wrap' }}>{JSON.stringify(fn.detected_patterns, null, 2)}</pre></details>
         <ul aria-label={`Uncertainty for ${fn.qualified_name}`}>{(fn.uncertainty || []).map((item, i) => <li key={i}>{item}</li>)}</ul>
-        <FunctionCompatibilityHistory projectId={fn.repository_id} functionId={fn.function_id} />
+        {fn.repository_id && <p><a href={'/algorithm-intelligence/discovery/' + encodeURIComponent(runId) + '?project=' + encodeURIComponent(fn.repository_id)}>
+          Open behavioral validation in Algorithm Intelligence</a></p>}
       </article>)}
       <div style={{ display: 'flex', gap: '1rem', marginTop: '1rem' }}>
         <Button variant="secondary" disabled={skip === 0} onClick={() => setSkip(Math.max(0, skip - 50))}>Previous functions</Button>
