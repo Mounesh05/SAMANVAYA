@@ -159,6 +159,17 @@ Nothing here is a PASS unless the row's own evidence says so. Historical results
 - **SEM-12:** `evidence/w1_review/issue_evidence_map.md` maps all 16 issues (15 PASS, 1 BLOCKED) with corpus denominators. SEM-12 is **BLOCKED**: the held-out labels came from the implementing agent, so an independent labeller is needed (EXT-03).
 - **Backend suite at `5be2cfb`:** 4708 passed, 0 failed, 123 skipped. Ruff runtime checks are clean. Goldens, held-out and name-independence outputs are unchanged (RCPT-W1-29).
 
+### Checkpoint W1-q, `6e74044`
+- **Scope:** AL-01..AL-11 and AL2-MATH-01..18 (the golden rows).
+  - **Audit (`evidence/w1_al2/run_al2_audit.py`):** for every golden row and language it checks time, space, the stated model and derivation, and that an arbitrary variant (one piece replaced by an opaque call) abstains with a reason. Expectations are transcribed from the rows, not from engine output.
+  - **Control:** the same audit at the previous engine fails 9 of 54 records: G-07 (no sorting model), G-08 (O(2^n), not O(phi^n)) and G-17 (no output/auxiliary split), each in Python, JavaScript and TypeScript.
+  - **Fixes:** DEF-W1-46 gives tight characteristic-root bases (Fibonacci O(1.619^n); tribonacci O(1.840^n)), with mixed calls labelled not tight. DEF-W1-47 adds `space_breakdown` (output vs auxiliary). DEF-W1-48 states the sorting model. Decision D-W1-13.
+  - **Changed test expectations:** four tests asserted O(2^n) for Fibonacci; they now assert the tight O(1.619^n). No check was removed.
+  - **AL-01/AL-10:** a new test pins qualified names and exact ranges for methods, nested functions and lambdas/arrows in PY/JS/TS (values counted by hand).
+- **Evidence:** audit 54/54 PASS (`al2_6e74044.json`). Golden output changed only in G-08 and held-out output only in H12 (O(3^n) -> O(1.840^n)); verdicts are unchanged, and the new files are `goldens_shared_6e74044.json` and `heldout_6e74044.json`. Names are unchanged.
+- **Backend suite at `6e74044`:** 4728 passed, 0 failed, 123 skipped. Ruff runtime checks are clean on backend, ci and evidence (RCPT-W1-31).
+- **Status:** AL-01..AL-11 and AL2-MATH-01..18 **PASS** (mode U). The goldens were transcribed by the implementing agent; independent labelling is SEM-12 (EXT-03).
+
 ### Independent golden run (`evidence/w1_goldens/`)
 
 Sources are written per language for this check. Verdicts compare exponent maps, not strings.
@@ -191,7 +202,7 @@ Remaining abstentions:
 
 ### Open in W1 (next actions, in order)
 1. **Live W1 verification:** rebuild the API image from the candidate and run Algorithm Intelligence on a real PR in the disposable stack. Blocked by EXT-02 (and EXT-04 for the AI path).
-2. **Remaining W1 rows:** the AL/AL2 golden rows. SEM-11 and SEM-12 await EXT-03 (a real CI run; an independent labeller).
+2. **Remaining W1 rows:** none in mode U for the goldens. SEM-11 and SEM-12 await EXT-03 (a real CI run; an independent labeller). The rest of W1's AL/AL2 rows (contracts, modes, benchmark, live, safety, UI) are next.
 
 ## Not started in this checkpoint
 - G1: Phase 1 blockers. BASE-06 and CQ-27 need the owner (EXT-01). CQ-50 needs a read-only token on the machine (EXT-02). CQ-48 is local work, still to do.

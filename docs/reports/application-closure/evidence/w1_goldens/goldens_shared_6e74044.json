@@ -1,0 +1,745 @@
+{
+ "results": {
+  "G-01": {
+   "python": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(1)",
+     "space_complexity": "O(1)",
+     "dimension_bindings": {},
+     "unknown_reasons": []
+    },
+    "verdict": "PASS"
+   },
+   "javascript": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(1)",
+     "space_complexity": "O(1)",
+     "dimension_bindings": {},
+     "unknown_reasons": [],
+     "error": null
+    },
+    "verdict": "PASS"
+   },
+   "typescript": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(1)",
+     "space_complexity": "O(1)",
+     "dimension_bindings": {},
+     "unknown_reasons": [],
+     "error": null
+    },
+    "verdict": "PASS"
+   }
+  },
+  "G-02": {
+   "python": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(n + m)",
+     "space_complexity": "O(1)",
+     "dimension_bindings": {
+      "n": "xs",
+      "m": "ys"
+     },
+     "unknown_reasons": []
+    },
+    "verdict": "PASS"
+   },
+   "javascript": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(n + m)",
+     "space_complexity": "O(1)",
+     "dimension_bindings": {
+      "n": "xs",
+      "m": "ys"
+     },
+     "unknown_reasons": [],
+     "error": null
+    },
+    "verdict": "PASS"
+   },
+   "typescript": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(n + m)",
+     "space_complexity": "O(1)",
+     "dimension_bindings": {
+      "n": "xs",
+      "m": "ys"
+     },
+     "unknown_reasons": [],
+     "error": null
+    },
+    "verdict": "PASS"
+   }
+  },
+  "G-03": {
+   "python": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(n·m)",
+     "space_complexity": "O(1)",
+     "dimension_bindings": {
+      "n": "xs",
+      "m": "ys"
+     },
+     "unknown_reasons": []
+    },
+    "verdict": "PASS"
+   },
+   "javascript": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(n·m)",
+     "space_complexity": "O(1)",
+     "dimension_bindings": {
+      "n": "xs",
+      "m": "ys"
+     },
+     "unknown_reasons": [],
+     "error": null
+    },
+    "verdict": "PASS"
+   },
+   "typescript": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(n·m)",
+     "space_complexity": "O(1)",
+     "dimension_bindings": {
+      "n": "xs",
+      "m": "ys"
+     },
+     "unknown_reasons": [],
+     "error": null
+    },
+    "verdict": "PASS"
+   }
+  },
+  "G-04": {
+   "python": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(n²)",
+     "space_complexity": "O(1)",
+     "dimension_bindings": {
+      "n": "n"
+     },
+     "unknown_reasons": []
+    },
+    "verdict": "PASS"
+   },
+   "javascript": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(n²)",
+     "space_complexity": "O(1)",
+     "dimension_bindings": {
+      "n": "n"
+     },
+     "unknown_reasons": [],
+     "error": null
+    },
+    "verdict": "PASS"
+   },
+   "typescript": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(n²)",
+     "space_complexity": "O(1)",
+     "dimension_bindings": {
+      "n": "n"
+     },
+     "unknown_reasons": [],
+     "error": null
+    },
+    "verdict": "PASS"
+   }
+  },
+  "G-05": {
+   "python": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(log n)",
+     "space_complexity": "O(1)",
+     "dimension_bindings": {
+      "n": "n"
+     },
+     "unknown_reasons": []
+    },
+    "verdict": "PASS"
+   },
+   "javascript": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(log n)",
+     "space_complexity": "O(1)",
+     "dimension_bindings": {
+      "n": "n"
+     },
+     "unknown_reasons": [],
+     "error": null
+    },
+    "verdict": "PASS"
+   },
+   "typescript": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(log n)",
+     "space_complexity": "O(1)",
+     "dimension_bindings": {
+      "n": "n"
+     },
+     "unknown_reasons": [],
+     "error": null
+    },
+    "verdict": "PASS"
+   }
+  },
+  "G-06": {
+   "python": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(log n)",
+     "space_complexity": "O(1)",
+     "dimension_bindings": {
+      "n": "xs"
+     },
+     "unknown_reasons": []
+    },
+    "verdict": "PASS"
+   },
+   "javascript": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(log n)",
+     "space_complexity": "O(1)",
+     "dimension_bindings": {
+      "n": "xs"
+     },
+     "unknown_reasons": [],
+     "error": null
+    },
+    "verdict": "PASS"
+   },
+   "typescript": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(log n)",
+     "space_complexity": "O(1)",
+     "dimension_bindings": {
+      "n": "xs"
+     },
+     "unknown_reasons": [],
+     "error": null
+    },
+    "verdict": "PASS"
+   }
+  },
+  "G-07": {
+   "python": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(n² log n)",
+     "space_complexity": "O(n)",
+     "dimension_bindings": {
+      "n": "tasks"
+     },
+     "unknown_reasons": []
+    },
+    "verdict": "PASS"
+   },
+   "javascript": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(n² log n)",
+     "space_complexity": "O(n)",
+     "dimension_bindings": {
+      "n": "tasks"
+     },
+     "unknown_reasons": [],
+     "error": null
+    },
+    "verdict": "PASS"
+   },
+   "typescript": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(n² log n)",
+     "space_complexity": "O(n)",
+     "dimension_bindings": {
+      "n": "tasks"
+     },
+     "unknown_reasons": [],
+     "error": null
+    },
+    "verdict": "PASS"
+   }
+  },
+  "G-08": {
+   "python": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(1.619^n)",
+     "space_complexity": "O(n)",
+     "dimension_bindings": {
+      "n": "n"
+     },
+     "unknown_reasons": []
+    },
+    "verdict": "PASS"
+   },
+   "javascript": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(1.619^n)",
+     "space_complexity": "O(n)",
+     "dimension_bindings": {
+      "n": "n"
+     },
+     "unknown_reasons": [],
+     "error": null
+    },
+    "verdict": "PASS"
+   },
+   "typescript": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(1.619^n)",
+     "space_complexity": "O(n)",
+     "dimension_bindings": {
+      "n": "n"
+     },
+     "unknown_reasons": [],
+     "error": null
+    },
+    "verdict": "PASS"
+   }
+  },
+  "G-09": {
+   "python": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(log n)",
+     "space_complexity": "O(log n)",
+     "dimension_bindings": {
+      "n": "n"
+     },
+     "unknown_reasons": []
+    },
+    "verdict": "PASS"
+   },
+   "javascript": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(log n)",
+     "space_complexity": "O(log n)",
+     "dimension_bindings": {
+      "n": "n"
+     },
+     "unknown_reasons": [],
+     "error": null
+    },
+    "verdict": "PASS"
+   },
+   "typescript": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(log n)",
+     "space_complexity": "O(log n)",
+     "dimension_bindings": {
+      "n": "n"
+     },
+     "unknown_reasons": [],
+     "error": null
+    },
+    "verdict": "PASS"
+   }
+  },
+  "G-10": {
+   "python": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(n log n)",
+     "space_complexity": "O(n)",
+     "dimension_bindings": {
+      "n": "xs"
+     },
+     "unknown_reasons": []
+    },
+    "verdict": "PASS"
+   },
+   "javascript": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(n log n)",
+     "space_complexity": "O(n)",
+     "dimension_bindings": {
+      "n": "xs"
+     },
+     "unknown_reasons": [],
+     "error": null
+    },
+    "verdict": "PASS"
+   },
+   "typescript": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(n log n)",
+     "space_complexity": "O(n)",
+     "dimension_bindings": {
+      "n": "xs"
+     },
+     "unknown_reasons": [],
+     "error": null
+    },
+    "verdict": "PASS"
+   }
+  },
+  "G-11": {
+   "python": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(V + E)",
+     "space_complexity": "O(V)",
+     "dimension_bindings": {
+      "V": "distinct elements reachable through the iterated adjacency structure",
+      "E": "adjacency entries examined across the expanded elements"
+     },
+     "unknown_reasons": []
+    },
+    "verdict": "PASS"
+   },
+   "javascript": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(V + E)",
+     "space_complexity": "O(V)",
+     "dimension_bindings": {
+      "V": "distinct elements reachable through the iterated adjacency structure",
+      "E": "adjacency entries examined across the expanded elements"
+     },
+     "unknown_reasons": [],
+     "error": null
+    },
+    "verdict": "PASS"
+   },
+   "typescript": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(V + E)",
+     "space_complexity": "O(V)",
+     "dimension_bindings": {
+      "V": "distinct elements reachable through the iterated adjacency structure",
+      "E": "adjacency entries examined across the expanded elements"
+     },
+     "unknown_reasons": [],
+     "error": null
+    },
+    "verdict": "PASS"
+   }
+  },
+  "G-12": {
+   "python": {
+    "record": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "dimension_bindings": {},
+     "unknown_reasons": [
+      "space: call to 'cb' at line 3 may allocate an unknown amount",
+      "time: 'cb' is shadowed and cannot use a built-in cost"
+     ]
+    },
+    "verdict": "PASS(abstain)"
+   },
+   "javascript": {
+    "record": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "dimension_bindings": {},
+     "unknown_reasons": [
+      "space: call to 'cb' at line 1 may allocate an unknown amount",
+      "time: 'cb' is shadowed and cannot use a built-in cost"
+     ],
+     "error": null
+    },
+    "verdict": "PASS(abstain)"
+   },
+   "typescript": {
+    "record": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "dimension_bindings": {},
+     "unknown_reasons": [
+      "space: call to 'cb' at line 1 may allocate an unknown amount",
+      "time: 'cb' is shadowed and cannot use a built-in cost"
+     ],
+     "error": null
+    },
+    "verdict": "PASS(abstain)"
+   }
+  },
+  "G-13": {
+   "python": {
+    "record": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "dimension_bindings": {},
+     "unknown_reasons": [
+      "space: call to 'sorted' at line 3 may allocate an unknown amount",
+      "time: 'sorted' is shadowed and cannot use a built-in cost"
+     ]
+    },
+    "verdict": "PASS(abstain)"
+   },
+   "javascript": {
+    "record": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "dimension_bindings": {},
+     "unknown_reasons": [
+      "space: call to 'sort' at line 1 may allocate an unknown amount",
+      "time: 'sort' is shadowed and cannot use a built-in cost"
+     ],
+     "error": null
+    },
+    "verdict": "PASS(abstain)"
+   },
+   "typescript": {
+    "record": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "dimension_bindings": {},
+     "unknown_reasons": [
+      "Not lowered to the shared IR (line 1): Identifier '' cannot be lowered safely"
+     ],
+     "error": "Identifier '' cannot be lowered safely"
+    },
+    "verdict": "PASS(abstain)"
+   }
+  },
+  "G-14": {
+   "python": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(n²)",
+     "space_complexity": "O(1)",
+     "dimension_bindings": {
+      "n": "xs"
+     },
+     "unknown_reasons": []
+    },
+    "verdict": "PASS"
+   },
+   "javascript": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(n²)",
+     "space_complexity": "O(1)",
+     "dimension_bindings": {
+      "n": "xs"
+     },
+     "unknown_reasons": [],
+     "error": null
+    },
+    "verdict": "PASS"
+   },
+   "typescript": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(n²)",
+     "space_complexity": "O(1)",
+     "dimension_bindings": {
+      "n": "xs"
+     },
+     "unknown_reasons": [],
+     "error": null
+    },
+    "verdict": "PASS"
+   }
+  },
+  "G-15": {
+   "python": {
+    "record": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "dimension_bindings": {},
+     "unknown_reasons": [
+      "space: call to 'xs.pop' at line 4 may allocate an unknown amount",
+      "time: while-loop trip count over 'xs' depends on runtime mutation"
+     ]
+    },
+    "verdict": "PASS(abstain)"
+   },
+   "javascript": {
+    "record": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "dimension_bindings": {},
+     "unknown_reasons": [
+      "space: call to 'xs.pop' at line 1 may allocate an unknown amount",
+      "time: while-loop trip count over 'xs' depends on runtime mutation"
+     ],
+     "error": null
+    },
+    "verdict": "PASS(abstain)"
+   },
+   "typescript": {
+    "record": {
+     "status": "partial",
+     "time_complexity": null,
+     "space_complexity": "O(1)",
+     "dimension_bindings": {},
+     "unknown_reasons": [
+      "time: while-loop trip count over 'xs' depends on runtime mutation"
+     ],
+     "error": null
+    },
+    "verdict": "PASS(abstain)"
+   }
+  },
+  "G-16": {
+   "python": {
+    "record": {
+     "status": "partial",
+     "time_complexity": null,
+     "space_complexity": "O(1)",
+     "dimension_bindings": {},
+     "unknown_reasons": [
+      "time: while-loop trip count depends on a runtime comparison"
+     ]
+    },
+    "verdict": "PASS(abstain)"
+   },
+   "javascript": {
+    "record": {
+     "status": "partial",
+     "time_complexity": null,
+     "space_complexity": "O(1)",
+     "dimension_bindings": {},
+     "unknown_reasons": [
+      "time: while-loop trip count depends on a runtime comparison"
+     ],
+     "error": null
+    },
+    "verdict": "PASS(abstain)"
+   },
+   "typescript": {
+    "record": {
+     "status": "partial",
+     "time_complexity": null,
+     "space_complexity": "O(1)",
+     "dimension_bindings": {},
+     "unknown_reasons": [
+      "time: while-loop trip count depends on a runtime comparison"
+     ],
+     "error": null
+    },
+    "verdict": "PASS(abstain)"
+   }
+  },
+  "G-17": {
+   "python": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(n)",
+     "space_complexity": "O(n)",
+     "dimension_bindings": {
+      "n": "xs"
+     },
+     "unknown_reasons": []
+    },
+    "verdict": "PASS"
+   },
+   "javascript": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(n)",
+     "space_complexity": "O(n)",
+     "dimension_bindings": {
+      "n": "xs"
+     },
+     "unknown_reasons": [],
+     "error": null
+    },
+    "verdict": "PASS"
+   },
+   "typescript": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(n)",
+     "space_complexity": "O(n)",
+     "dimension_bindings": {
+      "n": "xs"
+     },
+     "unknown_reasons": [],
+     "error": null
+    },
+    "verdict": "PASS"
+   }
+  },
+  "G-18": {
+   "python": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(n)",
+     "space_complexity": "O(n)",
+     "dimension_bindings": {
+      "n": "n"
+     },
+     "unknown_reasons": []
+    },
+    "verdict": "PASS"
+   },
+   "javascript": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(n)",
+     "space_complexity": "O(n)",
+     "dimension_bindings": {
+      "n": "n"
+     },
+     "unknown_reasons": [],
+     "error": null
+    },
+    "verdict": "PASS"
+   },
+   "typescript": {
+    "record": {
+     "status": "estimated",
+     "time_complexity": "O(n)",
+     "space_complexity": "O(n)",
+     "dimension_bindings": {
+      "n": "n"
+     },
+     "unknown_reasons": [],
+     "error": null
+    },
+    "verdict": "PASS"
+   }
+  }
+ },
+ "summary": {
+  "python": {
+   "PASS": 18
+  },
+  "javascript": {
+   "PASS": 18
+  },
+  "typescript": {
+   "PASS": 18
+  }
+ }
+}

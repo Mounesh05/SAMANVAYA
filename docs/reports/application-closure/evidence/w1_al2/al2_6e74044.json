@@ -1,0 +1,2388 @@
+{
+ "rows": {
+  "G-01": {
+   "python": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(1)",
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "high",
+     "assumptions": [],
+     "derivation": [
+      "Excluded dimension: parameter 'a' controls no analysed operation, so it introduces no term.",
+      "Excluded dimension: parameter 'b' controls no analysed operation, so it introduces no term."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'ext' at line 2 may allocate an unknown amount",
+      "time: cost of call 'ext' is unknown",
+      "call target 'ext' is not statically resolvable to a documented operation"
+     ]
+    }
+   },
+   "javascript": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(1)",
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "high",
+     "assumptions": [],
+     "derivation": [
+      "Excluded dimension: parameter 'a' controls no analysed operation, so it introduces no term.",
+      "Excluded dimension: parameter 'b' controls no analysed operation, so it introduces no term."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'ext' at line 1 may allocate an unknown amount",
+      "time: cost of call 'ext' is unknown",
+      "call target 'ext' is not statically resolvable to a documented operation"
+     ]
+    }
+   },
+   "typescript": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(1)",
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "high",
+     "assumptions": [],
+     "derivation": [
+      "Excluded dimension: parameter 'a' controls no analysed operation, so it introduces no term.",
+      "Excluded dimension: parameter 'b' controls no analysed operation, so it introduces no term."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'ext' at line 1 may allocate an unknown amount",
+      "time: cost of call 'ext' is unknown",
+      "call target 'ext' is not statically resolvable to a documented operation"
+     ]
+    }
+   }
+  },
+  "G-02": {
+   "python": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(n + m)",
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "high",
+     "assumptions": [],
+     "derivation": [
+      "Term provenance: Lines 3-4 contribute O(n).",
+      "Term provenance: Lines 5-6 contribute O(m)."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "partial",
+     "time_complexity": null,
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "low",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "time: iterable 'source' has no statically known trip count"
+     ]
+    }
+   },
+   "javascript": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(n + m)",
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "high",
+     "assumptions": [],
+     "derivation": [
+      "Term provenance: Lines 3-4 contribute O(n).",
+      "Term provenance: Lines 5-6 contribute O(m)."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "partial",
+     "time_complexity": null,
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "low",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "time: iterable 'source' has no statically known trip count"
+     ]
+    }
+   },
+   "typescript": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(n + m)",
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "high",
+     "assumptions": [],
+     "derivation": [
+      "Term provenance: Lines 3-4 contribute O(n).",
+      "Term provenance: Lines 5-6 contribute O(m)."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "partial",
+     "time_complexity": null,
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "low",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "time: iterable 'source' has no statically known trip count"
+     ]
+    }
+   }
+  },
+  "G-03": {
+   "python": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(n·m)",
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "high",
+     "assumptions": [],
+     "derivation": [
+      "Term provenance: Lines 3-5 contribute O(n·m)."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "partial",
+     "time_complexity": null,
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "low",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "time: iterable 'pick' has no statically known trip count"
+     ]
+    }
+   },
+   "javascript": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(n·m)",
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "high",
+     "assumptions": [],
+     "derivation": [
+      "Term provenance: Lines 3-5 contribute O(n·m)."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "partial",
+     "time_complexity": null,
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "low",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "time: iterable 'pick' has no statically known trip count"
+     ]
+    }
+   },
+   "typescript": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(n·m)",
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "high",
+     "assumptions": [],
+     "derivation": [
+      "Term provenance: Lines 3-5 contribute O(n·m)."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "partial",
+     "time_complexity": null,
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "low",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "time: iterable 'pick' has no statically known trip count"
+     ]
+    }
+   }
+  },
+  "G-04": {
+   "python": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(n²)",
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "high",
+     "assumptions": [],
+     "derivation": [
+      "Term provenance: Lines 3-5 contribute O(n²)."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "partial",
+     "time_complexity": null,
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "low",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "time: size of call 'step' is not statically known"
+     ]
+    }
+   },
+   "javascript": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(n²)",
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "high",
+     "assumptions": [],
+     "derivation": [
+      "Term provenance: Lines 3-5 contribute O(n²)."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "partial",
+     "time_complexity": null,
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "low",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "time: size of call 'step' is not statically known"
+     ]
+    }
+   },
+   "typescript": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(n²)",
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "high",
+     "assumptions": [],
+     "derivation": [
+      "Term provenance: Lines 3-5 contribute O(n²)."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "partial",
+     "time_complexity": null,
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "low",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "time: size of call 'step' is not statically known"
+     ]
+    }
+   }
+  },
+  "G-05": {
+   "python": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(log n)",
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "high",
+     "assumptions": [
+      "Nonnegative integer loop counter with constant-cost arithmetic."
+     ],
+     "derivation": [
+      "Line 4 floor-divides 'n' by 2 on every continuing iteration.",
+      "Term provenance: Lines 3-5 contribute O(log n)."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'shrink' at line 4 may allocate an unknown amount",
+      "time: while-loop trip count depends on a runtime comparison",
+      "call target 'shrink' is not statically resolvable to a documented operation"
+     ]
+    }
+   },
+   "javascript": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(log n)",
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "high",
+     "assumptions": [
+      "Nonnegative integer loop counter with constant-cost arithmetic."
+     ],
+     "derivation": [
+      "Line 1 floor-divides 'n' by 2 on every continuing iteration.",
+      "Term provenance: Lines 3-5 contribute O(log n)."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'shrink' at line 1 may allocate an unknown amount",
+      "time: while-loop trip count depends on a runtime comparison",
+      "call target 'shrink' is not statically resolvable to a documented operation"
+     ]
+    }
+   },
+   "typescript": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(log n)",
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "high",
+     "assumptions": [
+      "Nonnegative integer loop counter with constant-cost arithmetic."
+     ],
+     "derivation": [
+      "Line 1 floor-divides 'n' by 2 on every continuing iteration.",
+      "Term provenance: Lines 3-5 contribute O(log n)."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'shrink' at line 1 may allocate an unknown amount",
+      "time: while-loop trip count depends on a runtime comparison",
+      "call target 'shrink' is not statically resolvable to a documented operation"
+     ]
+    }
+   }
+  },
+  "G-06": {
+   "python": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(log n)",
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "high",
+     "assumptions": [
+      "Integer interval ends; the midpoint lies within the interval; no other write to the ends."
+     ],
+     "derivation": [
+      "Line 4: each continuing iteration moves 'lo' or 'hi' past the midpoint 'mid', so the interval at least halves and the loop runs a logarithmic number of times.",
+      "Term provenance: Lines 4-11 contribute O(log n).",
+      "Excluded dimension: parameter 't' controls no analysed operation, so it introduces no term."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'choose' at line 5 may allocate an unknown amount",
+      "time: while-loop trip count depends on a runtime comparison",
+      "call target 'choose' is not statically resolvable to a documented operation"
+     ]
+    }
+   },
+   "javascript": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(log n)",
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "high",
+     "assumptions": [
+      "Integer interval ends; the midpoint lies within the interval; no other write to the ends."
+     ],
+     "derivation": [
+      "Line 1: each continuing iteration moves 'lo' or 'hi' past the midpoint 'mid', so the interval at least halves and the loop runs a logarithmic number of times.",
+      "Term provenance: Lines 4-11 contribute O(log n).",
+      "Excluded dimension: parameter 't' controls no analysed operation, so it introduces no term."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'choose' at line 1 may allocate an unknown amount",
+      "time: while-loop trip count depends on a runtime comparison",
+      "call target 'choose' is not statically resolvable to a documented operation"
+     ]
+    }
+   },
+   "typescript": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(log n)",
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "high",
+     "assumptions": [
+      "Integer interval ends; the midpoint lies within the interval; no other write to the ends."
+     ],
+     "derivation": [
+      "Line 1: each continuing iteration moves 'lo' or 'hi' past the midpoint 'mid', so the interval at least halves and the loop runs a logarithmic number of times.",
+      "Term provenance: Lines 4-11 contribute O(log n).",
+      "Excluded dimension: parameter 't' controls no analysed operation, so it introduces no term."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'choose' at line 1 may allocate an unknown amount",
+      "time: while-loop trip count depends on a runtime comparison",
+      "call target 'choose' is not statically resolvable to a documented operation"
+     ]
+    }
+   }
+  },
+  "G-07": {
+   "python": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(n² log n)",
+     "space_complexity": "O(n)",
+     "space_breakdown": {
+      "output": "O(n)",
+      "auxiliary": "O(n)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "medium",
+     "assumptions": [
+      "Sorting model: a comparison sort of k elements costs O(k log k) comparisons of constant cost (CPython Timsort; JavaScript Array.prototype.sort is engine-defined). Its auxiliary space is implementation-dependent (Timsort uses up to k/2 references) and is not charged separately.",
+      "Growth model: appending to a list takes amortized constant time per element; a single append that resizes the array copies the current contents."
+     ],
+     "derivation": [
+      "'remaining' is a fresh list bounded by the length of 'tasks' throughout its uses.",
+      "while loop over 'remaining' removes an element on every iteration and never grows it, so its trip count is bounded by the size of 'remaining'.",
+      "Term provenance: Line 2 contributes O(n).",
+      "Term provenance: Lines 4-6 contribute O(n² log n)."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [
+      "Growth model: appending to a list takes amortized constant time per element; a single append that resizes the array copies the current contents."
+     ],
+     "derivation": [
+      "while loop over 'remaining' removes an element on every iteration and never grows it, so its trip count is bounded by the size of 'remaining'."
+     ],
+     "unknown_reasons": [
+      "space: call to 'reorder' at line 5 may allocate an unknown amount",
+      "time: cost of call 'reorder' is unknown",
+      "call target 'reorder' is not statically resolvable to a documented operation"
+     ]
+    }
+   },
+   "javascript": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(n² log n)",
+     "space_complexity": "O(n)",
+     "space_breakdown": {
+      "output": "O(n)",
+      "auxiliary": "O(n)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "medium",
+     "assumptions": [
+      "Sorting model: a comparison sort of k elements costs O(k log k) comparisons of constant cost (CPython Timsort; JavaScript Array.prototype.sort is engine-defined). Its auxiliary space is implementation-dependent (Timsort uses up to k/2 references) and is not charged separately.",
+      "Growth model: appending to a list takes amortized constant time per element; a single append that resizes the array copies the current contents."
+     ],
+     "derivation": [
+      "while loop over 'remaining' removes an element on every iteration and never grows it, so its trip count is bounded by the size of 'remaining'.",
+      "Term provenance: Line 1 contributes O(n).",
+      "Term provenance: Lines 4-6 contribute O(n² log n)."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [
+      "Growth model: appending to a list takes amortized constant time per element; a single append that resizes the array copies the current contents."
+     ],
+     "derivation": [
+      "while loop over 'remaining' removes an element on every iteration and never grows it, so its trip count is bounded by the size of 'remaining'."
+     ],
+     "unknown_reasons": [
+      "space: call to 'reorder' at line 1 may allocate an unknown amount",
+      "time: cost of call 'reorder' is unknown",
+      "call target 'reorder' is not statically resolvable to a documented operation"
+     ]
+    }
+   },
+   "typescript": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(n² log n)",
+     "space_complexity": "O(n)",
+     "space_breakdown": {
+      "output": "O(n)",
+      "auxiliary": "O(n)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "medium",
+     "assumptions": [
+      "Sorting model: a comparison sort of k elements costs O(k log k) comparisons of constant cost (CPython Timsort; JavaScript Array.prototype.sort is engine-defined). Its auxiliary space is implementation-dependent (Timsort uses up to k/2 references) and is not charged separately.",
+      "Growth model: appending to a list takes amortized constant time per element; a single append that resizes the array copies the current contents."
+     ],
+     "derivation": [
+      "while loop over 'remaining' removes an element on every iteration and never grows it, so its trip count is bounded by the size of 'remaining'.",
+      "Term provenance: Line 1 contributes O(n).",
+      "Term provenance: Lines 4-6 contribute O(n² log n)."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [
+      "Growth model: appending to a list takes amortized constant time per element; a single append that resizes the array copies the current contents."
+     ],
+     "derivation": [
+      "while loop over 'remaining' removes an element on every iteration and never grows it, so its trip count is bounded by the size of 'remaining'."
+     ],
+     "unknown_reasons": [
+      "space: call to 'reorder' at line 1 may allocate an unknown amount",
+      "time: cost of call 'reorder' is unknown",
+      "call target 'reorder' is not statically resolvable to a documented operation"
+     ]
+    }
+   }
+  },
+  "G-08": {
+   "python": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(1.619^n)",
+     "space_complexity": "O(n)",
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "medium",
+     "assumptions": [
+      "Nonnegative integer input, fixed-cost scalar arithmetic and storage, unchanged function binding."
+     ],
+     "derivation": [
+      "The base guard terminates inputs at or below 1. Each remaining frame makes 2 shrinking call(s) with constant local work; depth is bounded by n.",
+      "T(n) = T(n-1) + T(n-2) + O(1): the characteristic equation x^-1 + x^-2 = 1 has largest root x = 1.6180 (the golden ratio, phi), so T(n) = Theta(x^n); the base is shown rounded up to 1.619, an upper bound."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'adjust' at line 4 may allocate an unknown amount",
+      "time: cost of call 'fib' is unknown",
+      "call target 'fib' is not statically resolvable to a documented operation",
+      "call target 'adjust' is not statically resolvable to a documented operation",
+      "Recursive recurrence and termination are not established",
+      "Recursive stack depth and retained allocations are not established"
+     ]
+    }
+   },
+   "javascript": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(1.619^n)",
+     "space_complexity": "O(n)",
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "medium",
+     "assumptions": [
+      "Nonnegative integer input, fixed-cost scalar arithmetic and storage, unchanged function binding."
+     ],
+     "derivation": [
+      "The base guard terminates inputs at or below 1. Each remaining frame makes 2 shrinking call(s) with constant local work; depth is bounded by n.",
+      "T(n) = T(n-1) + T(n-2) + O(1): the characteristic equation x^-1 + x^-2 = 1 has largest root x = 1.6180 (the golden ratio, phi), so T(n) = Theta(x^n); the base is shown rounded up to 1.619, an upper bound."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'adjust' at line 1 may allocate an unknown amount",
+      "time: cost of call 'fib' is unknown",
+      "call target 'fib' is not statically resolvable to a documented operation",
+      "call target 'adjust' is not statically resolvable to a documented operation",
+      "Recursive recurrence and termination are not established",
+      "Recursive stack depth and retained allocations are not established"
+     ]
+    }
+   },
+   "typescript": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(1.619^n)",
+     "space_complexity": "O(n)",
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "medium",
+     "assumptions": [
+      "Nonnegative integer input, fixed-cost scalar arithmetic and storage, unchanged function binding."
+     ],
+     "derivation": [
+      "The base guard terminates inputs at or below 1. Each remaining frame makes 2 shrinking call(s) with constant local work; depth is bounded by n.",
+      "T(n) = T(n-1) + T(n-2) + O(1): the characteristic equation x^-1 + x^-2 = 1 has largest root x = 1.6180 (the golden ratio, phi), so T(n) = Theta(x^n); the base is shown rounded up to 1.619, an upper bound."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'adjust' at line 1 may allocate an unknown amount",
+      "time: cost of call 'fib' is unknown",
+      "call target 'fib' is not statically resolvable to a documented operation",
+      "call target 'adjust' is not statically resolvable to a documented operation",
+      "Recursive recurrence and termination are not established",
+      "Recursive stack depth and retained allocations are not established"
+     ]
+    }
+   }
+  },
+  "G-09": {
+   "python": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(log n)",
+     "space_complexity": "O(log n)",
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "medium",
+     "assumptions": [
+      "Nonnegative integer input, fixed-cost scalar arithmetic and storage, unchanged function binding."
+     ],
+     "derivation": [
+      "The base guard terminates inputs at or below 1. Each remaining frame makes 1 shrinking call(s) with constant local work; depth is bounded by log n."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'scale' at line 4 may allocate an unknown amount",
+      "time: cost of call 'h' is unknown",
+      "call target 'h' is not statically resolvable to a documented operation",
+      "call target 'scale' is not statically resolvable to a documented operation",
+      "Recursive recurrence and termination are not established",
+      "Recursive stack depth and retained allocations are not established"
+     ]
+    }
+   },
+   "javascript": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(log n)",
+     "space_complexity": "O(log n)",
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "medium",
+     "assumptions": [
+      "Nonnegative integer input, fixed-cost scalar arithmetic and storage, unchanged function binding."
+     ],
+     "derivation": [
+      "The base guard terminates inputs at or below 1. Each remaining frame makes 1 shrinking call(s) with constant local work; depth is bounded by log n."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'scale' at line 1 may allocate an unknown amount",
+      "time: cost of call 'h' is unknown",
+      "call target 'h' is not statically resolvable to a documented operation",
+      "call target 'scale' is not statically resolvable to a documented operation",
+      "Recursive recurrence and termination are not established",
+      "Recursive stack depth and retained allocations are not established"
+     ]
+    }
+   },
+   "typescript": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(log n)",
+     "space_complexity": "O(log n)",
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "medium",
+     "assumptions": [
+      "Nonnegative integer input, fixed-cost scalar arithmetic and storage, unchanged function binding."
+     ],
+     "derivation": [
+      "The base guard terminates inputs at or below 1. Each remaining frame makes 1 shrinking call(s) with constant local work; depth is bounded by log n."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'scale' at line 1 may allocate an unknown amount",
+      "time: cost of call 'h' is unknown",
+      "call target 'h' is not statically resolvable to a documented operation",
+      "call target 'scale' is not statically resolvable to a documented operation",
+      "Recursive recurrence and termination are not established",
+      "Recursive stack depth and retained allocations are not established"
+     ]
+    }
+   }
+  },
+  "G-10": {
+   "python": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(n log n)",
+     "space_complexity": "O(n)",
+     "space_breakdown": null,
+     "conditional": true,
+     "confidence": "low",
+     "assumptions": [
+      "Slicing uses ordinary built-in list semantics and copies at most the input length.",
+      "Growth model: appending to a list takes amortized constant time per element; a single append that resizes the array copies the current contents.",
+      "Integer counters that only increase, against bounds that do not change inside the loop.",
+      "Each recursive call returns at most as many elements as its argument; slicing copies its elements."
+     ],
+     "derivation": [
+      "Line 1: every continuing iteration advances one of i, j by at least one without moving another back, so the trip count is at most the sum of their bounds.",
+      "Base guard at line 2 stops at length 1 or less; 2 recursive call(s) on half slices of 'xs' (line 4 midpoint), local work O(n). Master theorem (a=2, b=2, balanced): T(n) = O(n log n).",
+      "Auxiliary space: recursion depth log n plus per-frame storage, which halves at each level."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [
+      "Slicing uses ordinary built-in list semantics and copies at most the input length."
+     ],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'pivot' at line 4 may allocate an unknown amount",
+      "time: cost of call 'pivot' is unknown",
+      "call target 'pivot' is not statically resolvable to a documented operation",
+      "call target 'ms' is not statically resolvable to a documented operation",
+      "Recursive recurrence and termination are not established",
+      "Recursive stack depth and retained allocations are not established"
+     ]
+    }
+   },
+   "javascript": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(n log n)",
+     "space_complexity": "O(n)",
+     "space_breakdown": null,
+     "conditional": true,
+     "confidence": "low",
+     "assumptions": [
+      "Slicing uses ordinary built-in list semantics and copies at most the input length.",
+      "Growth model: appending to a list takes amortized constant time per element; a single append that resizes the array copies the current contents.",
+      "Integer counters that only increase, against bounds that do not change inside the loop.",
+      "Each recursive call returns at most as many elements as its argument; slicing copies its elements."
+     ],
+     "derivation": [
+      "Line 1: every continuing iteration advances one of i, j by at least one without moving another back, so the trip count is at most the sum of their bounds.",
+      "Base guard at line 1 stops at length 1 or less; 2 recursive call(s) on half slices of 'xs' (line 1 midpoint), local work O(n). Master theorem (a=2, b=2, balanced): T(n) = O(n log n).",
+      "Auxiliary space: recursion depth log n plus per-frame storage, which halves at each level."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [
+      "Slicing uses ordinary built-in list semantics and copies at most the input length."
+     ],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'pivot' at line 1 may allocate an unknown amount",
+      "time: cost of call 'pivot' is unknown",
+      "call target 'pivot' is not statically resolvable to a documented operation",
+      "call target 'ms' is not statically resolvable to a documented operation",
+      "Recursive recurrence and termination are not established",
+      "Recursive stack depth and retained allocations are not established"
+     ]
+    }
+   },
+   "typescript": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(n log n)",
+     "space_complexity": "O(n)",
+     "space_breakdown": null,
+     "conditional": true,
+     "confidence": "low",
+     "assumptions": [
+      "Slicing uses ordinary built-in list semantics and copies at most the input length.",
+      "Growth model: appending to a list takes amortized constant time per element; a single append that resizes the array copies the current contents.",
+      "Integer counters that only increase, against bounds that do not change inside the loop.",
+      "Each recursive call returns at most as many elements as its argument; slicing copies its elements."
+     ],
+     "derivation": [
+      "Line 1: every continuing iteration advances one of i, j by at least one without moving another back, so the trip count is at most the sum of their bounds.",
+      "Base guard at line 1 stops at length 1 or less; 2 recursive call(s) on half slices of 'xs' (line 1 midpoint), local work O(n). Master theorem (a=2, b=2, balanced): T(n) = O(n log n).",
+      "Auxiliary space: recursion depth log n plus per-frame storage, which halves at each level."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [
+      "Slicing uses ordinary built-in list semantics and copies at most the input length."
+     ],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'pivot' at line 1 may allocate an unknown amount",
+      "time: cost of call 'pivot' is unknown",
+      "call target 'pivot' is not statically resolvable to a documented operation",
+      "call target 'ms' is not statically resolvable to a documented operation",
+      "Recursive recurrence and termination are not established",
+      "Recursive stack depth and retained allocations are not established"
+     ]
+    }
+   }
+  },
+  "G-11": {
+   "python": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(V + E)",
+     "space_complexity": "O(V)",
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "medium",
+     "assumptions": [
+      "'q' is both grown and reduced inside the loop; its trip count is not bounded by its current size alone.",
+      "Hashing model: set and dict membership and keyed operations take expected constant time (uniform hashing of constant-size keys; inserts are amortized over table resizes); their worst case is linear in the container size.",
+      "Finite adjacency lists, constant-cost deque operations and expected constant-time hashing of fixed-size vertices."
+     ],
+     "derivation": [
+      "The membership guard adds the neighbor before enqueueing it. Each reachable vertex is queued once and each outgoing adjacency entry is visited once.",
+      "Local loop algebra leaves the worklist trip count unbounded; the structural guard above supplies the bound instead."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [
+      "'q' is both grown and reduced inside the loop; its trip count is not bounded by its current size alone.",
+      "Hashing model: set and dict membership and keyed operations take expected constant time (uniform hashing of constant-size keys; inserts are amortized over table resizes); their worst case is linear in the container size.",
+      "Growth model: appending to a list takes amortized constant time per element; a single append that resizes the array copies the current contents."
+     ],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: while-loop trip count over 'q' depends on runtime mutation",
+      "time: while-loop trip count over 'q' depends on runtime mutation"
+     ]
+    }
+   },
+   "javascript": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(V + E)",
+     "space_complexity": "O(V)",
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "medium",
+     "assumptions": [
+      "Hashing model: set and dict membership and keyed operations take expected constant time (uniform hashing of constant-size keys; inserts are amortized over table resizes); their worst case is linear in the container size.",
+      "Growth model: appending to a list takes amortized constant time per element; a single append that resizes the array copies the current contents.",
+      "Finite adjacency lists, constant-cost deque operations and expected constant-time hashing of fixed-size vertices."
+     ],
+     "derivation": [
+      "The membership guard adds the neighbor before enqueueing it. Each reachable vertex is queued once and each outgoing adjacency entry is visited once.",
+      "Local loop algebra leaves the worklist trip count unbounded; the structural guard above supplies the bound instead."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [
+      "Hashing model: set and dict membership and keyed operations take expected constant time (uniform hashing of constant-size keys; inserts are amortized over table resizes); their worst case is linear in the container size.",
+      "Growth model: appending to a list takes amortized constant time per element; a single append that resizes the array copies the current contents."
+     ],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: while-loop trip count depends on a runtime comparison",
+      "time: while-loop trip count depends on a runtime comparison"
+     ]
+    }
+   },
+   "typescript": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(V + E)",
+     "space_complexity": "O(V)",
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "medium",
+     "assumptions": [
+      "Hashing model: set and dict membership and keyed operations take expected constant time (uniform hashing of constant-size keys; inserts are amortized over table resizes); their worst case is linear in the container size.",
+      "Growth model: appending to a list takes amortized constant time per element; a single append that resizes the array copies the current contents.",
+      "Finite adjacency lists, constant-cost deque operations and expected constant-time hashing of fixed-size vertices."
+     ],
+     "derivation": [
+      "The membership guard adds the neighbor before enqueueing it. Each reachable vertex is queued once and each outgoing adjacency entry is visited once.",
+      "Local loop algebra leaves the worklist trip count unbounded; the structural guard above supplies the bound instead."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [
+      "Hashing model: set and dict membership and keyed operations take expected constant time (uniform hashing of constant-size keys; inserts are amortized over table resizes); their worst case is linear in the container size.",
+      "Growth model: appending to a list takes amortized constant time per element; a single append that resizes the array copies the current contents."
+     ],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: while-loop trip count depends on a runtime comparison",
+      "time: while-loop trip count depends on a runtime comparison"
+     ]
+    }
+   }
+  },
+  "G-12": {
+   "python": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'cb' at line 3 may allocate an unknown amount",
+      "time: 'cb' is shadowed and cannot use a built-in cost"
+     ]
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'cb' at line 3 may allocate an unknown amount",
+      "time: 'cb' is shadowed and cannot use a built-in cost"
+     ]
+    }
+   },
+   "javascript": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'cb' at line 1 may allocate an unknown amount",
+      "time: 'cb' is shadowed and cannot use a built-in cost"
+     ]
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'cb' at line 1 may allocate an unknown amount",
+      "time: 'cb' is shadowed and cannot use a built-in cost"
+     ]
+    }
+   },
+   "typescript": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'cb' at line 1 may allocate an unknown amount",
+      "time: 'cb' is shadowed and cannot use a built-in cost"
+     ]
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'cb' at line 1 may allocate an unknown amount",
+      "time: 'cb' is shadowed and cannot use a built-in cost"
+     ]
+    }
+   }
+  },
+  "G-13": {
+   "python": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'sorted' at line 3 may allocate an unknown amount",
+      "time: 'sorted' is shadowed and cannot use a built-in cost"
+     ]
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'make' at line 2 may allocate an unknown amount",
+      "time: cost of call 'make' is unknown",
+      "call target 'make' is not statically resolvable to a documented operation"
+     ]
+    }
+   },
+   "javascript": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'sort' at line 1 may allocate an unknown amount",
+      "time: 'sort' is shadowed and cannot use a built-in cost"
+     ]
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "Not lowered to the shared IR (line 1): Identifier 'sorted' cannot be lowered safely"
+     ]
+    }
+   },
+   "typescript": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "Not lowered to the shared IR (line 1): Identifier '' cannot be lowered safely"
+     ]
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "Not lowered to the shared IR (line 1): Identifier 'sorted' cannot be lowered safely"
+     ]
+    }
+   }
+  },
+  "G-14": {
+   "python": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(n²)",
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "high",
+     "assumptions": [
+      "A membership test on a sequence or on a value of unestablished type scans it: bounded by its size."
+     ],
+     "derivation": [
+      "Term provenance: Lines 3-5 contribute O(n²)."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "partial",
+     "time_complexity": null,
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "low",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "time: cost of call 'probe' is unknown",
+      "call target 'probe' is not statically resolvable to a documented operation"
+     ]
+    }
+   },
+   "javascript": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(n²)",
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "high",
+     "assumptions": [
+      "A membership test on a sequence or on a value of unestablished type scans it: bounded by its size."
+     ],
+     "derivation": [
+      "Term provenance: Lines 3-5 contribute O(n²)."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "partial",
+     "time_complexity": null,
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "low",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "time: cost of call 'probe' is unknown",
+      "call target 'probe' is not statically resolvable to a documented operation"
+     ]
+    }
+   },
+   "typescript": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(n²)",
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "high",
+     "assumptions": [
+      "A membership test on a sequence or on a value of unestablished type scans it: bounded by its size."
+     ],
+     "derivation": [
+      "Term provenance: Lines 3-5 contribute O(n²)."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "partial",
+     "time_complexity": null,
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "low",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "time: cost of call 'probe' is unknown",
+      "call target 'probe' is not statically resolvable to a documented operation"
+     ]
+    }
+   }
+  },
+  "G-15": {
+   "python": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'xs.pop' at line 4 may allocate an unknown amount",
+      "time: while-loop trip count over 'xs' depends on runtime mutation"
+     ]
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'step' at line 3 may allocate an unknown amount",
+      "time: while-loop trip count over 'xs' depends on runtime mutation",
+      "call target 'step' is not statically resolvable to a documented operation"
+     ]
+    }
+   },
+   "javascript": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'xs.pop' at line 1 may allocate an unknown amount",
+      "time: while-loop trip count over 'xs' depends on runtime mutation"
+     ]
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'step' at line 1 may allocate an unknown amount",
+      "time: while-loop trip count over 'xs' depends on runtime mutation",
+      "call target 'step' is not statically resolvable to a documented operation"
+     ]
+    }
+   },
+   "typescript": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "partial",
+     "time_complexity": null,
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "low",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "time: while-loop trip count over 'xs' depends on runtime mutation"
+     ]
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'step' at line 1 may allocate an unknown amount",
+      "time: while-loop trip count over 'xs' depends on runtime mutation",
+      "call target 'step' is not statically resolvable to a documented operation"
+     ]
+    }
+   }
+  },
+  "G-16": {
+   "python": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "partial",
+     "time_complexity": null,
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "low",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "time: while-loop trip count depends on a runtime comparison"
+     ]
+    },
+    "variant": {
+     "status": "partial",
+     "time_complexity": null,
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "low",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "time: while-loop trip count depends on a runtime comparison"
+     ]
+    }
+   },
+   "javascript": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "partial",
+     "time_complexity": null,
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "low",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "time: while-loop trip count depends on a runtime comparison"
+     ]
+    },
+    "variant": {
+     "status": "partial",
+     "time_complexity": null,
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "low",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "time: while-loop trip count depends on a runtime comparison"
+     ]
+    }
+   },
+   "typescript": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "partial",
+     "time_complexity": null,
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "low",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "time: while-loop trip count depends on a runtime comparison"
+     ]
+    },
+    "variant": {
+     "status": "partial",
+     "time_complexity": null,
+     "space_complexity": "O(1)",
+     "space_breakdown": {
+      "output": "O(1)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "low",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "time: while-loop trip count depends on a runtime comparison"
+     ]
+    }
+   }
+  },
+  "G-17": {
+   "python": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(n)",
+     "space_complexity": "O(n)",
+     "space_breakdown": {
+      "output": "O(n)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "high",
+     "assumptions": [
+      "Slicing uses ordinary built-in list semantics and copies at most the input length."
+     ],
+     "derivation": [
+      "Term provenance: Line 2 contributes O(n)."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'copyof' at line 2 may allocate an unknown amount",
+      "time: cost of call 'copyof' is unknown",
+      "call target 'copyof' is not statically resolvable to a documented operation"
+     ]
+    }
+   },
+   "javascript": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(n)",
+     "space_complexity": "O(n)",
+     "space_breakdown": {
+      "output": "O(n)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "high",
+     "assumptions": [
+      "Slicing uses ordinary built-in list semantics and copies at most the input length."
+     ],
+     "derivation": [
+      "Term provenance: Line 1 contributes O(n)."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'copyof' at line 1 may allocate an unknown amount",
+      "time: cost of call 'copyof' is unknown",
+      "call target 'copyof' is not statically resolvable to a documented operation"
+     ]
+    }
+   },
+   "typescript": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(n)",
+     "space_complexity": "O(n)",
+     "space_breakdown": {
+      "output": "O(n)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "high",
+     "assumptions": [
+      "Slicing uses ordinary built-in list semantics and copies at most the input length."
+     ],
+     "derivation": [
+      "Term provenance: Line 1 contributes O(n)."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'copyof' at line 1 may allocate an unknown amount",
+      "time: cost of call 'copyof' is unknown",
+      "call target 'copyof' is not statically resolvable to a documented operation"
+     ]
+    }
+   }
+  },
+  "G-18": {
+   "python": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(n)",
+     "space_complexity": "O(n)",
+     "space_breakdown": {
+      "output": "O(n)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "high",
+     "assumptions": [
+      "Hashing model: set and dict membership and keyed operations take expected constant time (uniform hashing of constant-size keys; inserts are amortized over table resizes); their worst case is linear in the container size."
+     ],
+     "derivation": [
+      "Term provenance: Lines 3-4 contribute O(n)."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [
+      "Hashing model: set and dict membership and keyed operations take expected constant time (uniform hashing of constant-size keys; inserts are amortized over table resizes); their worst case is linear in the container size."
+     ],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'cost' at line 4 may allocate an unknown amount",
+      "time: cost of call 'cost' is unknown",
+      "call target 'cost' is not statically resolvable to a documented operation"
+     ]
+    }
+   },
+   "javascript": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(n)",
+     "space_complexity": "O(n)",
+     "space_breakdown": {
+      "output": "O(n)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "high",
+     "assumptions": [
+      "Hashing model: set and dict membership and keyed operations take expected constant time (uniform hashing of constant-size keys; inserts are amortized over table resizes); their worst case is linear in the container size."
+     ],
+     "derivation": [
+      "Term provenance: Lines 3-4 contribute O(n)."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [
+      "Hashing model: set and dict membership and keyed operations take expected constant time (uniform hashing of constant-size keys; inserts are amortized over table resizes); their worst case is linear in the container size."
+     ],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'cost' at line 1 may allocate an unknown amount",
+      "time: cost of call 'cost' is unknown",
+      "call target 'cost' is not statically resolvable to a documented operation"
+     ]
+    }
+   },
+   "typescript": {
+    "verdict": "PASS",
+    "checks": {
+     "time": true,
+     "space": true,
+     "model": true,
+     "variant_abstains": true
+    },
+    "golden": {
+     "status": "estimated",
+     "time_complexity": "O(n)",
+     "space_complexity": "O(n)",
+     "space_breakdown": {
+      "output": "O(n)",
+      "auxiliary": "O(1)",
+      "basis": "Output space counts allocations that are returned directly or bound to a name that is assigned once and returned; everything else, including temporary copies, is auxiliary. Aliases of the returned value are not tracked."
+     },
+     "conditional": null,
+     "confidence": "high",
+     "assumptions": [
+      "Hashing model: set and dict membership and keyed operations take expected constant time (uniform hashing of constant-size keys; inserts are amortized over table resizes); their worst case is linear in the container size."
+     ],
+     "derivation": [
+      "Term provenance: Lines 3-4 contribute O(n)."
+     ],
+     "unknown_reasons": []
+    },
+    "variant": {
+     "status": "unknown",
+     "time_complexity": null,
+     "space_complexity": null,
+     "space_breakdown": null,
+     "conditional": null,
+     "confidence": "none",
+     "assumptions": [
+      "Hashing model: set and dict membership and keyed operations take expected constant time (uniform hashing of constant-size keys; inserts are amortized over table resizes); their worst case is linear in the container size."
+     ],
+     "derivation": [],
+     "unknown_reasons": [
+      "space: call to 'cost' at line 1 may allocate an unknown amount",
+      "time: cost of call 'cost' is unknown",
+      "call target 'cost' is not statically resolvable to a documented operation"
+     ]
+    }
+   }
+  }
+ },
+ "summary": {
+  "python": {
+   "PASS": 18
+  },
+  "javascript": {
+   "PASS": 18
+  },
+  "typescript": {
+   "PASS": 18
+  }
+ }
+}

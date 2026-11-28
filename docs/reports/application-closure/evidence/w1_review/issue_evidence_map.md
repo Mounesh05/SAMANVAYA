@@ -23,7 +23,7 @@ Generated from `tracking/review_issue_closure.csv` and the held-out run at this 
 
 ## Corpus denominators
 
-Golden corpus (`evidence/w1_goldens/`, 18 cases per language, output sha256 `e059ab42...`): 18/18 Python, 18/18 JavaScript, 18/18 TypeScript; the four required abstentions (G-12, G-13, G-15, G-16) count as pass.
+Golden corpus (`evidence/w1_goldens/`, 18 cases per language, output sha256 `7163b264...` at `6e74044`; previously `e059ab42...`): 18/18 Python, 18/18 JavaScript, 18/18 TypeScript; the four required abstentions (G-12, G-13, G-15, G-16) count as pass.
 
 Held-out corpus (`evidence/w1_heldout/`, 25 cases, labels frozen before the first run), time verdicts at `5be2cfb`:
 
