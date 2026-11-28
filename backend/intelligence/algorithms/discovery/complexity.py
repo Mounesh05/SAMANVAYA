@@ -235,8 +235,10 @@ def render(term, precedence=0):
                 factors.append(current)
         polynomial = [f for f in factors if f[0] == "dim" or f[0] == "pow" and f[1][0] == "dim"]
         others = [f for f in factors if f not in polynomial]
-        parts = (["·".join(render(f, 3) for f in polynomial)] if polynomial else []) + [render(f, 2) for f in others]
-        body = " ".join(parts)
+        # Dimensions and parenthesised sums join with "·"; logarithms follow after a space.
+        multiplied = [render(f, 3) for f in polynomial] + [render(f, 2) for f in others if f[0] != "log"]
+        logs = [render(f, 2) for f in others if f[0] == "log"]
+        body = " ".join((["·".join(multiplied)] if multiplied else []) + logs)
         return f"({body})" if precedence > 2 else body
     body = " + ".join(render(child, 1) for child in term[1])
     return f"({body})" if precedence > 1 else body
@@ -281,12 +283,17 @@ class Context:
         if reason not in self.unknown_reasons:
             self.unknown_reasons.append(reason)
 
-    def size(self, name, label=None):
+    def size(self, name, label=None, measure="length"):
+        """Dimension of ``name``. For a loop element, ``measure`` says which quantity
+        bounds the use: its numeric magnitude (``range(x)``, counter arithmetic) or
+        its length (iterating or measuring it). They are independent dimensions."""
         if not isinstance(name, str) or not name:
             return UNK("collection size is not statically known")
         if name in self.elements:
             owner = self.elements[name]
-            return self.size(owner + ":element", owner + ":maximum element magnitude")
+            if measure == "magnitude":
+                return self.size(owner + ":element", owner + ":maximum element magnitude")
+            return self.size(owner + ":element length", owner + ":maximum element length")
         if name in self.dims:
             return self.dims[name]
         if len(self.bindings) >= len(LETTERS):
@@ -547,7 +554,7 @@ def _operation_cost(node, ctx, depth=0):
         return UNK(f"'{label}' is shadowed and cannot use a built-in cost")
     if receiver is not None and tail not in {"heapify", "heappop", "heappush"}:
         if not isinstance(receiver, ast.Name) or receiver.id not in ctx.kinds:
-            return UNK(f"The receiver of '{label}' has no established built-in collection type")
+            return UNK(f"The receiver of '{label or ast.unparse(node.func)}' has no established built-in collection type")
     if tail in {"heapify", "heappop", "heappush"} and (label != "heapq." + tail or not ctx.heap_module):
         return UNK(f"'{label}' does not resolve to the heapq module")
 
@@ -649,14 +656,21 @@ def iteration_trips(iterable, ctx):
     return UNK("iterable form has no statically known trip count")
 
 
+def _magnitude(expr, ctx):
+    """Numeric magnitude of a range endpoint: a bare name is its value, not a length."""
+    if isinstance(expr, ast.Name):
+        return ctx.size(expr.id, measure="magnitude")
+    return collection_size(expr, ctx)
+
+
 def _range_trips(node, ctx):
     if not node.args:
         return UNK("range() has no arguments")
     if len(node.args) == 1:
-        return collection_size(node.args[0], ctx)
+        return _magnitude(node.args[0], ctx)
     # With independent signed endpoints, |stop-start| <= |start|+|stop|.
-    start = collection_size(node.args[0], ctx)
-    stop = collection_size(node.args[1], ctx)
+    start = _magnitude(node.args[0], ctx)
+    stop = _magnitude(node.args[1], ctx)
     if len(node.args) == 2:
         return ADD(start, stop)
     step = node.args[2]
@@ -944,7 +958,7 @@ def _bound_size(bound, ctx):
     if isinstance(bound, ast.Call) and _call_label(bound) == "len" and len(bound.args) == 1:
         size = collection_size(bound.args[0], ctx)
     elif isinstance(bound, ast.Name):
-        size = ctx.size(bound.id)
+        size = ctx.size(bound.id, measure="magnitude")
     else:
         return None
     return size if size[0] != "unknown" else None
@@ -1155,14 +1169,14 @@ def while_trips(loop, ctx):
                 if isinstance(s.op, ast.RShift) and s.value.value >= 1:
                     ctx.assume("Nonnegative integer loop counter with constant-cost arithmetic.")
                     ctx.note(f"Line {s.lineno} shifts '{subject}' right by {s.value.value} on every continuing iteration.")
-                    return LOG(ctx.size(subject))
+                    return LOG(ctx.size(subject, measure="magnitude"))
                 if isinstance(s.op, ast.FloorDiv) and s.value.value >= 2:
                     ctx.assume("Nonnegative integer loop counter with constant-cost arithmetic.")
                     ctx.note(f"Line {s.lineno} floor-divides '{subject}' by {s.value.value} on every continuing iteration.")
-                    return LOG(ctx.size(subject))
+                    return LOG(ctx.size(subject, measure="magnitude"))
                 if isinstance(s.op, ast.Sub) and s.value.value > 0:
                     ctx.assume("Nonnegative integer loop counter with constant-cost arithmetic.")
-                    return ctx.size(subject)
+                    return ctx.size(subject, measure="magnitude")
         interval = _interval_halving_trips(loop, ctx)
         if interval is not None:
             return interval
@@ -1242,7 +1256,7 @@ def recursion_cost(node, name, ctx):
             return None
     if not factors:
         return None
-    size = ctx.size(parameter)
+    size = ctx.size(parameter, measure="magnitude")
     depth = LOG(size) if set(factors) == {"dividing"} else size
     if len(factors) > 1 and depth != size:
         return None

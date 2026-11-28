@@ -348,3 +348,24 @@ def test_interval_ends_initialised_by_tuple_assignment():
 def test_products_join_dimensions_before_logarithms():
     n, m = complexity.D("n"), complexity.D("m")
     assert complexity.render(complexity.MUL(n, complexity.MUL(m, complexity.LOG(m)))) == "n·m log m"
+
+
+def test_iterating_an_element_binds_its_length_not_its_magnitude():
+    # Held-out H22: the inner loop runs over each row, so m is the longest row.
+    record = estimate("def f(grid):\n    t = 0\n    for row in grid:\n        for cell in row:\n            t += cell\n    return t\n")
+    assert record["time_complexity"] == "O(n·m)"
+    assert record["dimension_bindings"]["m"] == "grid:maximum element length"
+
+
+def test_an_elements_magnitude_and_length_are_independent_dimensions():
+    record = estimate("def f(xs):\n    s = 0\n    for x in xs:\n        for j in range(x):\n            s += j\n"
+                      "        for y in x:\n            s += y\n    return s\n")
+    assert record["time_complexity"] == "O(n·(m + p))"
+    assert set(record["dimension_bindings"].values()) == {
+        "xs", "xs:maximum element magnitude", "xs:maximum element length"}
+
+
+def test_an_unknown_receiver_is_named_in_the_reason():
+    record = estimate('def f(parts):\n    return "".join(parts)\n')
+    assert record["time_complexity"] is None
+    assert "''.join" in record["unknown_reasons"][0]
