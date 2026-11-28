@@ -60,6 +60,15 @@ Nothing here is a PASS unless the row's own evidence says so. Historical results
 - **SEM-04 is only partly met.** An instance passed into a wrapper function, inheritance, constructor arguments and method-to-method calls stay unknown.
 - **Observation for I-06:** `in` is costed at the container's size for every kind, while `dict.get` is O(1). The worst-case and expected hashing models need one stated rule.
 
+### Checkpoint W1-f, `11ce970`, `1bb6b55`
+- **Scope:**
+  - **Call-resolution states (D-W1-08, SEM-06).** Every call edge is RESOLVED_STATIC, POSSIBLE_TARGETS, EXTERNAL or UNRESOLVED, with a reason. The Python and JS/TS extractors now report binding facts (module and local binding counts, dynamic namespaces, class bases). Self/this dispatch lists the method and its overrides as possible targets and is never static.
+  - **Fixes:** class scope no longer leaks into methods (DEF-W1-20); JS `this.m()` keeps its receiver (DEF-W1-21); a dispatch site shared by two overrides no longer pairs them (DEF-W1-22). Test evidence links only through static calls.
+  - **Wrapper calls (SEM-04).** An instance passed to a module function that only calls its methods is costed through that function. Growth inside a method's or wrapper's loops is multiplied by their trips (DEF-W1-23).
+- **Tests:** `tests/test_w1_call_resolution.py` (27 cases) and `tests/test_w1_class_summaries.py` (now 18 cases).
+- **Backend suite at `1bb6b55`:** 4522 passed, 0 failed, 123 skipped (RCPT-W1-09). Goldens and held-out output are byte-identical to `9916a0f` (RCPT-W1-10, RCPT-W1-11).
+- **Rows moved to PASS (mode U):** SEM-04, SEM-06, I-04, I-05. Their limitations are recorded in the rows.
+
 ### Independent golden run (`evidence/w1_goldens/`)
 
 Sources are written per language for this check. Verdicts compare exponent maps, not strings.
@@ -91,11 +100,10 @@ Remaining abstentions:
 - **J04, J05:** methods on an untyped JavaScript parameter. They're kept deliberately, because the receiver's type isn't established.
 
 ### Open in W1 (next actions, in order)
-1. **SEM-04 remainder:** instances passed to wrapper functions, then inheritance and constructor arguments.
-2. **Call-resolution states (I-04 / SEM-06):** add RESOLVED_STATIC, POSSIBLE_TARGETS, UNRESOLVED and EXTERNAL to records, plus imports, aliases, closures and inheritance.
-3. **CFG and reaching definitions (I-12 / SEM-02, SEM-03):** these are still per-language (`control_flow.py`, `control_flow.cjs`). Bring them onto the shared IR, or record why not.
-4. **SEM-01:** run the production diff and the novel and deceptive-name check for registry retirement (I-01).
-5. **Live re-verification:** rebuild `samanvaya-quality` after the W1 changes, then re-verify on live runs.
+1. **CFG and reaching definitions (I-12 / SEM-02, SEM-03):** these are still per-language (`control_flow.py`, `control_flow.cjs`). Bring them onto the shared IR, or record why not.
+2. **SEM-01:** run the production diff and the novel and deceptive-name check for registry retirement (I-01).
+3. **I-06:** state one hashing model rule (`in` on sets and dicts versus `dict.get`).
+4. **Live re-verification:** rebuild `samanvaya-quality` after the W1 changes, then re-verify on live runs.
 
 ## Not started in this checkpoint
 - G1: Phase 1 blockers. BASE-06 and CQ-27 need the owner (EXT-01). CQ-50 needs a read-only token on the machine (EXT-02). CQ-48 is local work, still to do.
