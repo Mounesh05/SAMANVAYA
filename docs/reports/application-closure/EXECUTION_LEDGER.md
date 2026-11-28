@@ -78,6 +78,15 @@ Nothing here is a PASS unless the row's own evidence says so. Historical results
 - **Backend suite at `31855c9`:** 4578 passed, 0 failed, 123 skipped (RCPT-W1-12). Goldens and held-out output are byte-identical to `1bb6b55` (RCPT-W1-13, RCPT-W1-14).
 - **Rows moved to PASS (mode U):** SEM-02, SEM-03, I-12.
 
+### Checkpoint W1-h, `086d25e`
+- **Scope (SEM-01, I-01):** registry retirement check. No analysis code changed.
+  - **Production diff since `b37dead`:** no algorithm-name logic added. A token scan of all production Python and the JS workers finds no algorithm-name identifier. The structural rule registry is pinned to its 12 baseline rules.
+  - **Deceptive names:** six same-body pairs (Python, JS, TS) such as a summing `bubble_sort` or a list named `visited` give identical bounds, patterns, hypotheses and flow. The `visited` list is still costed O(n²).
+  - **Corpus renaming (`evidence/w1_names/`):** every user identifier in the golden and held-out corpora renamed in place to deceptive algorithm names; 79/79 cases identical after mapping back (343 identifiers).
+- **Tests:** `tests/test_w1_name_independence.py` (10 cases).
+- **Backend suite at `086d25e`:** 4588 passed, 0 failed, 123 skipped (RCPT-W1-15). Names check RCPT-W1-16; goldens and held-out byte-identical to `31855c9` (RCPT-W1-17).
+- **Rows moved to PASS (mode U):** SEM-01, I-01. Limitation: legacy rules stay as display-only annotations; test detection uses naming conventions.
+
 ### Independent golden run (`evidence/w1_goldens/`)
 
 Sources are written per language for this check. Verdicts compare exponent maps, not strings.
@@ -109,9 +118,8 @@ Remaining abstentions:
 - **J04, J05:** methods on an untyped JavaScript parameter. They're kept deliberately, because the receiver's type isn't established.
 
 ### Open in W1 (next actions, in order)
-1. **SEM-01:** run the production diff and the novel and deceptive-name check for registry retirement (I-01).
-2. **I-06:** state one hashing model rule (`in` on sets and dicts versus `dict.get`).
-3. **Live re-verification:** rebuild `samanvaya-quality` after the W1 changes, then re-verify on live runs.
+1. **I-06:** state one hashing model rule (`in` on sets and dicts versus `dict.get`).
+2. **Live re-verification:** rebuild `samanvaya-quality` after the W1 changes, then re-verify on live runs.
 
 ## Not started in this checkpoint
 - G1: Phase 1 blockers. BASE-06 and CQ-27 need the owner (EXT-01). CQ-50 needs a read-only token on the machine (EXT-02). CQ-48 is local work, still to do.

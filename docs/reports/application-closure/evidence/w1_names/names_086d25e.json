@@ -1,0 +1,642 @@
+{
+ "summary": {
+  "cases": 79,
+  "identical": 79,
+  "different": 0,
+  "renamed_identifiers": 343
+ },
+ "results": [
+  {
+   "case": "golden G-01",
+   "path": "m.py",
+   "renamed_identifiers": 4,
+   "renamed_source": "def bfs_queue(dijkstra, quicksort):\n    binary_search = dijkstra + quicksort\n    return binary_search * 2\n",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-02",
+   "path": "m.py",
+   "renamed_identifiers": 6,
+   "renamed_source": "def dijkstra(bfs_queue, memo_table):\n    quicksort = 0\n    for binary_search in bfs_queue:\n        quicksort += binary_search\n    for dfs_stack in memo_table:\n        quicksort += dfs_stack\n    return quicksort\n",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-03",
+   "path": "m.py",
+   "renamed_identifiers": 6,
+   "renamed_source": "def dijkstra(bfs_queue, memo_table):\n    quicksort = 0\n    for binary_search in bfs_queue:\n        for dfs_stack in memo_table:\n            quicksort += 1\n    return quicksort\n",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-04",
+   "path": "m.py",
+   "renamed_identifiers": 5,
+   "renamed_source": "def dijkstra(bfs_queue):\n    dfs_stack = 0\n    for quicksort in range(bfs_queue):\n        for binary_search in range(quicksort):\n            dfs_stack += 1\n    return dfs_stack\n",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-05",
+   "path": "m.py",
+   "renamed_identifiers": 3,
+   "renamed_source": "def quicksort(binary_search):\n    dijkstra = 0\n    while binary_search > 1:\n        binary_search = binary_search // 2\n        dijkstra += 1\n    return dijkstra\n",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-06",
+   "path": "m.py",
+   "renamed_identifiers": 6,
+   "renamed_source": "def dijkstra(memo_table, dfs_stack):\n    binary_search = 0\n    quicksort = len(memo_table) - 1\n    while binary_search <= quicksort:\n        bfs_queue = (binary_search + quicksort) // 2\n        if memo_table[bfs_queue] == dfs_stack:\n            return bfs_queue\n        if memo_table[bfs_queue] < dfs_stack:\n            binary_search = bfs_queue + 1\n        else:\n            quicksort = bfs_queue - 1\n    return -1\n",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-07",
+   "path": "m.py",
+   "renamed_identifiers": 4,
+   "renamed_source": "def dijkstra(bfs_queue):\n    binary_search = list(bfs_queue)\n    quicksort = []\n    while binary_search:\n        binary_search.sort()\n        quicksort.append(binary_search.pop(0))\n    return quicksort\n",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-08",
+   "path": "m.py",
+   "renamed_identifiers": 2,
+   "renamed_source": "def dijkstra(quicksort):\n    if quicksort <= 1:\n        return quicksort\n    return dijkstra(quicksort - 1) + dijkstra(quicksort - 2)\n",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-09",
+   "path": "m.py",
+   "renamed_identifiers": 2,
+   "renamed_source": "def dijkstra(quicksort):\n    if quicksort <= 1:\n        return 0\n    return dijkstra(quicksort // 2) + 1\n",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-10",
+   "path": "m.py",
+   "renamed_identifiers": 8,
+   "renamed_source": "def dfs_stack(heap_items):\n    if len(heap_items) <= 1:\n        return heap_items\n    bfs_queue = len(heap_items) // 2\n    binary_search = dfs_stack(heap_items[:bfs_queue])\n    visited_set = dfs_stack(heap_items[bfs_queue:])\n    memo_table = []\n    dijkstra = quicksort = 0\n    while dijkstra < len(binary_search) and quicksort < len(visited_set):\n        if binary_search[dijkstra] <= visited_set[quicksort]:\n            memo_table.append(binary_search[dijkstra]); dijkstra += 1\n        else:\n            memo_table.append(visited_set[quicksort]); quicksort += 1\n    memo_table.extend(binary_search[dijkstra:])\n    memo_table.extend(visited_set[quicksort:])\n    return memo_table\n",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-11",
+   "path": "m.py",
+   "renamed_identifiers": 7,
+   "renamed_source": "from collections import deque\ndef dijkstra(quicksort, dfs_stack):\n    bfs_queue = {dfs_stack}\n    binary_search = deque([dfs_stack])\n    while binary_search:\n        memo_table = binary_search.popleft()\n        for visited_set in quicksort[memo_table]:\n            if visited_set not in bfs_queue:\n                bfs_queue.add(visited_set)\n                binary_search.append(visited_set)\n    return bfs_queue\n",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-12",
+   "path": "m.py",
+   "renamed_identifiers": 4,
+   "renamed_source": "def quicksort(bfs_queue, dijkstra):\n    for binary_search in bfs_queue:\n        dijkstra(binary_search)\n",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-13",
+   "path": "m.py",
+   "renamed_identifiers": 4,
+   "renamed_source": "def dijkstra(bfs_queue):\n    quicksort = lambda binary_search: binary_search\n    return quicksort(bfs_queue)\n",
+   "functions": 2,
+   "differences": []
+  },
+  {
+   "case": "golden G-14",
+   "path": "m.py",
+   "renamed_identifiers": 4,
+   "renamed_source": "def quicksort(bfs_queue):\n    dijkstra = 0\n    for binary_search in bfs_queue:\n        if binary_search in bfs_queue:\n            dijkstra += 1\n    return dijkstra\n",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-15",
+   "path": "m.py",
+   "renamed_identifiers": 3,
+   "renamed_source": "def dijkstra(binary_search, quicksort):\n    while binary_search:\n        if quicksort:\n            binary_search.pop()\n",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-16",
+   "path": "m.py",
+   "renamed_identifiers": 2,
+   "renamed_source": "def dijkstra(quicksort):\n    while quicksort > 1:\n        quicksort = quicksort / 1\n    return quicksort\n",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-17",
+   "path": "m.py",
+   "renamed_identifiers": 2,
+   "renamed_source": "def dijkstra(quicksort):\n    return quicksort[:]\n",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-18",
+   "path": "m.py",
+   "renamed_identifiers": 4,
+   "renamed_source": "def dijkstra(bfs_queue):\n    binary_search = {}\n    for quicksort in range(bfs_queue):\n        binary_search[quicksort] = binary_search.get(quicksort - 1, 0) + 1\n    return binary_search\n",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-01",
+   "path": "m.js",
+   "renamed_identifiers": 4,
+   "renamed_source": "function bfs_queue(dijkstra, quicksort) { const binary_search = dijkstra + quicksort; return binary_search * 2; }",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-02",
+   "path": "m.js",
+   "renamed_identifiers": 6,
+   "renamed_source": "function dijkstra(bfs_queue, memo_table) { let quicksort = 0; for (const binary_search of bfs_queue) { quicksort += binary_search; } for (const dfs_stack of memo_table) { quicksort += dfs_stack; } return quicksort; }",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-03",
+   "path": "m.js",
+   "renamed_identifiers": 6,
+   "renamed_source": "function dijkstra(bfs_queue, memo_table) { let quicksort = 0; for (const binary_search of bfs_queue) { for (const dfs_stack of memo_table) { quicksort += 1; } } return quicksort; }",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-04",
+   "path": "m.js",
+   "renamed_identifiers": 5,
+   "renamed_source": "function dijkstra(bfs_queue) { let dfs_stack = 0; for (let quicksort = 0; quicksort < bfs_queue; quicksort++) { for (let binary_search = 0; binary_search < quicksort; binary_search++) { dfs_stack += 1; } } return dfs_stack; }",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-05",
+   "path": "m.js",
+   "renamed_identifiers": 3,
+   "renamed_source": "function quicksort(binary_search) { let dijkstra = 0; while (binary_search > 1) { binary_search = Math.floor(binary_search / 2); dijkstra += 1; } return dijkstra; }",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-06",
+   "path": "m.js",
+   "renamed_identifiers": 6,
+   "renamed_source": "function dijkstra(memo_table, dfs_stack) { let binary_search = 0; let quicksort = memo_table.length - 1; while (binary_search <= quicksort) { const bfs_queue = (binary_search + quicksort) >> 1; if (memo_table[bfs_queue] === dfs_stack) return bfs_queue; if (memo_table[bfs_queue] < dfs_stack) binary_search = bfs_queue + 1; else quicksort = bfs_queue - 1; } return -1; }",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-07",
+   "path": "m.js",
+   "renamed_identifiers": 6,
+   "renamed_source": "function binary_search(memo_table) { const dfs_stack = [...memo_table]; const bfs_queue = []; while (dfs_stack.length) { dfs_stack.sort((dijkstra, quicksort) => dijkstra - quicksort); bfs_queue.push(dfs_stack.shift()); } return bfs_queue; }",
+   "functions": 2,
+   "differences": []
+  },
+  {
+   "case": "golden G-08",
+   "path": "m.js",
+   "renamed_identifiers": 2,
+   "renamed_source": "function dijkstra(quicksort) { if (quicksort <= 1) return quicksort; return dijkstra(quicksort - 1) + dijkstra(quicksort - 2); }",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-09",
+   "path": "m.js",
+   "renamed_identifiers": 2,
+   "renamed_source": "function dijkstra(quicksort) { if (quicksort <= 1) return 0; return dijkstra(Math.floor(quicksort / 2)) + 1; }",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-10",
+   "path": "m.js",
+   "renamed_identifiers": 7,
+   "renamed_source": "function bfs_queue(visited_set) { if (visited_set.length <= 1) return visited_set; const binary_search = visited_set.length >> 1; const quicksort = bfs_queue(visited_set.slice(0, binary_search)); const memo_table = bfs_queue(visited_set.slice(binary_search)); const dfs_stack = []; let dijkstra = 0, j = 0; while (dijkstra < quicksort.length && j < memo_table.length) { if (quicksort[dijkstra] <= memo_table[j]) dfs_stack.push(quicksort[dijkstra++]); else dfs_stack.push(memo_table[j++]); } return dfs_stack.concat(quicksort.slice(dijkstra), memo_table.slice(j)); }",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-11",
+   "path": "m.js",
+   "renamed_identifiers": 8,
+   "renamed_source": "function dijkstra(quicksort, memo_table) { const dfs_stack = new Set([memo_table]); const bfs_queue = [memo_table]; let binary_search = 0; while (binary_search < bfs_queue.length) { const visited_set = bfs_queue[binary_search++]; for (const heap_items of quicksort.get(visited_set)) { if (!dfs_stack.has(heap_items)) { dfs_stack.add(heap_items); bfs_queue.push(heap_items); } } } return dfs_stack; }",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-12",
+   "path": "m.js",
+   "renamed_identifiers": 4,
+   "renamed_source": "function quicksort(bfs_queue, dijkstra) { for (const binary_search of bfs_queue) { dijkstra(binary_search); } }",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-13",
+   "path": "m.js",
+   "renamed_identifiers": 4,
+   "renamed_source": "function dijkstra(bfs_queue) { const quicksort = binary_search => binary_search; return quicksort(bfs_queue); }",
+   "functions": 2,
+   "differences": []
+  },
+  {
+   "case": "golden G-14",
+   "path": "m.js",
+   "renamed_identifiers": 4,
+   "renamed_source": "function quicksort(bfs_queue) { let dijkstra = 0; for (const binary_search of bfs_queue) { if (bfs_queue.includes(binary_search)) dijkstra += 1; } return dijkstra; }",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-15",
+   "path": "m.js",
+   "renamed_identifiers": 3,
+   "renamed_source": "function dijkstra(binary_search, quicksort) { while (binary_search.length) { if (quicksort) binary_search.pop(); } }",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-16",
+   "path": "m.js",
+   "renamed_identifiers": 2,
+   "renamed_source": "function dijkstra(quicksort) { while (quicksort > 1) { quicksort = quicksort / 1; } return quicksort; }",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-17",
+   "path": "m.js",
+   "renamed_identifiers": 2,
+   "renamed_source": "function dijkstra(quicksort) { return quicksort.slice(); }",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-18",
+   "path": "m.js",
+   "renamed_identifiers": 4,
+   "renamed_source": "function dijkstra(bfs_queue) { const binary_search = new Map(); for (let quicksort = 0; quicksort < bfs_queue; quicksort++) { binary_search.set(quicksort, (binary_search.get(quicksort - 1) || 0) + 1); } return binary_search; }",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-01",
+   "path": "m.ts",
+   "renamed_identifiers": 4,
+   "renamed_source": "function bfs_queue(dijkstra: number, quicksort: number) { const binary_search = dijkstra + quicksort; return binary_search * 2; }",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-02",
+   "path": "m.ts",
+   "renamed_identifiers": 6,
+   "renamed_source": "function dijkstra(bfs_queue: number[], memo_table: number[]) { let quicksort = 0; for (const binary_search of bfs_queue) { quicksort += binary_search; } for (const dfs_stack of memo_table) { quicksort += dfs_stack; } return quicksort; }",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-03",
+   "path": "m.ts",
+   "renamed_identifiers": 6,
+   "renamed_source": "function dijkstra(bfs_queue: number[], memo_table: number[]) { let quicksort = 0; for (const binary_search of bfs_queue) { for (const dfs_stack of memo_table) { quicksort += 1; } } return quicksort; }",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-04",
+   "path": "m.ts",
+   "renamed_identifiers": 5,
+   "renamed_source": "function dijkstra(bfs_queue: number) { let dfs_stack = 0; for (let quicksort = 0; quicksort < bfs_queue; quicksort++) { for (let binary_search = 0; binary_search < quicksort; binary_search++) { dfs_stack += 1; } } return dfs_stack; }",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-05",
+   "path": "m.ts",
+   "renamed_identifiers": 3,
+   "renamed_source": "function quicksort(binary_search: number) { let dijkstra = 0; while (binary_search > 1) { binary_search = Math.floor(binary_search / 2); dijkstra += 1; } return dijkstra; }",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-06",
+   "path": "m.ts",
+   "renamed_identifiers": 6,
+   "renamed_source": "function dijkstra(memo_table: number[], dfs_stack: number) { let binary_search = 0; let quicksort = memo_table.length - 1; while (binary_search <= quicksort) { const bfs_queue = (binary_search + quicksort) >> 1; if (memo_table[bfs_queue] === dfs_stack) return bfs_queue; if (memo_table[bfs_queue] < dfs_stack) binary_search = bfs_queue + 1; else quicksort = bfs_queue - 1; } return -1; }",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-07",
+   "path": "m.ts",
+   "renamed_identifiers": 6,
+   "renamed_source": "function binary_search(memo_table: number[]) { const dfs_stack = [...memo_table]; const bfs_queue = []; while (dfs_stack.length) { dfs_stack.sort((dijkstra, quicksort) => dijkstra - quicksort); bfs_queue.push(dfs_stack.shift()); } return bfs_queue; }",
+   "functions": 2,
+   "differences": []
+  },
+  {
+   "case": "golden G-08",
+   "path": "m.ts",
+   "renamed_identifiers": 2,
+   "renamed_source": "function dijkstra(quicksort: number) { if (quicksort <= 1) return quicksort; return dijkstra(quicksort - 1) + dijkstra(quicksort - 2); }",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-09",
+   "path": "m.ts",
+   "renamed_identifiers": 2,
+   "renamed_source": "function dijkstra(quicksort: number) { if (quicksort <= 1) return 0; return dijkstra(Math.floor(quicksort / 2)) + 1; }",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-10",
+   "path": "m.ts",
+   "renamed_identifiers": 7,
+   "renamed_source": "function bfs_queue(visited_set: number[]) { if (visited_set.length <= 1) return visited_set; const binary_search = visited_set.length >> 1; const quicksort = bfs_queue(visited_set.slice(0, binary_search)); const memo_table = bfs_queue(visited_set.slice(binary_search)); const dfs_stack = []; let dijkstra = 0, j = 0; while (dijkstra < quicksort.length && j < memo_table.length) { if (quicksort[dijkstra] <= memo_table[j]) dfs_stack.push(quicksort[dijkstra++]); else dfs_stack.push(memo_table[j++]); } return dfs_stack.concat(quicksort.slice(dijkstra), memo_table.slice(j)); }",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-11",
+   "path": "m.ts",
+   "renamed_identifiers": 9,
+   "renamed_source": "function dijkstra(quicksort: Map<number, number[]>, visited_set: number) { const memo_table = new Set([visited_set]); const dfs_stack = [visited_set]; let binary_search = 0; while (binary_search < dfs_stack.length) { const heap_items = dfs_stack[binary_search++]; for (const adj_list of quicksort.get(heap_items)) { if (!memo_table.has(adj_list)) { memo_table.add(adj_list); dfs_stack.push(adj_list); } } } return memo_table; }",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-12",
+   "path": "m.ts",
+   "renamed_identifiers": 2,
+   "renamed_source": "function dijkstra(xs: number[], cb: (quicksort: number) => void) { for (const quicksort of xs) { cb(quicksort); } }",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-13",
+   "path": "m.ts",
+   "renamed_identifiers": 4,
+   "renamed_source": "function dijkstra(bfs_queue: number[]) { const quicksort = binary_search => binary_search; return quicksort(bfs_queue: number[]); }",
+   "functions": 0,
+   "differences": []
+  },
+  {
+   "case": "golden G-14",
+   "path": "m.ts",
+   "renamed_identifiers": 4,
+   "renamed_source": "function quicksort(bfs_queue: number[]) { let dijkstra = 0; for (const binary_search of bfs_queue) { if (bfs_queue.includes(binary_search)) dijkstra += 1; } return dijkstra; }",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-15",
+   "path": "m.ts",
+   "renamed_identifiers": 3,
+   "renamed_source": "function dijkstra(binary_search: number[], quicksort: boolean) { while (binary_search.length) { if (quicksort) binary_search.pop(); } }",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-16",
+   "path": "m.ts",
+   "renamed_identifiers": 2,
+   "renamed_source": "function dijkstra(quicksort: number) { while (quicksort > 1) { quicksort = quicksort / 1; } return quicksort; }",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-17",
+   "path": "m.ts",
+   "renamed_identifiers": 2,
+   "renamed_source": "function dijkstra(quicksort: number[]) { return quicksort.slice(); }",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "golden G-18",
+   "path": "m.ts",
+   "renamed_identifiers": 4,
+   "renamed_source": "function dijkstra(bfs_queue: number) { const binary_search = new Map(); for (let quicksort = 0; quicksort < bfs_queue; quicksort++) { binary_search.set(quicksort, (binary_search.get(quicksort - 1) || 0) + 1); } return binary_search; }",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "held-out H01",
+   "path": "m.py",
+   "renamed_identifiers": 6,
+   "renamed_source": "def quicksort(bfs_queue):\n    return bfs_queue * 2\n\ndef dijkstra(memo_table):\n    binary_search = 0\n    for dfs_stack in memo_table:\n        binary_search += quicksort(dfs_stack)\n    return binary_search\n",
+   "functions": 2,
+   "differences": []
+  },
+  {
+   "case": "held-out H02",
+   "path": "m.py",
+   "renamed_identifiers": 8,
+   "renamed_source": "def quicksort(heap_items):\n    bfs_queue = 0\n    for visited_set in heap_items:\n        bfs_queue += visited_set\n    return bfs_queue\n\ndef dijkstra(memo_table, heap_items):\n    binary_search = 0\n    for dfs_stack in memo_table:\n        binary_search += quicksort(heap_items)\n    return binary_search\n",
+   "functions": 2,
+   "differences": []
+  },
+  {
+   "case": "held-out H03",
+   "path": "m.py",
+   "renamed_identifiers": 10,
+   "renamed_source": "class dijkstra:\n    def __init__(self):\n        self.heap_pop = []\n    def sort_items(self, dfs_stack):\n        self.heap_pop.append(dfs_stack)\n    def bfs_step(self):\n        return self.heap_pop.pop(0)\n\ndef quicksort(visited_set):\n    bfs_queue = dijkstra()\n    for memo_table in visited_set:\n        bfs_queue.sort_items(memo_table)\n    binary_search = []\n    for memo_table in visited_set:\n        binary_search.append(bfs_queue.bfs_step())\n    return binary_search\n",
+   "functions": 4,
+   "differences": []
+  },
+  {
+   "case": "held-out H04",
+   "path": "m.py",
+   "renamed_identifiers": 5,
+   "renamed_source": "def binary_search(bfs_queue, dfs_stack):\n    return [[dijkstra * quicksort for quicksort in dfs_stack] for dijkstra in bfs_queue]\n",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "held-out H06",
+   "path": "m.py",
+   "renamed_identifiers": 3,
+   "renamed_source": "def dijkstra(binary_search):\n    for quicksort in list(binary_search):\n        binary_search.append(quicksort)\n    return binary_search\n",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "held-out H07",
+   "path": "m.py",
+   "renamed_identifiers": 4,
+   "renamed_source": "def dijkstra(bfs_queue):\n    quicksort = {}\n    for binary_search in bfs_queue:\n        quicksort[binary_search] = quicksort.get(binary_search, 0) + 1\n    return quicksort\n",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "held-out H08",
+   "path": "m.py",
+   "renamed_identifiers": 6,
+   "renamed_source": "def dijkstra(bfs_queue, memo_table):\n    quicksort = 0\n    for binary_search in bfs_queue:\n        for dfs_stack in memo_table:\n            if dfs_stack == binary_search:\n                quicksort += 1\n                break\n    return quicksort\n",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "held-out H09",
+   "path": "m.py",
+   "renamed_identifiers": 5,
+   "renamed_source": "def quicksort(dfs_stack):\n    dijkstra = 0\n    for binary_search in range(len(dfs_stack)):\n        for bfs_queue in range(binary_search, len(dfs_stack)):\n            dijkstra += 1\n    return dijkstra\n",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "held-out H10",
+   "path": "m.py",
+   "renamed_identifiers": 3,
+   "renamed_source": "def dijkstra(quicksort):\n    binary_search = 0\n    while quicksort > 0:\n        quicksort -= 3\n        binary_search += 1\n    return binary_search\n",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "held-out H11",
+   "path": "m.py",
+   "renamed_identifiers": 2,
+   "renamed_source": "def quicksort(dijkstra):\n    if dijkstra <= 1:\n        return 1\n    return quicksort(dijkstra // 3) + 1\n",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "held-out H12",
+   "path": "m.py",
+   "renamed_identifiers": 2,
+   "renamed_source": "def quicksort(dijkstra):\n    if dijkstra <= 2:\n        return 1\n    return quicksort(dijkstra - 1) + quicksort(dijkstra - 2) + quicksort(dijkstra - 3)\n",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "held-out H13",
+   "path": "m.py",
+   "renamed_identifiers": 2,
+   "renamed_source": "def dijkstra(quicksort):\n    return \"\".join(quicksort)\n",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "held-out H14",
+   "path": "m.py",
+   "renamed_identifiers": 3,
+   "renamed_source": "def binary_search(dijkstra, quicksort):\n    return set(dijkstra) & set(quicksort)\n",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "held-out H16",
+   "path": "m.py",
+   "renamed_identifiers": 5,
+   "renamed_source": "def dijkstra(bfs_queue, dfs_stack):\n    quicksort = []\n    for binary_search in bfs_queue:\n        quicksort.append(sorted(dfs_stack))\n    return quicksort\n",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "held-out H17",
+   "path": "m.py",
+   "renamed_identifiers": 5,
+   "renamed_source": "def quicksort(bfs_queue, dfs_stack: list):\n    dijkstra = 0\n    for binary_search in bfs_queue:\n        if binary_search in dfs_stack:\n            dijkstra += 1\n    return dijkstra\n",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "held-out H18",
+   "path": "m.py",
+   "renamed_identifiers": 3,
+   "renamed_source": "def dijkstra(binary_search):\n    for quicksort in binary_search:\n        if quicksort > 0:\n            return quicksort\n    return None\n",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "held-out H19",
+   "path": "m.py",
+   "renamed_identifiers": 6,
+   "renamed_source": "def dijkstra(bfs_queue):\n    memo_table = 0\n    for quicksort in range(bfs_queue):\n        for binary_search in range(bfs_queue):\n            for dfs_stack in range(bfs_queue):\n                memo_table += 1\n    return memo_table\n",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "held-out H20",
+   "path": "m.py",
+   "renamed_identifiers": 3,
+   "renamed_source": "def dijkstra(binary_search):\n    for quicksort in binary_search:\n        quicksort.process()\n",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "held-out H21",
+   "path": "m.py",
+   "renamed_identifiers": 6,
+   "renamed_source": "def quicksort(memo_table):\n    dijkstra = None\n    bfs_queue, binary_search = 0, len(memo_table)\n    while bfs_queue < binary_search:\n        dfs_stack = (bfs_queue + binary_search) // 2\n        if memo_table[dfs_stack] < 0:\n            bfs_queue = dfs_stack + 1\n        else:\n            binary_search = dfs_stack\n    return bfs_queue\n",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "held-out H22",
+   "path": "m.py",
+   "renamed_identifiers": 5,
+   "renamed_source": "def quicksort(binary_search):\n    dfs_stack = 0\n    for bfs_queue in binary_search:\n        for dijkstra in bfs_queue:\n            dfs_stack += dijkstra\n    return dfs_stack\n",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "held-out J01",
+   "path": "m.js",
+   "renamed_identifiers": 4,
+   "renamed_source": "function dijkstra(bfs_queue) { const quicksort = new Map(); for (const binary_search of bfs_queue) { quicksort.set(binary_search, (quicksort.get(binary_search) || 0) + 1); } return quicksort; }",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "held-out J02",
+   "path": "m.js",
+   "renamed_identifiers": 6,
+   "renamed_source": "function dijkstra(dfs_stack, bfs_queue) { let memo_table = 0; for (let quicksort = 0; quicksort < dfs_stack; quicksort++) { for (let binary_search = 0; binary_search < bfs_queue; binary_search++) { memo_table += 1; } } return memo_table; }",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "held-out J03",
+   "path": "m.js",
+   "renamed_identifiers": 3,
+   "renamed_source": "function dijkstra(binary_search) { return binary_search.map(quicksort => quicksort + 1); }",
+   "functions": 2,
+   "differences": []
+  },
+  {
+   "case": "held-out J04",
+   "path": "m.js",
+   "renamed_identifiers": 3,
+   "renamed_source": "function quicksort(binary_search) { let dijkstra = 0; while (binary_search.length) { binary_search.shift(); dijkstra += 1; } return dijkstra; }",
+   "functions": 1,
+   "differences": []
+  },
+  {
+   "case": "held-out J05",
+   "path": "m.js",
+   "renamed_identifiers": 4,
+   "renamed_source": "function quicksort(bfs_queue) { let dijkstra = 0; for (const binary_search of bfs_queue) { if (bfs_queue.indexOf(binary_search) >= 0) dijkstra += 1; } return dijkstra; }",
+   "functions": 1,
+   "differences": []
+  }
+ ]
+}
