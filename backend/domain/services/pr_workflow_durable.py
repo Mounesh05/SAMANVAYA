@@ -18,8 +18,8 @@ from repositories.pr_repository import PRRepository
 from repositories.pr_workflow_repository import JOB_VERSION, PRWorkflowRepository, LeaseLost, InvalidWorkflowRecord, parse
 
 HEARTBEAT_SECONDS = 20
-# AI-01: two sequential specialists plus evidence work must fit in one execution.
-EXECUTION_SECONDS = max(180, 2 * settings.PR_AGENT_SPECIALIST_TIMEOUT_SECONDS + 60)
+# AI-01: reserve bounded time for every applicable specialist and evidence work.
+EXECUTION_SECONDS = max(180, 3 * settings.PR_AGENT_SPECIALIST_TIMEOUT_SECONDS + 60)
 
 
 class DurablePRWorkflowService:

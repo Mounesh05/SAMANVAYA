@@ -16,7 +16,7 @@ class RetryableInference(RuntimeError):
 class DurablePRGraph(PRMultiAgentGraph):
     def __init__(self, manual, repository, lease):
         self.repository, self.lease = repository, lease
-        super().__init__(manual)
+        super().__init__(manual, durable=True)
 
     async def resolve(self, state):
         row = await self.repository.read_owned(self.lease)
@@ -45,6 +45,8 @@ class DurablePRGraph(PRMultiAgentGraph):
         data.update(schema_version="pr-multi-agent-report-v2", durable=True, job_id=self.lease.job_id,
                     generation=self.lease.generation, published_at=datetime.now(timezone.utc).isoformat())
         data["limitations"] = [item for item in data["limitations"] if item != "TASK2_INTERNAL_EPHEMERAL_EXECUTION_NO_DURABILITY"]
+        if not state["snapshot"].cicd_evidence_ids():
+            data["limitations"].append("VERIFIED_PR_HEAD_CI_ARTIFACT_UNAVAILABLE")
         report = parse(DurablePRReport, data)
         await self.service.authorize_snapshot(state)
         await self.repository.publish(self.lease, report)

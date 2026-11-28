@@ -216,6 +216,9 @@ class PRWorkflowRepository:
             raise InvalidWorkflowRecord("Completed step cannot be overwritten")
         if outcome.specialist == "qa_analysis" and "code_analysis" not in checkpoint.outcomes:
             raise InvalidWorkflowRecord("QA requires a committed Code handoff")
+        if outcome.specialist == "cicd_analysis" and (
+                "qa_analysis" not in checkpoint.outcomes or not parse(PRSnapshot, row["snapshot"]).cicd_evidence_ids()):
+            raise InvalidWorkflowRecord("CI/CD requires a committed QA handoff and verified artifact identity")
         step = WorkflowStepResult(sequence=checkpoint.sequence + 1, generation=lease.generation, attempt=row["attempts"],
             snapshot_id=row["snapshot_id"], outcome=outcome, content_sha256=canonical_digest(outcome.model_dump(mode="json")),
             advances_checkpoint=advances)
@@ -247,7 +250,10 @@ class PRWorkflowRepository:
 
     async def publish(self, lease, report):
         row = await self.read_owned(lease)
-        if set(row["checkpoint"]["outcomes"]) != {"code_analysis", "qa_analysis"}:
+        expected = {"code_analysis", "qa_analysis"}
+        if parse(PRSnapshot, row["snapshot"]).cicd_evidence_ids():
+            expected.add("cicd_analysis")
+        if set(row["checkpoint"]["outcomes"]) != expected:
             raise InvalidWorkflowRecord("Cannot publish an incomplete workflow")
         data = report.model_dump(mode="json")
         if (report.job_id != lease.job_id or report.generation != lease.generation or report.scope != lease.scope

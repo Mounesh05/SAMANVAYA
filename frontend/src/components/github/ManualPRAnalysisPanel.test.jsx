@@ -99,7 +99,7 @@ describe('manual PR advisory panel', () => {
     expect(screen.getByText('module.py: function_count = 1')).toBeVisible();
     expect(within(screen.getByRole('region', { name: 'AI-assisted advisory report' })).getByText(/No matching QA evidence/)).toBeVisible();
     expect(screen.getByText('github://owner/repo/module.py@revision')).toBeVisible();
-    expect(screen.queryByText('Two-specialist advisory report')).not.toBeInTheDocument();
+    expect(screen.queryByText('Collaborative advisory report')).not.toBeInTheDocument();
   });
 
   it('shows two contributions, proposals, conflicts and safe plain-text claims', async () => {
@@ -133,7 +133,7 @@ describe('manual PR advisory panel', () => {
     renderWithProviders(<ManualPRAnalysisPanel />);
     fireEvent.change(screen.getByLabelText('Existing analysis ID'), { target: { value: id } });
     fireEvent.click(screen.getByRole('button', { name: 'Open analysis' }));
-    expect(await screen.findByText('Two-specialist advisory report')).toBeVisible();
+    expect(await screen.findByText('Collaborative advisory report')).toBeVisible();
     expect(prWorkflowsApi.start).not.toHaveBeenCalled();
   });
 
@@ -165,7 +165,7 @@ describe('manual PR advisory panel', () => {
     renderWithProviders(<ManualPRAnalysisPanel />);
     await submit();
     expect(await screen.findByText(title)).toBeVisible();
-    expect(screen.queryByText('Two-specialist advisory report')).not.toBeInTheDocument();
+    expect(screen.queryByText('Collaborative advisory report')).not.toBeInTheDocument();
   });
 
   it('validates project, PR and historical ID before making requests', async () => {

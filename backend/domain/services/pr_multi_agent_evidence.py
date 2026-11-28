@@ -205,6 +205,8 @@ class PREvidenceResolver:
                            evidence_id=reference.evidence_id, subject=subject, metric=metric, value=value)
 
     async def ci_observations(self, scope, references, observations, limitations):
+        from domain.services.task_delivery_service import verified_report_artifact
+
         repository = {"$regex": "^" + re.escape(scope.repository) + "$", "$options": "i"}
         configured = await col("qa_ci_configs").find_one({"project_id": scope.project_id, "repository": repository, "enabled": True})
         if not configured or any(key in configured and configured[key] != scope.organization_id for key in ("org_id", "organization_id")):
@@ -235,4 +237,15 @@ class PREvidenceResolver:
             references.append(reference)
             for key, value in zip(("ci_reported_total_tests", "ci_reported_passed_tests", "ci_reported_failed_tests", "ci_reported_skipped_tests"), counts):
                 observations.append(self.observation(reference, "test_runs/" + row["id"], key, value))
+            artifact = verified_report_artifact(row, scope.repository)
+            if (artifact and row.get("organization_id") == scope.organization_id
+                    and artifact.get("revision_kind") == "pr_head"
+                    and re.fullmatch(r"[1-9][0-9]{0,18}", row["workflow_run_id"])):
+                subject = f"GitHub Actions run {row['workflow_run_id']}, attempt {row['run_attempt']}"
+                observations.append(self.observation(reference, subject, "ci_verified_artifact",
+                    f"Artifact {artifact['artifact_id']}, SHA-256 {artifact['artifact_sha256']}"))
+                conclusion = artifact.get("workflow_conclusion")
+                if conclusion in ("success", "failure", "cancelled", "timed_out", "neutral", "skipped",
+                                  "action_required", "startup_failure", "stale"):
+                    observations.append(self.observation(reference, subject, "ci_workflow_conclusion", conclusion))
             limitations.append("CI_COUNTS_ARE_RECORDED_SUBMISSIONS_NOT_INDEPENDENT_EXECUTION_PROOF")

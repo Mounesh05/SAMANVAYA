@@ -92,6 +92,15 @@ def _report_evidence(row, repository):
     report["provenance"] = "legacy_submission"
     if row.get("ingestion_provenance") == "project_ci_token":
         report["provenance"] = "project_ci_token"
+    artifact = verified_report_artifact(row, repository)
+    if artifact:
+        report.update(provenance="github_artifact", artifact_id=artifact["artifact_id"],
+                      artifact_sha256=artifact["artifact_sha256"],
+                      workflow_conclusion=artifact.get("workflow_conclusion"))
+    return report
+
+
+def verified_report_artifact(row, repository):
     artifact = row.get("artifact_provenance")
     if (isinstance(artifact, dict) and artifact.get("verification_scope") == "GITHUB_ARTIFACT_BYTES_AT_RUN"
             and isinstance(artifact.get("repository"), str) and artifact["repository"].casefold() == repository.casefold()
@@ -100,10 +109,8 @@ def _report_evidence(row, repository):
             and type(artifact.get("artifact_id")) is int and artifact["artifact_id"] > 0
             and isinstance(artifact.get("artifact_sha256"), str)
             and re.fullmatch(r"[a-f0-9]{64}", artifact["artifact_sha256"])):
-        report.update(provenance="github_artifact", artifact_id=artifact["artifact_id"],
-                      artifact_sha256=artifact["artifact_sha256"],
-                      workflow_conclusion=artifact.get("workflow_conclusion"))
-    return report
+        return artifact
+    return None
 
 
 async def _workflow_blocker(scope, repo_match, revision, reported_attempts):

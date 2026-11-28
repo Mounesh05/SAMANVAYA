@@ -10,6 +10,7 @@ from pymongo.errors import AutoReconnect
 
 import test_pr_multi_agent as workflow_tests
 from test_pr_multi_agent import add_qa, reply
+from domain.schemas.pr_workflow_api import status_projection
 from domain.services.pr_workflow_durable import DurablePRWorkflowService
 from repositories.pr_workflow_repository import PRWorkflowRepository, LeaseLost
 
@@ -93,6 +94,45 @@ async def test_real_graph_persists_versioned_final_report_and_is_idempotent(dura
     await service.execute(job["job_id"])
     assert len(calls) == 2 and (await service.get(job["job_id"], {"employee_id": "A"}))["report"] == report
     assert await db.ai_runs.count_documents({}) == 0
+
+
+@pytest.mark.parametrize("artifact_commit", ["a" * 40, "b" * 40])
+async def test_cicd_specialist_requires_exact_artifact_and_persists_its_handoff(durable, artifact_commit):
+    db, _, manual, calls, _, _, service = durable
+    await add_qa(db, organization_id="O1", artifact_provenance={
+        "repository": "owner/repo", "commit_sha": artifact_commit, "revision_kind": "pr_head",
+        "workflow_run_id": 123, "run_attempt": 1, "artifact_id": 456, "artifact_sha256": "c" * 64,
+        "workflow_conclusion": "failure",
+        "verification_scope": "GITHUB_ARTIFACT_BYTES_AT_RUN",
+    })
+
+    async def review(view):
+        calls.append(view)
+        assert [item.specialist for item in view.prior_outcomes] == ["qa_analysis"]
+        assert view.prior_outcomes[0].summary is None
+        assert {ref.kind for ref in view.references} == {"CI_SUBMISSION"}
+        provenance = next(row for row in view.observations if row.metric == "ci_verified_artifact")
+        assert provenance.subject == "GitHub Actions run 123, attempt 1"
+        assert provenance.value == f"Artifact 456, SHA-256 {'c' * 64}"
+        assert next(row.value for row in view.observations if row.metric == "ci_workflow_conclusion") == "failure"
+        return reply(view)
+
+    manual.cicd_specialist = review
+    job = await start(service)
+    await service.execute(job["job_id"])
+    row = await service.get(job["job_id"], {"employee_id": "A"})
+    report = row["report"]
+    progress = status_projection(row).specialists
+    assert [item.specialist for item in progress] == [item["specialist"] for item in report["outcomes"]]
+    if artifact_commit == "a" * 40:
+        assert report["collaboration"] == "MULTI_SPECIALIST"
+        assert report["outcomes"][-1]["consumed_outputs"] == ["qa_analysis"]
+        assert report["claims"][-1]["assertion_status"] == "SUPPORTED"
+        assert len(row["step_results"]) == 3
+    else:
+        assert report["collaboration"] == "TWO_SPECIALIST"
+        assert "VERIFIED_PR_HEAD_CI_ARTIFACT_UNAVAILABLE" in report["limitations"]
+        assert len(row["step_results"]) == 2
 
 
 async def test_restart_resumes_committed_code_step_without_reexecution(durable):

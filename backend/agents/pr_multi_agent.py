@@ -47,6 +47,9 @@ async def _model_reply(view: SpecialistView):
     if view.specialist == "code_analysis":
         selected = [row for row in view.observations if not row.metric.startswith("ci_")]
         responsibility = "Review concrete branches, return behavior and edge cases in source excerpts. Suggest only actionable code reviews grounded in those excerpts."
+    elif view.specialist == "cicd_analysis":
+        selected = sorted(view.observations, key=lambda row: row.metric != "ci_verified_artifact")
+        responsibility = "Interpret the pinned GitHub Actions run and attempt, artifact identity, and reported test counts. Describe gaps in pipeline evidence. Do not approve release or claim deployment."
     else:
         selected = [row for row in view.observations if row.metric.startswith("ci_") or row.metric == "source_excerpt" and
                     any(part in row.subject.lower() for part in ("test", "spec"))]
@@ -104,6 +107,10 @@ async def qa_specialist(view: SpecialistView):
     return await _model_reply(view)
 
 
+async def cicd_specialist(view: SpecialistView):
+    return await _model_reply(view)
+
+
 def reconcile(snapshot, outcomes):
     """Support only exact structured facts. Free model wording remains advisory."""
     references = {reference.evidence_id for reference in snapshot.references}
@@ -115,7 +122,8 @@ def reconcile(snapshot, outcomes):
         for index, draft in enumerate(outcome.claims):
             status: AssertionStatus = "UNSUPPORTED"
             reason, conclusion = "MISSING_OR_FOREIGN_SOURCE", None
-            if draft.evidence_refs and all(ref in references for ref in draft.evidence_refs):
+            allowed = snapshot.cicd_evidence_ids() if outcome.specialist == "cicd_analysis" else references
+            if draft.evidence_refs and all(ref in allowed for ref in draft.evidence_refs):
                 observation = observations.get(draft.observation_id)
                 if draft.kind == "INTERPRETATION":
                     if draft.observation_id is None or (observation is not None and observation.evidence_id in draft.evidence_refs):
@@ -149,7 +157,7 @@ def reconcile(snapshot, outcomes):
 
 
 class PRMultiAgentGraph:
-    def __init__(self, service):
+    def __init__(self, service, *, durable=False):
         self.service = service
         graph: StateGraph[PRWorkflowState, None, PRWorkflowState, PRWorkflowState] = StateGraph(PRWorkflowState)
         graph.add_node("resolve_evidence", self.resolve)
@@ -160,7 +168,13 @@ class PRMultiAgentGraph:
         graph.add_edge(START, "resolve_evidence")
         graph.add_edge("resolve_evidence", "code_analysis")
         graph.add_edge("code_analysis", "qa_analysis")
-        graph.add_edge("qa_analysis", "reconcile")
+        if durable:
+            graph.add_node("cicd_analysis", self.cicd)
+            graph.add_conditional_edges("qa_analysis", self.after_qa,
+                                        {"cicd_analysis": "cicd_analysis", "reconcile": "reconcile"})
+            graph.add_edge("cicd_analysis", "reconcile")
+        else:
+            graph.add_edge("qa_analysis", "reconcile")
         graph.add_edge("reconcile", "finalize")
         graph.add_edge("finalize", END)
         self.compiled = graph.compile()
@@ -175,11 +189,27 @@ class PRMultiAgentGraph:
     async def qa(self, state: PRWorkflowState):
         return await self.specialist(state, "qa_analysis", "CI_SUBMISSION", self.service.qa_specialist)
 
+    @staticmethod
+    def after_qa(state):
+        return "cicd_analysis" if state["snapshot"].cicd_evidence_ids() else "reconcile"
+
+    async def cicd(self, state: PRWorkflowState):
+        return await self.specialist(state, "cicd_analysis", "CI_SUBMISSION", self.service.cicd_specialist)
+
     async def specialist(self, state: PRWorkflowState, specialist, source_kind, runner):
         snapshot = state["snapshot"]
         evidence_ids = {ref.evidence_id for ref in snapshot.references if ref.kind == source_kind}
+        if specialist == "cicd_analysis":
+            evidence_ids &= snapshot.cicd_evidence_ids()
         eligible = any(row.evidence_id in evidence_ids for row in snapshot.observations)
         prior = tuple(state["outcomes"].values())
+        if specialist == "cicd_analysis":
+            prior = tuple(row.model_copy(update={
+                "summary": None,
+                "claims": tuple(claim for claim in row.claims
+                                if claim.evidence_refs and set(claim.evidence_refs) <= evidence_ids),
+                "limitations": (),
+            }) for row in prior if row.specialist == "qa_analysis")
         consumed = tuple(row.specialist for row in prior)
         if not eligible:
             result = AgentOutcome(specialist=specialist, status="SKIPPED",
@@ -188,6 +218,11 @@ class PRMultiAgentGraph:
             await self.service.authorize_snapshot(state)
             view = SpecialistView(specialist=specialist, snapshot_id=snapshot.snapshot_id, scope=snapshot.scope,
                 references=snapshot.references, observations=snapshot.observations, prior_outcomes=prior)
+            if specialist == "cicd_analysis":
+                view = view.model_copy(update={
+                    "references": tuple(ref for ref in snapshot.references if ref.evidence_id in evidence_ids),
+                    "observations": tuple(row for row in snapshot.observations if row.evidence_id in evidence_ids),
+                })
             try:
                 with model_metrics.measure("pr_agent_specialist"):
                     raw = await asyncio.wait_for(runner(view), SPECIALIST_TIMEOUT_SECONDS)
@@ -213,7 +248,10 @@ class PRMultiAgentGraph:
         succeeded = [row for row in outcomes if row.status == "SUCCEEDED"]
         eligible = tuple(row.specialist for row in outcomes if row.status != "SKIPPED")
         collaboration: Collaboration = "TWO_SPECIALIST" if len(succeeded) == 2 else "SINGLE_SPECIALIST" if succeeded else "NONE"
-        incomplete = any(row.assertion_status in {"UNSUPPORTED", "CONFLICTING"} for row in state["claims"])
+        if len(succeeded) > 2:
+            collaboration = "MULTI_SPECIALIST"
+        incomplete = len(succeeded) < len(eligible) or any(
+            row.assertion_status in {"UNSUPPORTED", "CONFLICTING"} for row in state["claims"])
         gaps = any(limit != "CI_COUNTS_ARE_RECORDED_SUBMISSIONS_NOT_INDEPENDENT_EXECUTION_PROOF" for limit in snapshot.limitations)
         status: ReportStatus
         if not eligible:

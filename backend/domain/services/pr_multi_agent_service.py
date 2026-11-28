@@ -5,7 +5,7 @@ import asyncio
 import httpx
 from fastapi import HTTPException
 
-from agents.pr_multi_agent import PRMultiAgentGraph, PRWorkflowState, code_specialist, qa_specialist
+from agents.pr_multi_agent import PRMultiAgentGraph, PRWorkflowState, code_specialist, qa_specialist, cicd_specialist
 from core.config import settings
 from domain.models.pr_multi_agent import ManualPRRequest
 from domain.services.github_api_service import GitHubAPIService
@@ -13,10 +13,11 @@ from domain.services.pr_multi_agent_evidence import PREvidenceResolver, pr_revis
 
 
 class ManualPRWorkflowService:
-    def __init__(self, api=None, code_specialist=code_specialist, qa_specialist=qa_specialist):
+    def __init__(self, api=None, code_specialist=code_specialist, qa_specialist=qa_specialist, cicd_specialist=cicd_specialist):
         self.resolver = PREvidenceResolver(api or GitHubAPIService())
         self.code_specialist = code_specialist
         self.qa_specialist = qa_specialist
+        self.cicd_specialist = cicd_specialist
         self.model_name = settings.OLLAMA_MODEL
         self.graph = PRMultiAgentGraph(self).compiled
 

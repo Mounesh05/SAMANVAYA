@@ -8,9 +8,9 @@ import { Input } from '../common/Input';
 import { Select } from '../common/Select';
 import { Button } from '../common/Button';
 
-const names = { code_analysis: 'Code', qa_analysis: 'QA' };
+const names = { code_analysis: 'Code', qa_analysis: 'QA', cicd_analysis: 'CI/CD' };
 const titles = {
-  COLLABORATIVE_ADVISORY: 'Two-specialist advisory report',
+  COLLABORATIVE_ADVISORY: 'Collaborative advisory report',
   PARTIAL_COLLABORATIVE_ADVISORY: 'Partial collaborative advisory',
   PARTIAL_SINGLE_SPECIALIST_ADVISORY: 'Single-specialist advisory — partial',
   INSUFFICIENT_EVIDENCE: 'Insufficient evidence', FAILED: 'Analysis unavailable', STALE_ADVISORY: 'Advisory for an earlier PR revision',
@@ -22,6 +22,7 @@ const messages = {
   INVALID_MODEL_OUTPUT: 'The model response could not be validated.',
   AUTHORIZATION_OR_SCOPE_REVOKED: 'Project access or permissions changed.',
   REGISTERED_QA_SOURCE_UNAVAILABLE: 'A registered QA source was unavailable.',
+  VERIFIED_PR_HEAD_CI_ARTIFACT_UNAVAILABLE: 'CI/CD review requires a verified artifact for this PR head.',
   CI_COUNTS_ARE_RECORDED_SUBMISSIONS_NOT_INDEPENDENT_EXECUTION_PROOF: 'CI counts are recorded submissions; execution was not independently verified.',
   STRUCTURAL_FACTS_DO_NOT_PROVE_CORRECTNESS: 'Structural observations do not establish correctness.',
   MODEL_STATEMENTS_ARE_ADVISORY: 'Model statements remain advisory.',

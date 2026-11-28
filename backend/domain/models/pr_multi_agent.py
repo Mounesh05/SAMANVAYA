@@ -10,11 +10,11 @@ Label = Annotated[str, StringConstraints(strict=True, min_length=1, max_length=1
 Digest = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
 Revision = Annotated[str, Field(pattern=r"^[a-f0-9]{40}$")]
 Value = Annotated[int, Field(strict=True, ge=0, le=1_000_000_000)] | Annotated[bool, Field(strict=True)] | Text
-Specialist = Literal["code_analysis", "qa_analysis"]
+Specialist = Literal["code_analysis", "qa_analysis", "cicd_analysis"]
 AssertionStatus = Literal["SUPPORTED", "PROPOSED", "UNSUPPORTED", "CONFLICTING"]
 ReportStatus = Literal["COLLABORATIVE_ADVISORY", "PARTIAL_COLLABORATIVE_ADVISORY", "PARTIAL_SINGLE_SPECIALIST_ADVISORY",
                        "INSUFFICIENT_EVIDENCE", "FAILED", "STALE_ADVISORY"]
-Collaboration = Literal["TWO_SPECIALIST", "SINGLE_SPECIALIST", "NONE"]
+Collaboration = Literal["MULTI_SPECIALIST", "TWO_SPECIALIST", "SINGLE_SPECIALIST", "NONE"]
 
 
 class Contract(BaseModel):
@@ -63,6 +63,9 @@ class PRSnapshot(Contract):
     references: Annotated[tuple[EvidenceReference, ...], Field(max_length=8)]
     observations: Annotated[tuple[Observation, ...], Field(max_length=64)]
     limitations: Annotated[tuple[Text, ...], Field(max_length=32)] = ()
+
+    def cicd_evidence_ids(self) -> set[str]:
+        return {row.evidence_id for row in self.observations if row.metric == "ci_verified_artifact"}
 
     @model_validator(mode="after")
     def consistent_scope(self):
