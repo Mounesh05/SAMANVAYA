@@ -1,9 +1,9 @@
 issue_id,historical_area,historical_issue,verification_status,implementation_resolution,mapped_checks,evidence,candidate_sha,remaining_limitations
-I-01,rules.py,Finite algorithm-specific pattern registry,NOT_RUN,,,,,
+I-01,rules.py,Finite algorithm-specific pattern registry,NOT_RUN,"Registry frozen at import; rules annotate only and cannot pair functions (D-W1-04, DEF-W1-11)",SEM-01,,d1f50be,SEM-01 (production diff + novel and deceptive names) not yet run; traversal refinement still recognises specific worklist shapes
 I-02,python_extractor.py,Method-name/syntax-specific facts,NOT_RUN,,,,,
 I-03,Static analysis,AST observations do not establish runtime semantics,NOT_RUN,,,,,
-I-04,Call graph,Lexical candidate resolution is not runtime resolution,NOT_RUN,,,,,
-I-05,Custom data structures,Custom methods not understood from implementation generically,NOT_RUN,,,,,
+I-04,Call graph,Lexical candidate resolution is not runtime resolution,NOT_RUN,"Module-level helpers resolve only when provably unique (D-W1-05); unresolved callees are opaque for time and space (DEF-W1-16, DEF-W1-17)",SEM-06; AL-09,docs/reports/application-closure/evidence/w1_heldout/heldout_25a7abb.json,25a7abb,"No POSSIBLE_TARGETS/EXTERNAL states yet; imports, aliases, closures, methods and inheritance stay unresolved"
+I-05,Custom data structures,Custom methods not understood from implementation generically,NOT_RUN,Function bodies summarised with argument sizes (DEF-W1-16); custom class methods not yet summarised (held-out H03 abstains),SEM-04,,25a7abb,Receiver-resolved method summaries for custom classes still to implement
 I-06,Complexity,"Incomplete loop, recursion, amortized and library-cost reasoning",NOT_RUN,,,,,
 I-07,Complexity,Unnecessary n term in two observed complexity outputs,NOT_RUN,Traced: dimensions come only from loops/calls that use the input; required tests 1-4 and 6-10 pass on own fixtures; test 5 (proven derived relation) not yet covered,AL-03; AL-04; SEM,docs/reports/application-closure/evidence/w1_goldens,d04db40,Test 5 pending; historical CI strings not reproduced because current tests already used one dimension
 I-08,Recursion,Potentially overconfident decrease classification,NOT_RUN,,,,,

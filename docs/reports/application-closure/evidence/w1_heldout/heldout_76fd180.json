@@ -1,0 +1,381 @@
+{
+ "rows": [
+  {
+   "id": "H01",
+   "language": "python",
+   "label": {
+    "d1": 1
+   },
+   "verdict": "CORRECT",
+   "time": "O(n)",
+   "space": "O(1)",
+   "bindings": {
+    "n": "xs"
+   },
+   "conditional": false,
+   "reason": null
+  },
+  {
+   "id": "H02",
+   "language": "python",
+   "label": {
+    "d1": 1,
+    "d2": 1
+   },
+   "verdict": "CORRECT",
+   "time": "O(n·m)",
+   "space": "O(1)",
+   "bindings": {
+    "n": "xs",
+    "m": "ys"
+   },
+   "conditional": false,
+   "reason": null
+  },
+  {
+   "id": "H03",
+   "language": "python",
+   "label": {
+    "d1": 2
+   },
+   "verdict": "ABSTAINED",
+   "time": null,
+   "space": null,
+   "bindings": {},
+   "conditional": false,
+   "reason": "space: call to 'Line' at line 10 may allocate an unknown amount"
+  },
+  {
+   "id": "H04",
+   "language": "python",
+   "label": {
+    "d1": 1,
+    "d2": 1
+   },
+   "verdict": "CORRECT",
+   "time": "O(m·n)",
+   "space": "O(m·n)",
+   "bindings": {
+    "n": "ys",
+    "m": "xs"
+   },
+   "conditional": false,
+   "reason": null
+  },
+  {
+   "id": "H06",
+   "language": "python",
+   "label": {
+    "d1": 1
+   },
+   "verdict": "ABSTAINED",
+   "time": null,
+   "space": null,
+   "bindings": {},
+   "conditional": false,
+   "reason": "space: call to 'xs.append' at line 3 may allocate an unknown amount"
+  },
+  {
+   "id": "H07",
+   "language": "python",
+   "label": {
+    "d1": 1
+   },
+   "verdict": "CORRECT",
+   "time": "O(n)",
+   "space": "O(n)",
+   "bindings": {
+    "n": "words"
+   },
+   "conditional": false,
+   "reason": null
+  },
+  {
+   "id": "H08",
+   "language": "python",
+   "label": {
+    "d1": 1,
+    "d2": 1
+   },
+   "verdict": "CORRECT",
+   "time": "O(n·m)",
+   "space": "O(1)",
+   "bindings": {
+    "n": "xs",
+    "m": "ys"
+   },
+   "conditional": false,
+   "reason": null
+  },
+  {
+   "id": "H09",
+   "language": "python",
+   "label": {
+    "d1": 2
+   },
+   "verdict": "CORRECT",
+   "time": "O(n²)",
+   "space": "O(1)",
+   "bindings": {
+    "n": "xs"
+   },
+   "conditional": false,
+   "reason": null
+  },
+  {
+   "id": "H10",
+   "language": "python",
+   "label": {
+    "d1": 1
+   },
+   "verdict": "CORRECT",
+   "time": "O(n)",
+   "space": "O(1)",
+   "bindings": {
+    "n": "k"
+   },
+   "conditional": false,
+   "reason": null
+  },
+  {
+   "id": "H11",
+   "language": "python",
+   "label": {
+    "log": 1
+   },
+   "verdict": "CORRECT",
+   "time": "O(log n)",
+   "space": "O(log n)",
+   "bindings": {
+    "n": "k"
+   },
+   "conditional": false,
+   "reason": null
+  },
+  {
+   "id": "H12",
+   "language": "python",
+   "label": "exp",
+   "verdict": "CORRECT",
+   "time": "O(3^n)",
+   "space": "O(n)",
+   "bindings": {
+    "n": "k"
+   },
+   "conditional": false,
+   "reason": null
+  },
+  {
+   "id": "H13",
+   "language": "python",
+   "label": "UNKNOWN_OK",
+   "verdict": "CORRECT_ABSTENTION",
+   "time": null,
+   "space": null,
+   "bindings": {},
+   "conditional": false,
+   "reason": "space: call to '''.join' at line 2 may allocate an unknown amount"
+  },
+  {
+   "id": "H14",
+   "language": "python",
+   "label": "sum:1+1",
+   "verdict": "CORRECT",
+   "time": "O(n + m)",
+   "space": "O(n + m)",
+   "bindings": {
+    "n": "a",
+    "m": "b"
+   },
+   "conditional": false,
+   "reason": null
+  },
+  {
+   "id": "H16",
+   "language": "python",
+   "label": {
+    "d1": 1,
+    "d2": 1,
+    "log": 1
+   },
+   "verdict": "CORRECT",
+   "time": "O(n·m log m)",
+   "space": "O(n·m)",
+   "bindings": {
+    "n": "xs",
+    "m": "ys"
+   },
+   "conditional": false,
+   "reason": null
+  },
+  {
+   "id": "H17",
+   "language": "python",
+   "label": {
+    "d1": 1,
+    "d2": 1
+   },
+   "verdict": "CORRECT",
+   "time": "O(n·m)",
+   "space": "O(1)",
+   "bindings": {
+    "n": "xs",
+    "m": "ys"
+   },
+   "conditional": false,
+   "reason": null
+  },
+  {
+   "id": "H18",
+   "language": "python",
+   "label": {
+    "d1": 1
+   },
+   "verdict": "CORRECT",
+   "time": "O(n)",
+   "space": "O(1)",
+   "bindings": {
+    "n": "xs"
+   },
+   "conditional": false,
+   "reason": null
+  },
+  {
+   "id": "H19",
+   "language": "python",
+   "label": {
+    "d1": 3
+   },
+   "verdict": "CORRECT",
+   "time": "O(n³)",
+   "space": "O(1)",
+   "bindings": {
+    "n": "k"
+   },
+   "conditional": false,
+   "reason": null
+  },
+  {
+   "id": "H20",
+   "language": "python",
+   "label": "UNKNOWN_OK",
+   "verdict": "CORRECT_ABSTENTION",
+   "time": null,
+   "space": null,
+   "bindings": {},
+   "conditional": false,
+   "reason": "space: call to 'x.process' at line 3 may allocate an unknown amount"
+  },
+  {
+   "id": "H21",
+   "language": "python",
+   "label": {
+    "log": 1
+   },
+   "verdict": "CORRECT",
+   "time": "O(log n)",
+   "space": "O(1)",
+   "bindings": {
+    "n": "xs"
+   },
+   "conditional": false,
+   "reason": null
+  },
+  {
+   "id": "H22",
+   "language": "python",
+   "label": "UNKNOWN_OK",
+   "verdict": "CLAIMED_ON_UNKNOWN_OK",
+   "time": "O(n·m)",
+   "space": "O(1)",
+   "bindings": {
+    "n": "grid",
+    "m": "grid:maximum element length"
+   },
+   "conditional": false,
+   "reason": null
+  },
+  {
+   "id": "J01",
+   "language": "javascript",
+   "label": {
+    "d1": 1
+   },
+   "verdict": "CORRECT",
+   "time": "O(n)",
+   "space": "O(n)",
+   "bindings": {
+    "n": "words"
+   },
+   "conditional": false,
+   "reason": null
+  },
+  {
+   "id": "J02",
+   "language": "javascript",
+   "label": {
+    "d1": 1,
+    "d2": 1
+   },
+   "verdict": "CORRECT",
+   "time": "O(n·m)",
+   "space": "O(1)",
+   "bindings": {
+    "n": "n",
+    "m": "m"
+   },
+   "conditional": false,
+   "reason": null
+  },
+  {
+   "id": "J03",
+   "language": "javascript",
+   "label": "UNKNOWN_OK",
+   "verdict": "CORRECT_ABSTENTION",
+   "time": null,
+   "space": null,
+   "bindings": {},
+   "conditional": false,
+   "reason": "Not lowered to the shared IR (line 1): Method 'map' has no documented lowering"
+  },
+  {
+   "id": "J04",
+   "language": "javascript",
+   "label": {
+    "d1": 2
+   },
+   "verdict": "ABSTAINED",
+   "time": null,
+   "space": null,
+   "bindings": {},
+   "conditional": false,
+   "reason": "space: call to 'q.pop' at line 1 may allocate an unknown amount"
+  },
+  {
+   "id": "J05",
+   "language": "javascript",
+   "label": {
+    "d1": 2
+   },
+   "verdict": "ABSTAINED",
+   "time": null,
+   "space": "O(1)",
+   "bindings": {},
+   "conditional": false,
+   "reason": "time: The receiver of 'xs.index' has no established built-in collection type"
+  }
+ ],
+ "summary": {
+  "python": {
+   "CORRECT": 15,
+   "ABSTAINED": 2,
+   "CORRECT_ABSTENTION": 2,
+   "CLAIMED_ON_UNKNOWN_OK": 1
+  },
+  "javascript": {
+   "CORRECT": 2,
+   "CORRECT_ABSTENTION": 1,
+   "ABSTAINED": 2
+  }
+ }
+}

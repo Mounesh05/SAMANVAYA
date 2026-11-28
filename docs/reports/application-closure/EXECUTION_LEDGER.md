@@ -32,6 +32,25 @@ Nothing here is a PASS unless the row's own evidence says so. Historical results
 - **Tests:** `tests/test_w1_shared_ir_lowering.py` (19 cases: TS/Python equivalence, counterexamples, abstentions, line mapping, forged IR, report path, historical fallback).
 - **Backend suite:** 4416 passed, 0 failed, 123 skipped.
 
+### Checkpoint W1-c, `ac7969c` and `d1f50be`
+- **Scope:**
+  - Halving divide-and-conquer recurrences by the master theorem. The bound is conditional on each recursive call returning at most its argument's size, so confidence is "low".
+  - Index-head worklists with a visited guard.
+  - Proven derived sizes share a dimension; unproven relations keep two.
+  - The rule registry is frozen, and rules can't pair functions (D-W1-04).
+- **Defects:** DEF-W1-09, DEF-W1-10 and DEF-W1-11 fixed.
+
+### Checkpoint W1-d, `0a51684`, `69f8e41`, `25a7abb`, `76fd180`
+- **Scope:**
+  - Held-out corpus.
+  - Nested comprehension space, tuple-initialised intervals and product rendering.
+  - Separate element length and magnitude dimensions.
+  - Module-level call summaries with lazily bound argument sizes (D-W1-05).
+  - Unresolved free-name callees, and methods on literal or computed receivers, are opaque for space.
+- **Defects:** DEF-W1-12 to DEF-W1-18 fixed. Three of them were unsafe space claims: DEF-W1-12, DEF-W1-17 and DEF-W1-18.
+- **Tests:** `tests/test_w1_call_summaries.py` has 20 cases; the regression file has 7 more.
+- **Backend suite at `76fd180`:** 4466 passed, 0 failed, 123 skipped (RCPT-W1-03).
+
 ### Independent golden run (`evidence/w1_goldens/`)
 
 Sources are written per language for this check. Verdicts compare exponent maps, not strings.
@@ -40,18 +59,34 @@ Sources are written per language for this check. Verdicts compare exponent maps,
 |---|---|---|---|
 | Baseline b37dead (first harness version; Python without discovery facts) | 13 pass, 4 unknown, 1 wrong (G-13) | 8 pass, 10 unknown | 8 pass, 10 unknown |
 | d04db40, legacy JS estimator | 17 pass, 1 unknown | 8 pass, 10 unknown | 8 pass, 10 unknown |
-| d04db40, shared engine (production path) | **17 pass, 1 unknown, 0 wrong** | **16 pass, 2 unknown, 0 wrong** | **16 pass, 2 unknown, 0 wrong** |
+| d04db40, shared engine (production path) | 17 pass, 1 unknown, 0 wrong | 16 pass, 2 unknown, 0 wrong | 16 pass, 2 unknown, 0 wrong |
+| ac7969c, 25a7abb, 76fd180, shared engine (identical output, sha256 `e059ab42…`) | **18/18** | **18/18** | **18/18** |
 
-- Still unknown: G-10 merge sort in all three languages (DEF-W1-09), and G-11 index-head worklist in JS/TS (DEF-W1-10).
 - Abstentions that are the required outcome count as pass: G-12, G-13, G-15, G-16.
-- "Supported goldens must pass", so W1 is **not complete**.
+
+### Held-out corpus (`evidence/w1_heldout/`)
+
+The corpus has 25 cases with arbitrary names and novel compositions. Labels were frozen before the first run, corpus sha256 `43a3dc88…`.
+
+The runner judges time bounds against the labels. Space was audited by reading each record.
+
+| Run | Python (20), time verdicts | JavaScript (5), time verdicts | Unsafe underestimates |
+|---|---|---|---|
+| d1f50be (first run) | 12 correct, 5 abstained (H01, H02, H03, H06, H21), 2 correct abstentions, 1 claimed on UNKNOWN_OK (H22) | 2 correct, 2 abstained, 1 correct abstention | Time: 0. Space: H04 reported O(m + n) for O(m·n) (DEF-W1-12). H01 and H02 claimed O(1) over a callee with no summary (DEF-W1-17) |
+| 25a7abb | 15 correct, 2 abstained (H03, H06), 2 correct abstentions, 1 adjudicated (H22, D-W1-06) | 2 correct, 2 abstained (J04, J05), 1 correct abstention | Time: 0. Space: H13 claimed O(1) for `"".join` (DEF-W1-18) |
+| 76fd180 | **15 correct**, same verdicts as 25a7abb; H13 space now unknown | same as above | **0 time, 0 space** |
+
+Remaining abstentions:
+- **H03:** custom class methods (I-05 / SEM-04).
+- **H06:** iterating a copy while appending to the original; the space is unknown.
+- **J04, J05:** methods on an untyped JavaScript parameter. They're kept deliberately, because the receiver's type isn't established.
 
 ### Open in W1 (next actions, in order)
-1. DEF-W1-09: merge-sort recurrence, either a sound size-preserving argument or an explicit unknown with the reason.
-2. I-07 test 5: a proven derived relation simplifies, and only then.
-3. CFG and reaching definitions are still per-language (`control_flow.py`, `control_flow.cjs`); bring them onto the shared IR, or record why not (I-12).
-4. Method summaries for custom classes (I-05), call resolution states (I-04), held-out corpus with arbitrary names.
-5. Rebuild `samanvaya-quality` after the W1 changes, then live re-verification.
+1. **Custom class method summaries (I-05 / SEM-04):** resolve the receiver to a class defined in the module, and summarise `__init__` state and method bodies. Held-out H03 is the case to meet.
+2. **Call-resolution states (I-04 / SEM-06):** add RESOLVED_STATIC, POSSIBLE_TARGETS, UNRESOLVED and EXTERNAL to records, plus imports, aliases, closures and inheritance.
+3. **CFG and reaching definitions (I-12 / SEM-02, SEM-03):** these are still per-language (`control_flow.py`, `control_flow.cjs`). Bring them onto the shared IR, or record why not.
+4. **SEM-01:** run the production diff and the novel and deceptive-name check for registry retirement (I-01).
+5. **Live re-verification:** rebuild `samanvaya-quality` after the W1 changes, then re-verify on live runs.
 
 ## Not started in this checkpoint
 - G1: Phase 1 blockers. BASE-06 and CQ-27 need the owner (EXT-01). CQ-50 needs a read-only token on the machine (EXT-02). CQ-48 is local work, still to do.
