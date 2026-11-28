@@ -1,5 +1,7 @@
 """Repository discovery and context linking, with explicit partial-analysis bounds."""
 
+import asyncio
+import subprocess
 import hashlib
 import json
 import os
@@ -119,6 +121,8 @@ def _resolve_calls(records, raw_records, source_paths=()):
 
 
 async def discover_sources(sources: dict[str, str], repository_id: str, revision=None, diagnostics=()) -> FunctionDiscovery:
+    from intelligence.algorithms import semantic
+
     report = FunctionDiscovery(status="available", source_revision=revision, diagnostics=list(diagnostics))
     raw_records = {}
     total_bytes = 0
@@ -157,11 +161,18 @@ async def discover_sources(sources: dict[str, str], repository_id: str, revision
             report.diagnostics.extend({"path": path, **d} for d in parsed.get("diagnostics", []))
             if parsed.get("truncated"):
                 report.diagnostics.append({"path": path, "kind": "function_bound"})
+            module = None
+            if parsed["functions"]:
+                try:
+                    module = await asyncio.to_thread(semantic.lower, source, path, language)
+                except (ValueError, OSError, RecursionError, subprocess.SubprocessError):
+                    report.diagnostics.append({"path": path, "kind": "semantic_lowering_unavailable"})
             for raw in parsed["functions"]:
                 if len(report.functions) >= MAX_FUNCTIONS:
                     report.diagnostics.append({"path": path, "kind": "function_bound"})
                     break
                 fid = identifier(repository_id, path, digest, raw["qualified_name"], raw["line"], raw.get("column", 0))
+                raw["structure"]["semantic_cost"] = semantic.function_cost(module, language, raw)
                 raw["structure"]["control_flow"] = analyze_flow(
                     raw.pop("control_statements", None), [p["name"] for p in raw["parameters"]])
                 evidence = [PurposeEvidence(

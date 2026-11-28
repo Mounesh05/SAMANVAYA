@@ -47,3 +47,7 @@ Specification: `SAMANVAYA_Complete_Application_Closure.zip` (tracking copied to 
 ## Windows recovery and severity calibration
 
 Restored original checkpoint, compared export by blob, verified all specification manifests, fixed DEC-AC-002, and independently ran the MongoDB restart and findings regressions. See HANDOVER.md and evidence/recovery.md.
+
+## Cross-language recovery checkpoint
+
+Preserved the recovered semantic implementation, its discovery and PR integrations, and Windows CQ-48 measurement. See HANDOVER.md for current tests and remaining qualification.

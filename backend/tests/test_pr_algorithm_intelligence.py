@@ -61,7 +61,7 @@ async def test_missing_contract_preserves_static_findings_without_execution(work
     assert row["mode"] == "B" and row["previous"]["qualified_name"] == "solve"
     assert row["comparison_status"] == "blocked" and row["static_status"] == "analyzed"
     assert row["static"]["status"] == "analyzed" and row["static_previous"]["status"] == "analyzed"
-    assert row["complexity"]["method"] == "static-ast-complexity-v1"
+    assert row["complexity"]["method"] == "samanvaya-semantic-cost/1"
     assert result["comparison_modes"] == {"B": 1}
     workflow.runner.run.assert_not_awaited()
 
@@ -360,7 +360,7 @@ async def test_mode_a_function_without_a_predecessor_is_analysed_not_marked_unsu
         assert row["comparison_status"] == "not_applicable"
         assert row["status"] == "analyzed"
         assert row["classification"]["category"] == "application"
-        assert row["complexity"]["method"] == "static-ast-complexity-v1"
+        assert row["complexity"]["method"] == "samanvaya-semantic-cost/1"
         assert row["complexity"]["time_complexity"], row["complexity"]
     assert result["comparison_modes"] == {"A": 2}
     workflow.runner.run.assert_not_awaited()

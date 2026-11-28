@@ -6,13 +6,12 @@ It never imports or invokes repository code on the host.
 """
 
 import asyncio
-import ast
 import copy
 import hashlib
 import logging
 import re
+import subprocess
 from datetime import datetime, timedelta, timezone
-from types import SimpleNamespace
 
 from pymongo.errors import DuplicateKeyError
 
@@ -22,12 +21,12 @@ from domain.services.algorithm_benchmark_service import AlgorithmBenchmarkServic
 from domain.services.behavioral_compatibility_service import BehavioralCompatibilityService
 from domain.services.requirement_discovery_service import RequirementDiscoveryService
 from intelligence.algorithms.decision import fingerprint
-from intelligence.algorithms.discovery import complexity
+from intelligence.algorithms import semantic
 from intelligence.algorithms.discovery.classification import NESTED, TEST, TEST_HELPER, classify
 from intelligence.algorithms.discovery.service import discover_sources, source_language, safe_relative_path
 
 METHOD = "pr-algorithm-intelligence-v1"
-ANALYSIS_REVISION = "authority-lifecycle-v3"
+ANALYSIS_REVISION = "authority-lifecycle-semantic-v1"
 TERMINAL = {"completed", "insufficient_evidence", "unsupported", "failed", "superseded"}
 _SLOTS = asyncio.Semaphore(2)
 _TASKS = set()
@@ -211,32 +210,6 @@ def apply_same_revision_alternatives(pairs):
     return pairs
 
 
-def _function_node(source, function):
-    """Locate the definition node for a discovered function. Parsing only, never execution."""
-    try:
-        tree = ast.parse(source)
-    except (SyntaxError, ValueError, MemoryError):
-        return None
-    wanted_line = function.get("line") or function.get("definition_line")
-    wanted_name = function.get("name")
-    candidates = [node for node in ast.walk(tree)
-                  if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda))
-                  and getattr(node, "lineno", None) == wanted_line]
-    for candidate in candidates:
-        candidate._analysis_module = tree
-    if not candidates:
-        return None
-    if wanted_name == "<lambda>":
-        for node in candidates:
-            if isinstance(node, ast.Lambda):
-                return node
-    elif wanted_name:
-        for node in candidates:
-            if getattr(node, "name", None) == wanted_name:
-                return node
-    return candidates[0]
-
-
 def static_findings(function, source):
     """Static analysis for one function: structure, classification and complexity.
 
@@ -258,28 +231,19 @@ def static_findings(function, source):
         record["limitations"].append("Source text for this revision was not available; no static analysis was performed.")
         return record
     language = function.get("language") or "python"
-    facts = [SimpleNamespace(**e) for e in (function.get("evidence") or [])]
-    node = _function_node(source, function) if language == "python" else None
-    annotations = {}
-    if node is not None:
-        args = getattr(node, "args", None)
-        if args is not None:
-            for argument in [*args.posonlyargs, *args.args, *args.kwonlyargs]:
-                annotations[argument.arg] = ast.unparse(argument.annotation) if argument.annotation else ""
-    try:
-        parser_cost = (function.get("structure") or {}).get("static_cost") if language != "python" else None
-        record["complexity"] = ({**parser_cost, "language": language,
-                                 "confidence": parser_cost.get("confidence", "medium" if parser_cost.get("status") == "estimated" else "none")} if parser_cost else
-                                complexity.estimate(node, function.get("name") or "", facts=facts,
-                                                    parameter_annotations=annotations, language=language))
-    except Exception:  # pragma: no cover - defensive; a bound is never guessed
-        record["complexity"] = complexity.estimate(None, function.get("name") or "", facts=[],
-                                                   parameter_annotations={}, language=language)
-        record["limitations"].append("Static complexity estimation could not complete; no bound is claimed.")
-    if language == "python" and node is None:
-        record["limitations"].append("The definition could not be located in the stored source, so no complexity bound is claimed.")
-    if language != "python" and not (function.get("structure") or {}).get("static_cost"):
-        record["limitations"].append("The source-only parser did not return a supported cost analysis; no bound is claimed.")
+    stored = (function.get("structure") or {}).get("semantic_cost")
+    digest = hashlib.sha256(source.encode()).hexdigest()
+    if function.get("source_hash") and function["source_hash"] != digest:
+        record["complexity"] = semantic.unknown_record(language, "Stored source digest does not match discovery.")
+    elif stored:
+        record["complexity"] = stored
+    else:
+        # Discovery snapshots created before semantic IR have no cached cost.
+        try:
+            module = semantic.lower(source, function.get("path") or "", language)
+            record["complexity"] = semantic.function_cost(module, language, function)
+        except (OSError, ValueError, RecursionError, TimeoutError, subprocess.SubprocessError):
+            record["complexity"] = semantic.unknown_record(language, "Semantic lowering was unavailable.")
     record["classification"] = classify(function.get("path"), function.get("qualified_name"),
                                         function.get("name"), language, patterns=record["patterns"],
                                         complexity=record["complexity"])

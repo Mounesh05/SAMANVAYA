@@ -12,3 +12,20 @@ $env:DEBUG='false'
 ```
 
 Result: 118 passed, 6 warnings. Candidate-level release verification is pending. Do not replay live webhooks. Use the owner-approved Ollama budget recorded in the blocker ledger.
+
+## Subsequent verification
+
+- Frontend lint and production build exited 0. Four-worker Vitest run returned 512 passed and 3 failed in BugsPage. The two-worker rerun passed all 515 tests across 70 files.
+- Backend full attempt returned 4331 passed, 34 failed and 124 skipped. The pinned TypeScript package was absent at suite startup. The analysis pipeline was also under modification during this run. A final full run is required.
+- The PR evidence-binding fix and Windows test-path fix passed 81 tests in tests/test_intel_v4_python_noise.py, tests/test_pr_multi_agent.py and tests/test_pr_multi_agent_evaluation.py.
+- The recovered semantic implementation is connected to repository discovery and PR reports. The 54 Python, JavaScript and TypeScript fixtures cover the shared golden cases. The complete acceptance matrix and architecture review remain open.
+- Windows Docker enforced CPU, memory and PID limits. The CQ-48 receipt recorded 62, 310 and 620 findings across 10, 50 and 100 files respectively. Its storage test detected 1860 and persisted 500 with explicit truncation. See evidence/cq48_windows_enforced.json for this run's image and source provenance. Repeat on a frozen final candidate.
+- Ollama is installed with the configured qwen2.5-coder:3b model. A budget check during regression work had 1243 MiB available out of 16025 MiB and 76% CPU. Live paired evaluation, real-browser verification, full historical PR workflows, and the release gate remain pending. EXT-01 remains blocked by owner decision. The public Click metadata probe resolved SHA identity only.
+- Verify final working tree and history using git status --short --branch, git log -1 and git bundle verify. Logs are in the recovery directory beside the worktree.
+
+Run the focused PR and Windows regression from candidate/backend:
+
+```powershell
+$env:DEBUG='false'
+& 'M:\Samanvaya\backend\.venv\Scripts\python.exe' -m pytest -q --tb=line tests/test_intel_v4_python_noise.py tests/test_pr_multi_agent.py tests/test_pr_multi_agent_evaluation.py
+```

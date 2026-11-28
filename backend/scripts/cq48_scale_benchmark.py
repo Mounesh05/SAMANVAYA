@@ -11,7 +11,7 @@ DockerQualityRunner, quality_run_results.FINDINGS_STORAGE_LIMIT). No SLA is
 asserted; timings are recorded, not judged.
 
 Usage (disposable database only):
-    MONGO_URL=mongodb://localhost:27017 DB_NAME=samanvaya_cq48 \
+    MONGO_URI=mongodb://localhost:27017 \
         python -m scripts.cq48_scale_benchmark --seed 4848 --repeats 3 --out receipt.json
 """
 import argparse
@@ -21,11 +21,11 @@ import json
 import os
 import platform
 import random
-import resource
 import statistics
 import subprocess
 import sys
 import time
+import uuid
 
 TIERS = (("t010", 10), ("t050", 50), ("t100", 100))
 OVER_LIMIT_FILES = 101
@@ -91,41 +91,34 @@ async def page_all(client, run_id, params, page_size):
             return ids, total, timings, body
 
 
-CGROUP_FLAGS = ("--memory=768m", "--memory-swap=768m", "--cpus=1", "--pids-limit=64")
-
-
-def allow_unenforced_cgroup_limits():
-    """Supplementary mode for hosts that cannot delegate the cgroup v2 memory controller.
-
-    Only the container resource-limit flags are removed; network isolation,
-    read-only root, dropped capabilities and the non-root user are unchanged.
-    A receipt produced this way can never pass CQ-48: it is labelled supplementary.
-    """
-    from intelligence.algorithms.runner import DockerBenchmarkRunner
-    original = DockerBenchmarkRunner._command
-
-    async def command(self, *args, **kwargs):
-        if args and args[0] == "run":
-            args = tuple(a for a in args if a not in CGROUP_FLAGS)
-        return await original(self, *args, **kwargs)
-
-    DockerBenchmarkRunner._command = command
-
-
 async def measure(seed, repeats, page_size):
+    # Configure a fresh database before route modules bind their collections.
+    from core import database
+    name = "samanvaya_cq48_" + uuid.uuid4().hex
+    database.settings.DB_NAME = name
+    db = database.get_db()
+    if name in await db.client.list_database_names():
+        raise RuntimeError("Disposable database already exists")
+    await db.create_collection("cq48_owner")
+    try:
+        version = (await db.client.server_info())["version"]
+        tiers, over, bound = await measure_tiers(db, seed, repeats, page_size)
+        return tiers, over, bound, version
+    finally:
+        await db.client.drop_database(name)
+        await database.close_db()
+
+
+async def measure_tiers(db, seed, repeats, page_size):
     from fastapi import FastAPI
     from httpx import ASGITransport, AsyncClient
 
     from api.routes import code_quality
-    from core import authorization, database
+    from core import authorization
     from core.dependencies import get_current_user
     from domain.services.quality_run_results import FINDINGS_STORAGE_LIMIT, quality_findings, store_findings
     from intelligence.analyzers.isolated import DockerQualityRunner, snapshot_payload
 
-    db = database.get_db()
-    if not db.name.startswith("samanvaya_cq48"):
-        raise SystemExit("Refusing to run outside a disposable samanvaya_cq48* database")
-    await db.client.drop_database(db.name)
     authorization._project_repo.col = db.projects
     await db.projects.insert_one({"id": "P-CQ48", "org_id": "ORG-CQ48"})
     app = FastAPI()
@@ -139,12 +132,23 @@ async def measure(seed, repeats, page_size):
             sources, manifest, digest = generate(seed, files)
             context = context_for(sources, seed, files)
             payload_bytes = len(json.dumps(snapshot_payload(list(sources), context), ensure_ascii=False).encode())
-            runs, evidence = [], None
+            runs, repeat_checks = [], []
             for _ in range(repeats):
                 started = time.perf_counter()
                 evidence = await DockerQualityRunner().analyze(list(sources), context)
                 runs.append(round((time.perf_counter() - started) * 1000, 1))
-            findings = quality_findings(evidence)
+                findings = quality_findings(evidence)
+                expected_locations = {(path, line + 1) for path, m in manifest.items()
+                                      for line in range(len(m["unused_imports"]))}
+                observed = [f for f in findings if f.rule_id == "RUFF-F401"]
+                repeat_checks.append(
+                    evidence.files_analyzed == files and
+                    len(observed) == len(expected_locations) and
+                    {(f.file_path, f.line_number) for f in observed} == expected_locations and
+                    all(f.severity.value == "low" and f.category == "maintainability" for f in observed) and
+                    {f.file_path for f in findings if f.rule_id == "BANDIT-B105"} ==
+                    {path for path, m in manifest.items() if m["hardcoded_password"]}
+                )
             f401 = [f for f in findings if f.rule_id.upper().endswith("F401")]
             expected_f401 = sum(len(m["unused_imports"]) for m in manifest.values())
 
@@ -170,12 +174,14 @@ async def measure(seed, repeats, page_size):
                 "files_analyzed": evidence.files_analyzed, "tools_executed": sorted(evidence.tools_executed or []),
                 "findings_detected": summary["findings_detected"], "findings_stored": summary["findings_count"],
                 "findings_truncated": summary["findings_truncated"], "store_ms": store_ms,
-                "oracle": {"expected_f401": expected_f401, "observed_f401": len(f401),
+                "worker_images": evidence.execution_provenance["images"],
+                "oracle": {"all_repeat_checks": repeat_checks, "expected_f401": expected_f401, "observed_f401": len(f401),
                            "expected_b105_files": sum(m["hardcoded_password"] for m in manifest.values())},
                 "pagination": {
                     "page_size": page_size, "pages": len(page_ms), "total": total,
                     "page_ms_median": round(statistics.median(page_ms), 2), "page_ms_max": round(max(page_ms), 2),
                     "all_ids_unique": len(ids) == len(set(ids)),
+                    "retained_highest_priority": ids == oracle_order([f.model_dump(mode="json") for f in findings])[:FINDINGS_STORAGE_LIMIT],
                     "covers_all_stored": sorted(ids) == sorted(r["id"] for r in stored_rows),
                     "order_matches_oracle": ids == oracle_order(stored_rows),
                     "stable_across_repeat": ids == repeat_ids,
@@ -194,32 +200,26 @@ async def measure(seed, repeats, page_size):
 
         # Storage bound exercised with real analyzer findings: concatenate three
         # tiers' worth of findings into one run and confirm explicit truncation.
-        big_sources, _, _ = generate(seed, 100)
-        big_evidence = await DockerQualityRunner().analyze(list(big_sources), context_for(big_sources, seed, 100))
-        real = quality_findings(big_evidence)
+        real = findings
         multiplied = [f.model_copy(update={"id": f"{f.id}-{k}"}) for k in range(3) for f in real]
         summary = await store_findings(db.code_quality_findings, "RUN-CQ48-BOUND", "P-CQ48", "ORG-CQ48", multiplied)
         await db.code_quality_runs.insert_one({"run_id": "RUN-CQ48-BOUND", "repository_id": "P-CQ48",
                                                "org_id": "ORG-CQ48", "status": "completed", **summary})
-        _, bound_total, _, bound_last = await page_all(client, "RUN-CQ48-BOUND", {}, page_size)
+        bound_ids, bound_total, _, bound_last = await page_all(client, "RUN-CQ48-BOUND", {}, page_size)
         severities_stored = await db.code_quality_findings.distinct("severity", {"run_id": "RUN-CQ48-BOUND"})
         storage_bound = {"limit": FINDINGS_STORAGE_LIMIT, "input_findings": len(multiplied), **summary,
+                         "retained_highest_priority": bound_ids == oracle_order([f.model_dump(mode="json") for f in multiplied])[:FINDINGS_STORAGE_LIMIT],
                          "paged_total": bound_total, "api_detected_total": bound_last["detected_total"],
                          "api_truncated": bound_last["truncated"], "severities_stored": sorted(severities_stored),
                          "high_or_critical_input": sum(f.severity.value in ("critical", "high") for f in multiplied)}
-    await db.client.drop_database(db.name)
     return tiers, over, storage_bound
 
 
-def environment():
-    image = subprocess.run(["docker", "image", "inspect", "samanvaya-quality:3", "--format", "{{.Id}}"],
-                           capture_output=True, text=True).stdout.strip()
-    mongo = subprocess.run(["docker", "exec", "sv-mongo", "mongod", "--version"], capture_output=True,
-                           text=True).stdout.splitlines()[:1]
+def environment(mongo, images):
     sha = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     dirty = bool(subprocess.run(["git", "status", "--porcelain"], capture_output=True, text=True).stdout.strip())
     return {"source_head": sha, "worktree_dirty": dirty, "python": sys.version.split()[0],
-            "platform": platform.platform(), "cpus": os.cpu_count(), "worker_image": image, "mongod": mongo,
+            "platform": platform.platform(), "cpus": os.cpu_count(), "worker_images": images, "mongod": mongo,
             "worker_limits": {"memory": "768m", "cpus": 1, "pids": 64, "network": "none", "timeout_s": 120},
             "snapshot_limits": {"files": 100, "file_bytes": 200_000, "total_bytes": 2_000_000,
                                 "payload_bytes": 4_000_000}}
@@ -231,25 +231,40 @@ def main():
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--page-size", type=int, default=50)
     parser.add_argument("--out", required=True)
-    parser.add_argument("--supplementary-unenforced-limits", action="store_true",
-                        help="Host cannot enforce worker cgroup limits; receipt is supplementary, not a CQ-48 pass")
+    from intelligence.analyzers import isolated
+    parser.add_argument("--worker-image", default=isolated.IMAGE)
     args = parser.parse_args()
-    if args.supplementary_unenforced_limits:
-        allow_unenforced_cgroup_limits()
+    if args.repeats < 1 or not 1 <= args.page_size <= 100:
+        parser.error("Require positive repeats and page size 1 through 100")
+    isolated.IMAGE = args.worker_image
     started = time.time()
-    tiers, over, bound = asyncio.run(measure(args.seed, args.repeats, args.page_size))
-    receipt = {"check": "CQ-48", "seed": args.seed, "repeats": args.repeats, "environment": environment(),
-               "classification": ("SUPPLEMENTARY_CGROUP_LIMITS_NOT_ENFORCED" if args.supplementary_unenforced_limits
-                                  else "RUNTIME_LIMITS_ENFORCED"),
+    tiers, over, bound, mongo = asyncio.run(measure(args.seed, args.repeats, args.page_size))
+    passed = all(
+        all(t["oracle"]["all_repeat_checks"]) and
+        all(t["pagination"][k] for k in ("covers_all_stored", "retained_highest_priority", "all_ids_unique",
+                                         "order_matches_oracle", "stable_across_repeat")) and
+        t["pagination"]["total"] == min(t["findings_detected"], bound["limit"]) and
+        t["pagination"]["detected_total"] == t["findings_detected"] and
+        t["pagination"]["truncated_flag"] == (t["findings_detected"] > bound["limit"]) and
+        t["folder_filter"]["order_matches_oracle"] and
+        t["folder_filter"]["total"] == t["folder_filter"]["expected"] and
+        t["worker_images"] == tiers[0]["worker_images"] for t in tiers
+    ) and (over["rejected"] and bound["retained_highest_priority"] and
+           bound["input_findings"] == bound["api_detected_total"] > bound["limit"] and
+           bound["paged_total"] == bound["limit"] and bound["api_truncated"])
+    receipt = {"check": "CQ-48", "seed": args.seed, "repeats": args.repeats,
+               "environment": environment(mongo, tiers[0]["worker_images"]),
+               "classification": "RUNTIME_LIMITS_ENFORCED", "oracles_passed": passed,
                "tiers": tiers, "over_limit": over, "storage_bound": bound,
-               "host_max_rss_kb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
                "wall_seconds": round(time.time() - started, 1),
                "limitations": ["Worker container memory is bounded at 768m but per-run peak is not sampled",
-                               "Timings are from a 2-CPU sandbox and are not an SLA",
+                               "Timings describe this host; process and container peak memory were not sampled",
                                "Storage-bound tier multiplies real analyzer findings to exceed the bound"]}
     with open(args.out, "w") as handle:
         json.dump(receipt, handle, indent=2, sort_keys=True)
-    print(json.dumps({k: receipt[k] for k in ("over_limit", "storage_bound", "wall_seconds")}, indent=2))
+    print(json.dumps({k: receipt[k] for k in ("oracles_passed", "over_limit", "storage_bound", "wall_seconds")}, indent=2))
+    if not passed:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
