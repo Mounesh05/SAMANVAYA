@@ -26,6 +26,7 @@ function extract(sourceText, filePath) {
   const symbol = n => {
     if (!n) return '';
     if (ts.isIdentifier(n)) return n.text.slice(0, 120);
+    if (n.kind === ts.SyntaxKind.ThisKeyword) return 'this';
     if (ts.isPropertyAccessExpression(n)) return (symbol(n.expression) + '.' + n.name.text).slice(0, 120);
     if (ts.isParenthesizedExpression(n) || ts.isAsExpression(n) || ts.isNonNullExpression(n)) return symbol(n.expression);
     return '';
@@ -40,6 +41,51 @@ function extract(sourceText, filePath) {
       }
     }
   }
+  // Binding facts for call resolution (SEM-06). Counts, not values: nothing is evaluated.
+  const declaredNames = n => {
+    if (!n) return [];
+    if (ts.isIdentifier(n)) return [n.text];
+    if (ts.isObjectBindingPattern(n) || ts.isArrayBindingPattern(n))
+      return n.elements.flatMap(e => ts.isOmittedExpression(e) ? [] : declaredNames(e.name));
+    return [];
+  };
+  const bump = (counts, name) => { counts[name] = (counts[name] || 0) + 1; };
+  const scopeCounts = (statements, parameters) => {
+    const counts = {};
+    for (const p of parameters || []) for (const name of declaredNames(p.name)) bump(counts, name);
+    const pending = [...statements];
+    while (pending.length) {
+      const n = pending.pop();
+      if ((ts.isFunctionDeclaration(n) || ts.isClassDeclaration(n)) && n.name) { bump(counts, n.name.text); continue; }
+      if (isFunction(n) || ts.isClassExpression(n) || ts.isClassDeclaration(n)) continue;
+      if (ts.isVariableDeclaration(n)) for (const name of declaredNames(n.name)) bump(counts, name);
+      if (ts.isImportClause(n) && n.name) bump(counts, n.name.text);
+      if (ts.isImportSpecifier(n) || ts.isNamespaceImport(n)) bump(counts, n.name.text);
+      if (ts.isBinaryExpression(n) && n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment
+          && n.operatorToken.kind <= ts.SyntaxKind.LastAssignment && ts.isIdentifier(n.left)) bump(counts, n.left.text);
+      if ((ts.isPrefixUnaryExpression(n) || ts.isPostfixUnaryExpression(n)) && ts.isIdentifier(n.operand)) bump(counts, n.operand.text);
+      ts.forEachChild(n, child => { pending.push(child); });
+    }
+    return counts;
+  };
+  let dynamicNamespace = false;
+  (function scan(n) {
+    if (ts.isWithStatement(n) || (ts.isCallExpression(n) && ts.isIdentifier(n.expression)
+        && ['eval', 'Function'].includes(n.expression.text))) dynamicNamespace = true;
+    if (!dynamicNamespace) ts.forEachChild(n, scan);
+  })(source);
+  const moduleCounts = dynamicNamespace ? null : scopeCounts(source.statements, []);
+  const classBases = {};
+  (function classes(n, scope) {
+    let next = scope;
+    if (ts.isClassDeclaration(n) && n.name) {
+      next = scope ? scope + '.' + n.name.text : n.name.text;
+      const heritage = (n.heritageClauses || []).filter(h => h.token === ts.SyntaxKind.ExtendsKeyword)
+        .flatMap(h => h.types.map(t => t.expression.getText(source).slice(0, 120)));
+      classBases[next] = heritage;
+    }
+    if (!isFunction(n)) ts.forEachChild(n, child => classes(child, next));
+  })(source, '');
   const functions = [];
   let count = 0, truncated = false;
   const stack = [[source, '']];
@@ -159,7 +205,10 @@ function extract(sourceText, filePath) {
             // Legacy restricted estimate, kept for historical readers only; new
             // reports are costed by the shared engine from semantic_ir.
             static_cost: cost, semantic_ir: lowerToIr(ts, node, source)},
-          facts: facts.sort((a, b) => a.line - b.line), calls, returns: returns.slice(0, 16), collections, imports, assertions: assertions.slice(0, 32)});
+          facts: facts.sort((a, b) => a.line - b.line), calls, returns: returns.slice(0, 16), collections, imports, assertions: assertions.slice(0, 32),
+          bindings: {module: moduleCounts, local: ts.isBlock(node.body) ? scopeCounts(node.body.statements, node.parameters)
+                                                                        : scopeCounts([node.body], node.parameters),
+                     classes: classBases}});
       }
     }
     for (const child of children(node).reverse()) stack.push([child, nestedScope]);

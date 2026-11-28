@@ -128,6 +128,10 @@ def phase1_prerequisites(request, evidence):
     return (expected["status"] == COMPATIBLE and report.get("evidence_binding") == expected["evidence_binding"])
 
 
+def _single_target_sites(function):
+    return {(c["path"], c["line"]) for c in function.get("callers", []) if c.get("resolution") != "POSSIBLE_TARGETS"}
+
+
 def provisional_relationships(previous, current, previous_run_id, current_run_id, contract_bindings=()):
     result = []
     for before in previous.get("functions", []):
@@ -138,7 +142,9 @@ def provisional_relationships(previous, current, previous_run_id, current_run_id
             before_tasks = {h["kind"] for h in before.get("task_hypotheses", [])}
             if before_tasks & {h["kind"] for h in after.get("task_hypotheses", [])}:
                 reasons.append("related_inferred_task_context")
-            if {(c["path"], c["line"]) for c in before.get("callers", [])} & {(c["path"], c["line"]) for c in after.get("callers", [])}:
+            # SEM-06: a call site with several possible targets reaches either function at
+            # run time, so it is no evidence that the two are versions of one function.
+            if _single_target_sites(before) & _single_target_sites(after):
                 reasons.append("shared_lexical_call_site")
             if {e["path"] for e in before.get("evidence", []) if e["kind"] == "test_expectation"} & {e["path"] for e in after.get("evidence", []) if e["kind"] == "test_expectation"}:
                 reasons.append("shared_static_test_context")

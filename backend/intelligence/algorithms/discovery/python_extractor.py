@@ -9,6 +9,58 @@ from intelligence.algorithms.discovery.control_flow import python_statements
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
 
 
+def _local_binding_counts(function):
+    """How often each name is bound in this function's own scope (closure resolution).
+
+    Parameters, stores, nested def/class names, imports and handler/match names
+    count; the bodies of nested scopes do not.
+    """
+    counts = {}
+
+    def add(name):
+        counts[name] = counts.get(name, 0) + 1
+
+    arguments = function.args
+    for argument in [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs,
+                     *([arguments.vararg] if arguments.vararg else []), *([arguments.kwarg] if arguments.kwarg else [])]:
+        add(argument.arg)
+    stack = list(function.body) if not isinstance(function, ast.Lambda) else [function.body]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            add(node.name)
+            stack.extend(node.decorator_list)
+            continue
+        if isinstance(node, ast.Lambda):
+            continue
+        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            add(node.id)
+        elif isinstance(node, ast.alias):
+            add((node.asname or node.name).split(".")[0])
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            add(node.name)
+        elif isinstance(node, (ast.MatchAs, ast.MatchStar)) and node.name:
+            add(node.name)
+        elif isinstance(node, (ast.Global, ast.Nonlocal)):
+            for name in node.names:
+                counts[name] = counts.get(name, 0) + 2   # bound elsewhere too: never a unique local
+        stack.extend(ast.iter_child_nodes(node))
+    return counts
+
+
+def _class_bases(tree):
+    """Qualified class name -> base expressions, for classes outside functions."""
+    bases = {}
+    stack = [(node, "") for node in tree.body]
+    while stack:
+        node, scope = stack.pop()
+        if isinstance(node, ast.ClassDef):
+            name = scope + "." + node.name if scope else node.name
+            bases[name] = [ast.unparse(b)[:120] for b in node.bases]
+            stack.extend((child, name) for child in node.body)
+    return bases
+
+
 def symbol(node):
     return _call_name(node) or ""
 
@@ -44,6 +96,9 @@ def extract(source: str, path: str) -> dict:
         elif isinstance(node, ast.ImportFrom):
             for alias in node.names:
                 imports[alias.asname or alias.name] = "." * node.level + (node.module or "") + "." + alias.name
+    from intelligence.algorithms.discovery.complexity import _module_binding_counts
+    module_counts = _module_binding_counts(tree)
+    class_bases = _class_bases(tree)
     records = []
     truncated = len(discovered) > 128
     module_bindings = set(imports)
@@ -314,5 +369,7 @@ def extract(source: str, path: str) -> dict:
                             returns=returns[:16], structure=structure, collections=collections,
                             imports={key: value for key, value in imports.items()
                                      if not any(isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store) and n.id == key for n in nodes)},
-                            assertions=assertions[:32]))
+                            assertions=assertions[:32],
+                            bindings={"module": module_counts, "local": _local_binding_counts(function),
+                                      "classes": class_bases}))
     return {"functions": records, "diagnostics": [], "truncated": truncated}

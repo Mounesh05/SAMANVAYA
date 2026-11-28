@@ -1,5 +1,6 @@
 """Repository discovery and context linking, with explicit partial-analysis bounds."""
 
+import builtins
 import hashlib
 import json
 import os
@@ -42,6 +43,20 @@ def _module(path):
     return path.rsplit(".", 1)[0].replace("/", ".").removesuffix(".__init__")
 
 
+# Call-resolution states (SEM-06). Only RESOLVED_STATIC names a single target;
+# POSSIBLE_TARGETS lists candidates; neither is runtime proof.
+RESOLVED_STATIC = "RESOLVED_STATIC"
+POSSIBLE_TARGETS = "POSSIBLE_TARGETS"
+UNRESOLVED = "UNRESOLVED"
+EXTERNAL = "EXTERNAL"
+_PYTHON_BUILTINS = frozenset(dir(builtins))
+_JS_GLOBALS = frozenset({
+    "Array", "Boolean", "Date", "Error", "JSON", "Map", "Math", "Number", "Object", "Promise", "Reflect", "RegExp",
+    "Set", "String", "Symbol", "WeakMap", "WeakSet", "BigInt", "console", "isFinite", "isNaN", "parseFloat",
+    "parseInt", "structuredClone", "setTimeout", "clearTimeout", "setInterval", "clearInterval", "queueMicrotask",
+    "encodeURIComponent", "decodeURIComponent", "require", "expect", "describe", "it", "test"})
+
+
 def _resolve_calls(records, raw_records, source_paths=()):
     by_location = {}
     for function in records:
@@ -62,49 +77,189 @@ def _resolve_calls(records, raw_records, source_paths=()):
                         if function not in bucket:
                             bucket.append(function)
 
-    def target_for(caller, label, imports):
-        if label.split(".")[0] in {p["name"] for p in caller.parameters}:
-            return None
-        parts = caller.qualified_name.split(".")[:-1]
-        if label.startswith(("self.", "this.")):
-            label = label.split(".", 1)[1]
-        if "." not in label:
-            for depth in range(len(parts), -1, -1):
-                found = by_location.get((caller.path, ".".join(parts[:depth] + [label])), [])
-                if len(found) == 1:
-                    return found[0]
+    snapshot_modules = set()
+    for path in source_paths:
+        snapshot_modules.add(_module(path))
+        for root in package_roots:
+            if root and path.startswith(root + "/"):
+                snapshot_modules.add(_module(path[len(root) + 1:]))
+
+    def imported(caller, label, imports):
+        """(module, name, candidates) for a label whose root is an import."""
         root, _, suffix = label.partition(".")
-        if root in imports:
-            imported = imports[root] + ("." + suffix if suffix else "")
-            module, _, name = imported.rpartition(".")
-            if caller.language == "python":
-                if module.startswith("."):
-                    level = len(module) - len(module.lstrip("."))
-                    base = _module(caller.path).split(".")[:-level]
-                    module = ".".join(base + [module.lstrip(".")]).strip(".")
-            elif module.startswith("."):
-                module = _module(posixpath.normpath(posixpath.join(posixpath.dirname(caller.path), module)) + ".js")
-            candidates = [f for f in by_module.get((module, name), [])
-                          if f.repository_id == caller.repository_id
-                          and (f.language == "python") == (caller.language == "python")]
-            return candidates[0] if len(candidates) == 1 else None
+        target = imports[root] + ("." + suffix if suffix else "")
+        module, _, name = target.rpartition(".")
+        if caller.language == "python":
+            if module.startswith("."):
+                level = len(module) - len(module.lstrip("."))
+                base = _module(caller.path).split(".")[:-level]
+                module = ".".join(base + [module.lstrip(".")]).strip(".")
+        elif module.startswith("."):
+            module = _module(posixpath.normpath(posixpath.join(posixpath.dirname(caller.path), module)) + ".js")
+        candidates = [f for f in by_module.get((module, name), [])
+                      if f.repository_id == caller.repository_id
+                      and (f.language == "python") == (caller.language == "python")]
+        return module, name, candidates
+
+    def bindings_of(function):
+        return raw_records.get(function.function_id, {}).get("bindings")
+
+    def enclosing_function(function):
+        parts = function.qualified_name.split(".")[:-1]
+        while parts:
+            found = by_location.get((function.path, ".".join(parts)), [])
+            if len(found) == 1:
+                return found[0]
+            parts.pop()   # a class scope is not visible to the functions inside it
         return None
+
+    def result(state, reason, targets=(), external=None):
+        return {"resolution": state, "resolution_reason": reason, "targets": list(targets), "external_module": external}
+
+    def method_dispatch(caller, receiver, method, bindings):
+        classes = bindings.get("classes") or {}
+        owner = caller.qualified_name.rpartition(".")[0]
+        if owner not in classes:
+            return result(UNRESOLVED, f"'{receiver}' is not the receiver of a class method here")
+        simple = {}
+        for name in classes:
+            simple.setdefault(name.rsplit(".", 1)[-1], []).append(name)
+
+        def resolve_base(text):
+            if text in classes:
+                return text
+            matches = simple.get(text, [])
+            return matches[0] if len(matches) == 1 else None
+
+        family, pending = {owner}, [owner]
+        while pending:
+            current = pending.pop()
+            for name, bases in classes.items():
+                if name not in family and any(resolve_base(b) == current for b in bases):
+                    family.add(name)
+                    pending.append(name)
+        candidates = [f for name in sorted(family) for f in by_location.get((caller.path, name + "." + method), [])]
+        outside = False
+        if not by_location.get((caller.path, owner + "." + method)):
+            seen, pending = set(), list(classes.get(owner, []))
+            while pending:
+                base = pending.pop(0)
+                resolved = resolve_base(base)
+                if resolved is None:
+                    outside = outside or base != "object"
+                    continue
+                if resolved in seen:
+                    continue
+                seen.add(resolved)
+                inherited = by_location.get((caller.path, resolved + "." + method), [])
+                if inherited:
+                    candidates.extend(inherited)
+                else:
+                    pending.extend(classes.get(resolved, []))
+        if candidates:
+            reason = (f"Dynamic dispatch on '{receiver}': '{method}' and its overrides in this file's class hierarchy; "
+                      f"a subclass outside the snapshot may override it")
+            if outside:
+                reason += "; part of the hierarchy is outside the snapshot"
+            return result(POSSIBLE_TARGETS, reason, candidates)
+        return result(UNRESOLVED, f"'{method}' is not defined in this file's class hierarchy"
+                      + (" (a base class is outside the snapshot)" if outside else ""))
+
+    def classify(caller, label):
+        """Call-resolution state for one call site (SEM-06). A lexical match is never
+        presented as more than it proves."""
+        bindings = bindings_of(caller)
+        if bindings is None:
+            return result(UNRESOLVED, "No binding facts were extracted for this function")
+        root, _, rest = label.partition(".")
+        if not root:
+            return result(UNRESOLVED, "The callee is a computed expression")
+        if root in {"self", "this"} and rest and "." not in rest:
+            return method_dispatch(caller, root, rest, bindings)
+        if root in {p["name"] for p in caller.parameters}:
+            return result(UNRESOLVED, f"The callee is reached through parameter '{root}'")
+        scope = caller
+        while scope is not None:
+            local = (bindings_of(scope) or {}).get("local") or {}
+            if root in local:
+                if scope is not caller and root in {p["name"] for p in scope.parameters}:
+                    return result(UNRESOLVED, f"The callee is reached through parameter '{root}' of '{scope.qualified_name}'")
+                nested = by_location.get((caller.path, scope.qualified_name + "." + root), [])
+                if not rest and local[root] == 1 and len(nested) == 1:
+                    return result(RESOLVED_STATIC, f"Closure '{root}' is defined once in '{scope.qualified_name}'", nested)
+                return result(UNRESOLVED, f"'{root}' is a local value of '{scope.qualified_name}'")
+            scope = enclosing_function(scope)
+        module_counts = bindings.get("module")
+        if module_counts is None:
+            return result(UNRESOLVED, "The module namespace is modified dynamically (eval/exec/globals/with)")
+        imports = raw_records[caller.function_id].get("imports", {})
+        if root in imports:
+            module, name, candidates = imported(caller, label, imports)
+            if len({c.path for c in candidates}) > 1:
+                return result(UNRESOLVED, f"'{module}.{name}' matches modules under several package roots")
+            if candidates:
+                target_counts = (bindings_of(candidates[0]) or {}).get("module")
+                bound = target_counts.get(name, 0) if target_counts is not None else None
+                if bound == 1 and len(candidates) == 1:
+                    return result(RESOLVED_STATIC, f"Import of '{module}.{name}', bound once in its module", candidates)
+                if bound == len(candidates):
+                    return result(POSSIBLE_TARGETS, f"Import of '{module}.{name}', defined {bound} times in its module",
+                                  candidates)
+                return result(UNRESOLVED, f"'{module}.{name}' is rebound in its module to a value that is not a "
+                              f"discovered function, or its namespace is dynamic")
+            if module in snapshot_modules:
+                return result(UNRESOLVED, f"'{module}.{name}' is not a uniquely discovered function in the snapshot")
+            return result(EXTERNAL, f"Imported from '{module}', outside the snapshot", external=module)
+        count = module_counts.get(root, 0)
+        classes = bindings.get("classes") or {}
+        if count:
+            if rest:
+                found = by_location.get((caller.path, label), [])
+                if root in classes and found:
+                    return result(POSSIBLE_TARGETS, f"Class attribute '{label}' can be reassigned at run time", found)
+                return result(UNRESOLVED, f"Attribute of module value '{root}'")
+            found = by_location.get((caller.path, root), [])
+            if count == 1 and len(found) == 1:
+                return result(RESOLVED_STATIC, f"'{root}' is a function bound once in the module", found)
+            if root in classes:
+                constructor = [f for suffix in ("__init__", "constructor")
+                               for f in by_location.get((caller.path, root + "." + suffix), [])]
+                if count == 1 and len(constructor) == 1:
+                    return result(RESOLVED_STATIC, f"Constructor of class '{root}', bound once in the module", constructor)
+                return result(UNRESOLVED, f"Class '{root}' has no single discovered constructor")
+            if found and count == len(found):
+                return result(POSSIBLE_TARGETS, f"'{root}' is defined {count} times in the module", found)
+            return result(UNRESOLVED, f"'{root}' is rebound at module level to a value that is not a discovered function")
+        builtins_for = _PYTHON_BUILTINS if caller.language == "python" else _JS_GLOBALS
+        if root in builtins_for:
+            return result(EXTERNAL, f"Built-in '{root}'", external="builtins" if caller.language == "python" else "globals")
+        return result(UNRESOLVED, f"'{root}' has no binding in the inspected snapshot")
 
     for caller in records:
         raw = raw_records[caller.function_id]
         for call in caller.calls:
-            target = target_for(caller, call["target"], raw.get("imports", {}))
-            call["resolved_function_id"] = target.function_id if target else None
-            call["resolution"] = "lexical_candidate" if target else "unresolved"
-            if target and len(target.callers) < 64:
-                target.callers.append({"function_id": caller.function_id, "path": caller.path,
-                                       "line": call["line"], "resolution": "lexical_candidate"})
+            state = classify(caller, call["target"])
+            targets = state.pop("targets")
+            call.update(state)
+            call["resolved_function_id"] = targets[0].function_id if state["resolution"] == RESOLVED_STATIC else None
+            call["possible_function_ids"] = ([t.function_id for t in targets][:16]
+                                             if state["resolution"] == POSSIBLE_TARGETS else [])
+            for target in targets if state["resolution"] in (RESOLVED_STATIC, POSSIBLE_TARGETS) else []:
+                if len(target.callers) < 64:
+                    target.callers.append({"function_id": caller.function_id, "path": caller.path,
+                                           "line": call["line"], "resolution": state["resolution"]})
+
+        def static_target(label):
+            state = classify(caller, label)
+            return state["targets"][0] if state["resolution"] == RESOLVED_STATIC else None
+
         for assertion in raw.get("assertions", []):
-            target = target_for(caller, assertion["target"], raw.get("imports", {}))
+            # Test evidence is linked only through a statically resolved call.
+            target = static_target(assertion["target"])
             if not target or len(target.evidence) >= 144:
                 continue
             # v4 AL-16: the function this call is compared with as an equal, when resolvable.
-            peer = target_for(caller, assertion["peer"], raw.get("imports", {})) if assertion.get("peer") else None
+            peer = static_target(assertion["peer"]) if assertion.get("peer") else None
             evidence = PurposeEvidence(
                 id=identifier(target.function_id, caller.source_hash, assertion["line"], "test_expectation"),
                 kind="test_expectation", path=caller.path, line=assertion["line"], end_line=assertion["line"],
@@ -194,7 +349,14 @@ async def discover_sources(sources: dict[str, str], repository_id: str, revision
         function.callers = [caller for caller in function.callers if caller["function_id"] in retained]
         for call in function.calls:
             if call.get("resolved_function_id") and call["resolved_function_id"] not in retained:
-                call.update(resolved_function_id=None, resolution="outside_retained_snapshot")
+                call.update(resolved_function_id=None, resolution=UNRESOLVED,
+                            resolution_reason="The target is outside the retained snapshot")
+            if call.get("possible_function_ids"):
+                kept = [i for i in call["possible_function_ids"] if i in retained]
+                if len(kept) != len(call["possible_function_ids"]):
+                    call["resolution_reason"] = (call.get("resolution_reason") or "") + \
+                        "; some candidates are outside the retained snapshot"
+                call["possible_function_ids"] = kept
     if report.diagnostics:
         report.status = "partial" if report.functions else "unavailable"
     return report
