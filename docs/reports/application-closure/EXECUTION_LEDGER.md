@@ -96,6 +96,12 @@ Nothing here is a PASS unless the row's own evidence says so. Historical results
 - **Backend suite:** 4603 passed at `46c6a21`; 4616 passed, 0 failed, 123 skipped at `2ba8fa2` (RCPT-W1-18). Goldens, held-out and name-independence output are byte-identical (RCPT-W1-19).
 - **Rows moved to PASS (mode U):** SEM-08, I-06.
 
+### Checkpoint W1-j, quality worker rebuild at `2ba8fa2`
+- **Image:** `samanvaya-quality:closure-2ba8fa2` (`sha256:c4582238450f79d99f3d3091cd660f5bd30cab33aacc0ed1dd89d58803e98086`), built from this branch. `samanvaya-quality:3` is kept unchanged.
+- **Sandboxed fixture run (RCPT-W1-20):** same 12-fixture payload and sandbox flags as the `:3` verification. Output is identical to `:3` apart from finding ids, which are random per run.
+- **Finding:** the quality worker reports `function_discovery: not_analyzed` in every run, old and new. It copies the discovery package but does not run it. W1 analysis runs in the API process (`static_findings`), so this rebuild cannot verify W1 behaviour live.
+- **Live W1 verification needs an API-driven run on a real PR:** blocked by EXT-02 (read-only GitHub token). The disposable stack (`samanvaya-intel-mongo`, `algo-e2e-*`) is stopped since the Docker restart and has not been restarted.
+
 ### Independent golden run (`evidence/w1_goldens/`)
 
 Sources are written per language for this check. Verdicts compare exponent maps, not strings.
@@ -127,7 +133,7 @@ Remaining abstentions:
 - **J04, J05:** methods on an untyped JavaScript parameter. They're kept deliberately, because the receiver's type isn't established.
 
 ### Open in W1 (next actions, in order)
-1. **Live re-verification:** rebuild `samanvaya-quality` after the W1 changes, then re-verify on live runs.
+1. **Live W1 verification:** rebuild the API image from the candidate and run Algorithm Intelligence on a real PR in the disposable stack. Blocked by EXT-02 (and EXT-04 for the AI path).
 2. **Remaining W1 rows:** SEM-05, SEM-07, SEM-09..SEM-12, and the AL/AL2 golden rows.
 
 ## Not started in this checkpoint
