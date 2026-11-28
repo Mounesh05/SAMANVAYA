@@ -1073,8 +1073,22 @@ def _initial_assignments(loop):
     return out
 
 
+def _emptiness_subject(test):
+    """``xs``, ``len(xs)``, ``bool(xs)`` and ``len(xs) > 0`` all test the same emptiness."""
+    if isinstance(test, ast.Call) and (_call_label(test) or "") in ("len", "bool") and len(test.args) == 1             and not test.keywords and isinstance(test.args[0], ast.Name):
+        return test.args[0]
+    if (isinstance(test, ast.Compare) and len(test.ops) == 1 and isinstance(test.ops[0], (ast.Gt, ast.NotEq))
+            and isinstance(test.comparators[0], ast.Constant) and test.comparators[0].value == 0
+            and type(test.comparators[0].value) is int):
+        return _emptiness_subject(test.left) if isinstance(test.left, ast.Call) else None
+    return None
+
+
 def while_trips(loop, ctx):
     test = loop.test
+    subject_node = _emptiness_subject(test)
+    if subject_node is not None:
+        test = subject_node
     if isinstance(test, ast.Name):
         subject = test.id
         removals = [line for name, line in _removals_inside(loop) if name == subject]
@@ -1388,10 +1402,13 @@ def estimate(node, name, facts=(), parameter_annotations=None, language="python"
             status, confidence = "unknown", "none"
             unknown_reasons.extend([time_term[1], space_term[1]])
 
+    used = _term_dims(time_term) | _term_dims(space_term)
+    bindings = {dim: label for dim, label in context.bindings.items() if dim in used}
+    dimensions = [dim for dim in dimensions if dim in used]
     record = {
         "method": METHOD, "status": status, "language": language,
         "time_complexity": big_o(time_term), "space_complexity": big_o(space_term),
-        "dimensions": dimensions, "dimension_bindings": dict(context.bindings),
+        "dimensions": dimensions, "dimension_bindings": bindings,
         "derivation": derivation, "space_derivation": space_notes,
         "assumptions": list(context.assumptions), "evidence_refs": [],
         "evidence_lines": list(dict.fromkeys(context.evidence_lines)),
@@ -1409,6 +1426,22 @@ _GRAPH_BINDINGS = (
     ("V", "distinct elements reachable through the iterated adjacency structure"),
     ("E", "adjacency entries examined across the expanded elements"),
 )
+
+
+def _term_dims(term):
+    """Every dimension a bound actually mentions; a binding for any other is spurious."""
+    found = set()
+    stack = [term]
+    while stack:
+        current = stack.pop()
+        if isinstance(current, tuple):
+            if len(current) == 2 and current[0] == "dim":
+                found.add(current[1])
+            else:
+                stack.extend(item for item in current if isinstance(item, (tuple, list)))
+        elif isinstance(current, list):
+            stack.extend(current)
+    return found
 
 
 def _unknown_record(reason):

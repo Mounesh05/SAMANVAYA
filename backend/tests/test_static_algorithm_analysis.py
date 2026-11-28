@@ -239,14 +239,18 @@ def test_range_division_is_not_a_logarithmic_update():
     ("x.js", "function f(xs,ys){let s=0;for(const x of xs){s+=x;}for(const y of ys){s+=y;}return s;}", "O(n + m)"),
     ("x.js", "function f(xs,ys){let s=0;for(const x of xs){for(const y of ys){s+=x*y;}}return s;}", "O(n·m)"),
     ("x.ts", "function f(n:number){let s=0;for(let i=0;i<n;i++){for(let j=0;j<i;j++){s+=j;}}return s;}", "O(n²)"),
-    ("x.ts", "function f(xs:number[]){return xs.sort()}", None),
+    # The legacy JS subset had no calls (None); the shared engine costs a sort of a
+    # typed array: n log n comparisons.
+    ("x.ts", "function f(xs:number[]){return xs.sort()}", "O(n log n)"),
+    ("x.js", "function f(xs){return xs.map(x => x)}", None),
 ])
 def test_js_ts_cost_discovery_supported_subset(path, source, expected):
     from domain.services.pr_algorithm_intelligence_service import static_findings
     report = asyncio.run(discover_sources({path: source}, "fixture-repository", "fixture-revision"))
     assert report.functions, report.diagnostics
     record = static_findings(report.functions[0].model_dump(), source)["complexity"]
-    assert record["method"] == "static-ts-ast-cost-v1"
+    # One canonical engine for every language (closure I-12).
+    assert record["method"] == complexity.METHOD and record["semantic_ir"]["version"]
     assert record["time_complexity"] == expected
 
 
@@ -260,7 +264,9 @@ def test_element_magnitude_is_independent_of_collection_length(path):
     record = static_findings(function.model_dump(), source)["complexity"]
     # Each outer pass costs one plus the element value in the scalar model.
     assert record["time_complexity"] == "O(n·m)"
-    assert record["dimension_bindings"] == {"n": "xs:length", "m": "xs:max(1, maximum nonnegative element)"}
+    # Same dimensions as the Python path: the length of xs and, independently,
+    # the magnitude of its largest element (canonical engine labels).
+    assert record["dimension_bindings"] == {"n": "xs", "m": "xs:maximum element magnitude"}
 
 
 def test_growing_string_requires_an_allocation_model():

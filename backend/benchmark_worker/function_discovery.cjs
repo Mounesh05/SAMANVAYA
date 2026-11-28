@@ -5,6 +5,7 @@ const ts = require('typescript');
 const {analyzeStructure} = require('./node_worker.cjs');
 const {estimate: estimateCost} = require('./static_cost.cjs');
 const {statements: controlFlow} = require('./control_flow.cjs');
+const {lower: lowerToIr} = require('./lower_to_ir.cjs');
 
 function extract(sourceText, filePath) {
   if (Buffer.byteLength(sourceText, 'utf8') > 200000) throw new Error('Source size limit');
@@ -155,7 +156,9 @@ function extract(sourceText, filePath) {
           return_annotation: node.type?.getText(source).slice(0, 120) || null,
           control_statements: controlFlow(ts, node, source),
           structure: {...(structural.functions.find(f => f.line === line(node)) || {loops, branches}),
-            static_cost: cost},
+            // Legacy restricted estimate, kept for historical readers only; new
+            // reports are costed by the shared engine from semantic_ir.
+            static_cost: cost, semantic_ir: lowerToIr(ts, node, source)},
           facts: facts.sort((a, b) => a.line - b.line), calls, returns: returns.slice(0, 16), collections, imports, assertions: assertions.slice(0, 32)});
       }
     }

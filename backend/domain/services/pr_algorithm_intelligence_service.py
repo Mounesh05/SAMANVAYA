@@ -24,6 +24,7 @@ from domain.services.requirement_discovery_service import RequirementDiscoverySe
 from intelligence.algorithms.decision import fingerprint
 from intelligence.algorithms.discovery import complexity
 from intelligence.algorithms.discovery.classification import NESTED, TEST, TEST_HELPER, classify
+from intelligence.algorithms.discovery.lowered import estimate_lowered
 from intelligence.algorithms.discovery.service import discover_sources, source_language, safe_relative_path
 
 METHOD = "pr-algorithm-intelligence-v1"
@@ -266,20 +267,32 @@ def static_findings(function, source):
         if args is not None:
             for argument in [*args.posonlyargs, *args.args, *args.kwonlyargs]:
                 annotations[argument.arg] = ast.unparse(argument.annotation) if argument.annotation else ""
+    structure = function.get("structure") or {}
+    semantic_ir = structure.get("semantic_ir") if language != "python" else None
     try:
-        parser_cost = (function.get("structure") or {}).get("static_cost") if language != "python" else None
-        record["complexity"] = ({**parser_cost, "language": language,
-                                 "confidence": parser_cost.get("confidence", "medium" if parser_cost.get("status") == "estimated" else "none")} if parser_cost else
-                                complexity.estimate(node, function.get("name") or "", facts=facts,
-                                                    parameter_annotations=annotations, language=language))
+        if semantic_ir is not None:
+            # One canonical engine: JS/TS is lowered to the shared IR and costed
+            # by the same algebra as Python.
+            record["complexity"] = estimate_lowered(semantic_ir, language)
+        elif language != "python" and structure.get("static_cost"):
+            # Historical discovery stored before the shared IR existed: read-only
+            # compatibility with the legacy restricted estimate, labelled as such.
+            parser_cost = structure["static_cost"]
+            record["complexity"] = {**parser_cost, "language": language, "legacy_estimator": True,
+                                    "confidence": parser_cost.get("confidence", "medium" if parser_cost.get("status") == "estimated" else "none")}
+        else:
+            record["complexity"] = complexity.estimate(node, function.get("name") or "", facts=facts,
+                                                       parameter_annotations=annotations, language=language)
     except Exception:  # pragma: no cover - defensive; a bound is never guessed
         record["complexity"] = complexity.estimate(None, function.get("name") or "", facts=[],
                                                    parameter_annotations={}, language=language)
         record["limitations"].append("Static complexity estimation could not complete; no bound is claimed.")
     if language == "python" and node is None:
         record["limitations"].append("The definition could not be located in the stored source, so no complexity bound is claimed.")
-    if language != "python" and not (function.get("structure") or {}).get("static_cost"):
+    if language != "python" and semantic_ir is None and not structure.get("static_cost"):
         record["limitations"].append("The source-only parser did not return a supported cost analysis; no bound is claimed.")
+    if ((record["complexity"] or {}).get("semantic_ir") or {}).get("status") == "unsupported":
+        record["limitations"].append("This function uses a construct outside the shared semantic IR; no bound is claimed.")
     record["classification"] = classify(function.get("path"), function.get("qualified_name"),
                                         function.get("name"), language, patterns=record["patterns"],
                                         complexity=record["complexity"])
