@@ -16,7 +16,17 @@ class PatternRule:
 PATTERN_RULES: dict[str, PatternRule] = {}
 
 
+_FROZEN = False
+
+
 def register_rule(rule: PatternRule):
+    """The registry is frozen after this module loads (closure I-01).
+
+    Rules give legacy purpose annotations only; generic analysis is primary and
+    no new algorithm-specific rule may be added at runtime.
+    """
+    if _FROZEN:
+        raise RuntimeError("The structural rule registry is frozen; extend generic analysis instead")
     if rule.name in PATTERN_RULES:
         raise ValueError(f"Duplicate pattern rule: {rule.name}")
     PATTERN_RULES[rule.name] = rule
@@ -128,6 +138,7 @@ for rule in [
                 "a marking-based traversal structure is indicated."),
 ]:
     register_rule(rule)
+_FROZEN = True
 
 
 def resolve(function: DiscoveredFunction) -> DiscoveredFunction:

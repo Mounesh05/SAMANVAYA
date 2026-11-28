@@ -147,7 +147,9 @@ def provisional_relationships(previous, current, previous_run_id, current_run_id
                 if (previous_run_id, before["function_id"]) in ids and (current_run_id, after["function_id"]) in ids:
                     reasons.append("shared_approved_contract_reference")
                     refs.append("algorithm_function_contracts/" + binding["contract_id"])
-            if not reasons:
+            # An overlapping inferred purpose is supporting context only: structural
+            # rule hypotheses are never enough to pair two functions (closure I-01).
+            if not reasons or reasons == ["related_inferred_task_context"]:
                 continue
             result.append({"status": "PROVISIONAL", "previous": {"run_id": previous_run_id, "function_id": before["function_id"], "source_revision": before.get("source_revision"), "source_hash": before["source_hash"]},
                            "current": {"run_id": current_run_id, "function_id": after["function_id"], "source_revision": after.get("source_revision"), "source_hash": after["source_hash"]},

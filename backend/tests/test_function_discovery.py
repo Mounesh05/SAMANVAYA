@@ -212,15 +212,19 @@ def test_priority_operations_and_memoization_are_patterns_not_requirements():
     assert memo.verified_contract is None
 
 
-def test_extensible_rule_registry_does_not_gate_function_extraction():
+def test_rule_registry_is_frozen_and_does_not_gate_function_extraction():
+    # Closure decision D-W1-04: no new algorithm-specific rules may be registered.
     rule = PatternRule("custom_return_observation", lambda f: [e for e in f.evidence if e.kind == "return_value"], "Return syntax exists.")
-    register_rule(rule)
+    with pytest.raises(RuntimeError):
+        register_rule(rule)
+    saved = dict(PATTERN_RULES)
+    PATTERN_RULES.clear()
     try:
         function = first("def novel(x): return x")
-        assert "custom_return_observation" in {p.kind for p in function.detected_patterns}
+        assert function.name == "novel" and function.detected_patterns == []
         assert function.task_status == "UNKNOWN"
     finally:
-        PATTERN_RULES.pop(rule.name)
+        PATTERN_RULES.update(saved)
 
 
 def test_content_identity_is_stable_and_revision_absence_explicit():
