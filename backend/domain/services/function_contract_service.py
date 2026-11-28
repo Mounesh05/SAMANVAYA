@@ -74,7 +74,7 @@ class FunctionContractService:
     async def approve(self, document, approval, user):
         role = str(user.get("role", user.get("organizational_role", ""))).upper()
         if Permission.APPROVE_ENGINEERING_CONTRACTS not in get_user_permissions(role, False, user.get("designation")):
-            raise PermissionError("Contract approval requires an authorized project lead, PM or CEO")
+            raise PermissionError("Contract approval requires an authorized project lead or PM")
         if not actor(user) or actor(user) == document["proposed_by"]:
             raise PermissionError("An independent reviewer must approve the proposed contract")
         if not user.get("org_id") or user["org_id"] != document["organization_id"]:

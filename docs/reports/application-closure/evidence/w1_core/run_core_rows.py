@@ -60,7 +60,8 @@ ROWS = {
     "AL2-CORE-04": ["test_python_only_directly_compared_calls_become_mode_c",
                     "test_mode_c_pairs_two_declarations_referenced_by_one_static_assertion",
                     "test_provisional_relationship_endpoint_and_history_are_read_only"],
-    "AL2-CORE-05": ["test_an_approved_new_function_is_measured_alone_with_no_competitor_or_winner",
+    "AL2-CORE-05": ["test_approved_new_function_uses_one_candidate_without_comparison",
+                    "test_an_approved_new_function_is_measured_alone_with_no_competitor_or_winner",
                     "test_a_new_function_without_an_approved_contract_is_static_only",
                     "test_one_eligible_candidate_never_implies_multiple_eligible_or_comparative_superiority"],
     "AL2-CORE-06": ["test_new_head_gets_new_analysis_and_stale_run_never_publishes",
@@ -122,11 +123,11 @@ def resolve(tests_dir, name):
     return hits
 
 
-def main(backend, out):
+def main(backend, out, rows=None, method="w1-core-row-runner-v1"):
     backend = pathlib.Path(backend)
     tests_dir = backend / "tests"
-    report = {"method": "w1-core-row-runner-v1", "rows": {}}
-    for row, names in ROWS.items():
+    report = {"method": method, "rows": {}}
+    for row, names in (rows or ROWS).items():
         selectors, problems = [], []
         for name in names:
             hits = resolve(tests_dir, name)
