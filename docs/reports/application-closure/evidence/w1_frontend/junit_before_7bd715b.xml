@@ -1,0 +1,1182 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="513" failures="0" errors="0" time="189.472248794">
+    <testsuite name="src/api/organizationScope.test.js" timestamp="2026-11-28T13:59:58.455Z" hostname="87889ced4ca8" tests="5" failures="0" errors="0" skipped="0" time="0.029258263">
+        <testcase classname="src/api/organizationScope.test.js" name="server-resolved organization requests &gt; does not invent an organization when none was supplied" time="0.008155542">
+        </testcase>
+        <testcase classname="src/api/organizationScope.test.js" name="server-resolved organization requests &gt; does not invent an organization when none was supplied" time="0.002191137">
+        </testcase>
+        <testcase classname="src/api/organizationScope.test.js" name="server-resolved organization requests &gt; does not invent an organization when none was supplied" time="0.00085654">
+        </testcase>
+        <testcase classname="src/api/organizationScope.test.js" name="server-resolved organization requests &gt; does not invent an organization when none was supplied" time="0.000829672">
+        </testcase>
+        <testcase classname="src/api/organizationScope.test.js" name="server-resolved organization requests &gt; preserves explicit organization references for server authorization" time="0.002545109">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/api/performance.api.test.js" timestamp="2026-11-28T13:59:58.472Z" hostname="87889ced4ca8" tests="3" failures="0" errors="0" skipped="0" time="0.110535868">
+        <testcase classname="src/api/performance.api.test.js" name="real scoring API error boundary &gt; treats the real initial-review 404 as an empty review, not a blocked editor" time="0.07829027">
+        </testcase>
+        <testcase classname="src/api/performance.api.test.js" name="real scoring API error boundary &gt; retains safe HTTP 403 metadata without credentials or request bodies" time="0.013930649">
+        </testcase>
+        <testcase classname="src/api/performance.api.test.js" name="real scoring API error boundary &gt; retains safe HTTP 409 metadata without credentials or request bodies" time="0.008849567">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/api/prWorkflows.api.test.js" timestamp="2026-11-28T13:59:58.482Z" hostname="87889ced4ca8" tests="1" failures="0" errors="0" skipped="0" time="0.020441503">
+        <testcase classname="src/api/prWorkflows.api.test.js" name="manual PR workflow API versioning &gt; uses the separate v1 routes and forwards cancellation for reads" time="0.005884514">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/components/common/Button.stress.test.jsx" timestamp="2026-11-28T13:59:58.487Z" hostname="87889ced4ca8" tests="6" failures="0" errors="0" skipped="0" time="2.29475209">
+        <testcase classname="src/components/common/Button.stress.test.jsx" name="Button Component Stress &amp; Adversarial Suite &gt; negative control: verifies console.error catches shorthand/longhand border conflicts" time="0.490908466">
+        </testcase>
+        <testcase classname="src/components/common/Button.stress.test.jsx" name="Button Component Stress &amp; Adversarial Suite &gt; stress-test: rapid multi-cycle variant switching emits zero console errors or style warnings" time="0.271523042">
+        </testcase>
+        <testcase classname="src/components/common/Button.stress.test.jsx" name="Button Component Stress &amp; Adversarial Suite &gt; stress-test: simultaneous prop combinations (variant + disabled + isLoading + size + custom style)" time="1.198344848">
+        </testcase>
+        <testcase classname="src/components/common/Button.stress.test.jsx" name="Button Component Stress &amp; Adversarial Suite &gt; stress-test: rapid in-flight state flips with click events during loading transitions" time="0.099636333">
+        </testcase>
+        <testcase classname="src/components/common/Button.stress.test.jsx" name="Button Component Stress &amp; Adversarial Suite &gt; verifies explicit DOM style invariants across all variants" time="0.081968419">
+        </testcase>
+        <testcase classname="src/components/common/Button.stress.test.jsx" name="Button Component Stress &amp; Adversarial Suite &gt; handles edge cases: undefined style, null style, empty children without crashes" time="0.06786186">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/components/common/Button.test.jsx" timestamp="2026-11-28T13:59:58.502Z" hostname="87889ced4ca8" tests="4" failures="0" errors="0" skipped="0" time="0.480167849">
+        <testcase classname="src/components/common/Button.test.jsx" name="Button Component &gt; does not emit React DOM style conflict warnings across variant rerenders" time="0.126426937">
+        </testcase>
+        <testcase classname="src/components/common/Button.test.jsx" name="Button Component &gt; does not emit style conflict warnings during state transitions (disabled, isLoading)" time="0.039511602">
+        </testcase>
+        <testcase classname="src/components/common/Button.test.jsx" name="Button Component &gt; merges custom style prop cleanly with base styles" time="0.216234741">
+        </testcase>
+        <testcase classname="src/components/common/Button.test.jsx" name="Button Component &gt; handles click events and respects disabled/loading state" time="0.072085394">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/components/common/ScoreCard.test.jsx" timestamp="2026-11-28T13:59:58.511Z" hostname="87889ced4ca8" tests="3" failures="0" errors="0" skipped="0" time="0.17836837">
+        <testcase classname="src/components/common/ScoreCard.test.jsx" name="ScoreCard &gt; shows an unavailable marker instead of a score when no result exists" time="0.105175458">
+        </testcase>
+        <testcase classname="src/components/common/ScoreCard.test.jsx" name="ScoreCard &gt; does not portray a historical score or model confidence as an approved assessment" time="0.046902746">
+        </testcase>
+        <testcase classname="src/components/common/ScoreCard.test.jsx" name="ScoreCard &gt; preserves a valid zero score" time="0.012706417">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/components/github/ManualPRAnalysisPanel.test.jsx" timestamp="2026-11-28T13:59:58.521Z" hostname="87889ced4ca8" tests="17" failures="0" errors="0" skipped="0" time="4.035804357">
+        <testcase classname="src/components/github/ManualPRAnalysisPanel.test.jsx" name="manual PR advisory panel &gt; imports published QA evidence using only project PR and run identity" time="0.737479361">
+        </testcase>
+        <testcase classname="src/components/github/ManualPRAnalysisPanel.test.jsx" name="manual PR advisory panel &gt; does not render or request data when the build flag is off" time="0.036861936">
+        </testcase>
+        <testcase classname="src/components/github/ManualPRAnalysisPanel.test.jsx" name="manual PR advisory panel &gt; excludes ineligible accounts: HR" time="0.012758419">
+        </testcase>
+        <testcase classname="src/components/github/ManualPRAnalysisPanel.test.jsx" name="manual PR advisory panel &gt; excludes ineligible accounts: DEVELOPER" time="0.010212077">
+        </testcase>
+        <testcase classname="src/components/github/ManualPRAnalysisPanel.test.jsx" name="manual PR advisory panel &gt; submits only project and PR identifiers and shows queued progress" time="0.316094087">
+        </testcase>
+        <testcase classname="src/components/github/ManualPRAnalysisPanel.test.jsx" name="manual PR advisory panel &gt; shows preparation/loading while submission is outstanding" time="0.141350785">
+        </testcase>
+        <testcase classname="src/components/github/ManualPRAnalysisPanel.test.jsx" name="manual PR advisory panel &gt; keeps single-specialist results explicitly partial with evidence and missing QA" time="0.189910907">
+        </testcase>
+        <testcase classname="src/components/github/ManualPRAnalysisPanel.test.jsx" name="manual PR advisory panel &gt; shows two contributions, proposals, conflicts and safe plain-text claims" time="0.173435232">
+        </testcase>
+        <testcase classname="src/components/github/ManualPRAnalysisPanel.test.jsx" name="manual PR advisory panel &gt; shows retry exhaustion without attempting to fetch a nonexistent report" time="0.131382022">
+        </testcase>
+        <testcase classname="src/components/github/ManualPRAnalysisPanel.test.jsx" name="manual PR advisory panel &gt; loads an existing analysis without another submission" time="0.17531858">
+        </testcase>
+        <testcase classname="src/components/github/ManualPRAnalysisPanel.test.jsx" name="manual PR advisory panel &gt; hides cached advisory data after an authorization error on refresh" time="0.224714882">
+        </testcase>
+        <testcase classname="src/components/github/ManualPRAnalysisPanel.test.jsx" name="manual PR advisory panel &gt; surfaces the backend-disabled response and leaves the original workflow untouched" time="0.138638254">
+        </testcase>
+        <testcase classname="src/components/github/ManualPRAnalysisPanel.test.jsx" name="manual PR advisory panel &gt; labels a finalized FAILED analysis without implying collaboration" time="0.266606811">
+        </testcase>
+        <testcase classname="src/components/github/ManualPRAnalysisPanel.test.jsx" name="manual PR advisory panel &gt; labels a finalized INSUFFICIENT_EVIDENCE analysis without implying collaboration" time="0.222949922">
+        </testcase>
+        <testcase classname="src/components/github/ManualPRAnalysisPanel.test.jsx" name="manual PR advisory panel &gt; labels a finalized STALE_ADVISORY analysis without implying collaboration" time="0.35435822">
+        </testcase>
+        <testcase classname="src/components/github/ManualPRAnalysisPanel.test.jsx" name="manual PR advisory panel &gt; validates project, PR and historical ID before making requests" time="0.393387061">
+        </testcase>
+        <testcase classname="src/components/github/ManualPRAnalysisPanel.test.jsx" name="manual PR advisory panel &gt; does not reuse one account’s analysis when the signed-in identity changes" time="0.481918566">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/components/layout/Sidebar.stress.test.jsx" timestamp="2026-11-28T13:59:58.562Z" hostname="87889ced4ca8" tests="7" failures="0" errors="0" skipped="0" time="1.560552264">
+        <testcase classname="src/components/layout/Sidebar.stress.test.jsx" name="Sidebar Navigation Stress &amp; Role Matrix Suite &gt; rigorously tests HR navigation tabs, links, dynamic labels, and forbidden tabs" time="0.496278935">
+        </testcase>
+        <testcase classname="src/components/layout/Sidebar.stress.test.jsx" name="Sidebar Navigation Stress &amp; Role Matrix Suite &gt; tests full role matrix for all 6 non-HR roles asserting exact routes and standard labels" time="0.678376679">
+        </testcase>
+        <testcase classname="src/components/layout/Sidebar.stress.test.jsx" name="Sidebar Navigation Stress &amp; Role Matrix Suite &gt; handles unauthenticated or empty user state safely without crashing or exposing links" time="0.054772417">
+        </testcase>
+        <testcase classname="src/components/layout/Sidebar.stress.test.jsx" name="Sidebar Navigation Stress &amp; Role Matrix Suite &gt; handles lowercase role strings robustly" time="0.097708177">
+        </testcase>
+        <testcase classname="src/components/layout/Sidebar.stress.test.jsx" name="Sidebar Navigation Stress &amp; Role Matrix Suite &gt; handles unknown roles gracefully without exposing role-restricted tabs" time="0.032941595">
+        </testcase>
+        <testcase classname="src/components/layout/Sidebar.stress.test.jsx" name="Sidebar Navigation Stress &amp; Role Matrix Suite &gt; properly renders titles and accessibility in collapsed mode for HR and engineering roles" time="0.081532888">
+        </testcase>
+        <testcase classname="src/components/layout/Sidebar.stress.test.jsx" name="Sidebar Navigation Stress &amp; Role Matrix Suite &gt; verifies admin user bypasses standard role filters while preserving HR labels if role is HR" time="0.091015238">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/components/layout/Sidebar.test.jsx" timestamp="2026-11-28T13:59:58.582Z" hostname="87889ced4ca8" tests="3" failures="0" errors="0" skipped="0" time="1.248419995">
+        <testcase classname="src/components/layout/Sidebar.test.jsx" name="Sidebar HR Navigation &gt; renders Performance Outcomes and Workplace feedback links when logged in as HR" time="0.550530582">
+        </testcase>
+        <testcase classname="src/components/layout/Sidebar.test.jsx" name="Sidebar HR Navigation &gt; renders standard labels for non-HR engineering roles" time="0.317832595">
+        </testcase>
+        <testcase classname="src/components/layout/Sidebar.test.jsx" name="Sidebar HR Navigation &gt; renders Assigned feedback link for LEAD role" time="0.356697314">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/components/performance/ScoringWorkflow.test.jsx" timestamp="2026-11-28T13:59:58.590Z" hostname="87889ced4ca8" tests="7" failures="0" errors="0" skipped="0" time="2.053088756">
+        <testcase classname="src/components/performance/ScoringWorkflow.test.jsx" name="scoped scoring workflow &gt; records an explicitly chosen unscored observation without default ratings" time="0.43036767">
+        </testcase>
+        <testcase classname="src/components/performance/ScoringWorkflow.test.jsx" name="scoped scoring workflow &gt; requires reasons and explicit conflict attestation" time="0.106926429">
+        </testcase>
+        <testcase classname="src/components/performance/ScoringWorkflow.test.jsx" name="scoped scoring workflow &gt; keeps notes after a failed save and refuses to silently replace a stale review" time="0.167395998">
+        </testcase>
+        <testcase classname="src/components/performance/ScoringWorkflow.test.jsx" name="scoped scoring workflow &gt; separates current disputed status from an earlier approval and replays only explicit approved revisions" time="0.116614867">
+        </testcase>
+        <testcase classname="src/components/performance/ScoringWorkflow.test.jsx" name="scoped scoring workflow &gt; preserves a factual challenge on server failure and uses the original expected revision" time="0.282952267">
+        </testcase>
+        <testcase classname="src/components/performance/ScoringWorkflow.test.jsx" name="scoped scoring workflow &gt; preserves newer challenge notes when an earlier appeal finishes after switching assessments" time="0.350559272">
+        </testcase>
+        <testcase classname="src/components/performance/ScoringWorkflow.test.jsx" name="scoped scoring workflow &gt; never lets a late save delete a newer draft after switching away and back" time="0.561253258">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/components/qa/CIProvisioningModal.test.jsx" timestamp="2026-11-28T13:59:58.608Z" hostname="87889ced4ca8" tests="3" failures="0" errors="0" skipped="0" time="1.842081317">
+        <testcase classname="src/components/qa/CIProvisioningModal.test.jsx" name="CIProvisioningModal &gt; sends only the branch and closes when CI is enabled" time="1.082316989">
+        </testcase>
+        <testcase classname="src/components/qa/CIProvisioningModal.test.jsx" name="CIProvisioningModal &gt; shows the backend explanation and stays open when enabling fails" time="0.336410097">
+        </testcase>
+        <testcase classname="src/components/qa/CIProvisioningModal.test.jsx" name="CIProvisioningModal &gt; rejects an unsafe branch name before calling the server" time="0.399640912">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/pages/bugs/BugsPage.test.jsx" timestamp="2026-11-28T13:59:58.617Z" hostname="87889ced4ca8" tests="3" failures="0" errors="0" skipped="0" time="5.120690778">
+        <testcase classname="src/pages/bugs/BugsPage.test.jsx" name="BugsPage &gt; creates a project-scoped defect from the QA report form" time="3.591492598">
+        </testcase>
+        <testcase classname="src/pages/bugs/BugsPage.test.jsx" name="BugsPage &gt; allows QA to assign a defect from its detail dialog" time="1.010226319">
+        </testcase>
+        <testcase classname="src/pages/bugs/BugsPage.test.jsx" name="BugsPage &gt; lets a developer move an assigned fixed defect to ready for retest" time="0.490761807">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/pages/cicd-logs/CicdLogsPage.test.jsx" timestamp="2026-11-28T13:59:58.627Z" hostname="87889ced4ca8" tests="3" failures="0" errors="0" skipped="0" time="1.416263154">
+        <testcase classname="src/pages/cicd-logs/CicdLogsPage.test.jsx" name="shows invalid model output as failed without hiding the deterministic result" time="0.824787177">
+        </testcase>
+        <testcase classname="src/pages/cicd-logs/CicdLogsPage.test.jsx" name="shows request failures instead of retaining an apparent successful diagnosis" time="0.227999588">
+        </testcase>
+        <testcase classname="src/pages/cicd-logs/CicdLogsPage.test.jsx" name="labels successful model interpretation as advisory" time="0.338667636">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/pages/devops/OperationsHistory.test.jsx" timestamp="2026-11-28T13:59:58.636Z" hostname="87889ced4ca8" tests="4" failures="0" errors="0" skipped="0" time="2.256749158">
+        <testcase classname="src/pages/devops/OperationsHistory.test.jsx" name="keeps the selected day and outcome when paging and opens the exact GitHub attempt" time="0.549368417">
+        </testcase>
+        <testcase classname="src/pages/devops/OperationsHistory.test.jsx" name="resolves a failed deployment notification to the exact repository, deployment, and commit" time="0.141318297">
+        </testcase>
+        <testcase classname="src/pages/devops/OperationsHistory.test.jsx" name="opens existing notification links that carry the owner and repository in the path" time="0.117728977">
+        </testcase>
+        <testcase classname="src/pages/devops/OperationsHistory.test.jsx" name="keeps the unresolved filter when loading older incident records" time="1.426974656">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/pages/evaluation/AIEvaluationPage.test.jsx" timestamp="2026-11-28T13:59:58.648Z" hostname="87889ced4ca8" tests="3" failures="0" errors="0" skipped="0" time="0.854866825">
+        <testcase classname="src/pages/evaluation/AIEvaluationPage.test.jsx" name="AIEvaluationPage &gt; presents a completed evaluation as PR-scoped and shows its calculation and evidence" time="0.484620846">
+        </testcase>
+        <testcase classname="src/pages/evaluation/AIEvaluationPage.test.jsx" name="AIEvaluationPage &gt; retains the preliminary warning for preliminary results" time="0.208488714">
+        </testcase>
+        <testcase classname="src/pages/evaluation/AIEvaluationPage.test.jsx" name="AIEvaluationPage &gt; does not label a completed evaluation preliminary because evidence is incomplete" time="0.142305924">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/pages/feedback/AssignedFeedbackPage.stress.test.jsx" timestamp="2026-11-28T13:59:58.656Z" hostname="87889ced4ca8" tests="8" failures="0" errors="0" skipped="0" time="0.358955612">
+        <testcase classname="src/pages/feedback/AssignedFeedbackPage.stress.test.jsx" name="server-assigned observation boundaries &gt; DEVELOPER cannot invent a review target or write a numerical assessment" time="0.157452379">
+        </testcase>
+        <testcase classname="src/pages/feedback/AssignedFeedbackPage.stress.test.jsx" name="server-assigned observation boundaries &gt; QA cannot invent a review target or write a numerical assessment" time="0.034151685">
+        </testcase>
+        <testcase classname="src/pages/feedback/AssignedFeedbackPage.stress.test.jsx" name="server-assigned observation boundaries &gt; DEVOPS cannot invent a review target or write a numerical assessment" time="0.02735547">
+        </testcase>
+        <testcase classname="src/pages/feedback/AssignedFeedbackPage.stress.test.jsx" name="server-assigned observation boundaries &gt; LEAD cannot invent a review target or write a numerical assessment" time="0.026155802">
+        </testcase>
+        <testcase classname="src/pages/feedback/AssignedFeedbackPage.stress.test.jsx" name="server-assigned observation boundaries &gt; PM cannot invent a review target or write a numerical assessment" time="0.019593625">
+        </testcase>
+        <testcase classname="src/pages/feedback/AssignedFeedbackPage.stress.test.jsx" name="server-assigned observation boundaries &gt; HR cannot invent a review target or write a numerical assessment" time="0.016487365">
+        </testcase>
+        <testcase classname="src/pages/feedback/AssignedFeedbackPage.stress.test.jsx" name="server-assigned observation boundaries &gt; CEO cannot invent a review target or write a numerical assessment" time="0.006698599">
+        </testcase>
+        <testcase classname="src/pages/feedback/AssignedFeedbackPage.stress.test.jsx" name="server-assigned observation boundaries &gt; reports expired or revoked scope without showing a cached observation form" time="0.058134682">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/pages/feedback/AssignedFeedbackPage.test.jsx" timestamp="2026-11-28T13:59:58.676Z" hostname="87889ced4ca8" tests="2" failures="0" errors="0" skipped="0" time="0.099940744">
+        <testcase classname="src/pages/feedback/AssignedFeedbackPage.test.jsx" name="assigned feedback entry &gt; does not offer an arbitrary employee or default numerical rating" time="0.076574423">
+        </testcase>
+        <testcase classname="src/pages/feedback/AssignedFeedbackPage.test.jsx" name="assigned feedback entry &gt; explains the HR workplace boundary" time="0.012927177">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/pages/feedback/FeedbackPage.test.jsx" timestamp="2026-11-28T13:59:58.684Z" hostname="87889ced4ca8" tests="9" failures="0" errors="0" skipped="0" time="1.619807118">
+        <testcase classname="src/pages/feedback/FeedbackPage.test.jsx" name="opens an assigned reviewer inbox for LEAD" time="0.350435953">
+        </testcase>
+        <testcase classname="src/pages/feedback/FeedbackPage.test.jsx" name="opens an assigned reviewer inbox for PM" time="0.084574651">
+        </testcase>
+        <testcase classname="src/pages/feedback/FeedbackPage.test.jsx" name="opens an assigned reviewer inbox for QA" time="0.093995886">
+        </testcase>
+        <testcase classname="src/pages/feedback/FeedbackPage.test.jsx" name="opens an assigned reviewer inbox for DEVOPS" time="0.074135243">
+        </testcase>
+        <testcase classname="src/pages/feedback/FeedbackPage.test.jsx" name="opens an assigned reviewer inbox for HR" time="0.131294627">
+        </testcase>
+        <testcase classname="src/pages/feedback/FeedbackPage.test.jsx" name="records the selected assignment and ignores an employee ID in an old bookmark" time="0.435069459">
+        </testcase>
+        <testcase classname="src/pages/feedback/FeedbackPage.test.jsx" name="keeps confidential historical cases read-only for the HR author" time="0.182531319">
+        </testcase>
+        <testcase classname="src/pages/feedback/FeedbackPage.test.jsx" name="provides executive history without offering a numerical review or private HR cases" time="0.030668233">
+        </testcase>
+        <testcase classname="src/pages/feedback/FeedbackPage.test.jsx" name="clears private notes when the same employee changes organizations" time="0.218626408">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/pages/github/GitHubSyncPage.test.jsx" timestamp="2026-11-28T13:59:58.706Z" hostname="87889ced4ca8" tests="7" failures="0" errors="0" skipped="0" time="3.144029775">
+        <testcase classname="src/pages/github/GitHubSyncPage.test.jsx" name="GitHubSyncPage report compatibility &gt; shows a failed connection and retries the health check without clearing the form" time="1.018228772">
+        </testcase>
+        <testcase classname="src/pages/github/GitHubSyncPage.test.jsx" name="GitHubSyncPage report compatibility &gt; renders versioned engine values with a null legacy breakdown" time="0.437733133">
+        </testcase>
+        <testcase classname="src/pages/github/GitHubSyncPage.test.jsx" name="GitHubSyncPage report compatibility &gt; retains historical reports in their existing result view" time="0.447338641">
+        </testcase>
+        <testcase classname="src/pages/github/GitHubSyncPage.test.jsx" name="GitHubSyncPage report compatibility &gt; preserves an explicit failed interpretation with available engine measurements" time="0.364310247">
+        </testcase>
+        <testcase classname="src/pages/github/GitHubSyncPage.test.jsx" name="GitHubSyncPage report compatibility &gt; preserves an explicit unavailable interpretation with available engine measurements" time="0.32256237">
+        </testcase>
+        <testcase classname="src/pages/github/GitHubSyncPage.test.jsx" name="GitHubSyncPage report compatibility &gt; handles absent AI and report data" time="0.215592099">
+        </testcase>
+        <testcase classname="src/pages/github/GitHubSyncPage.test.jsx" name="GitHubSyncPage report compatibility &gt; shows missing-source analysis without inventing quality measurements" time="0.319196345">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/pages/github/ReleaseGateSettings.test.jsx" timestamp="2026-11-28T13:59:58.725Z" hostname="87889ced4ca8" tests="1" failures="0" errors="0" skipped="0" time="1.156737308">
+        <testcase classname="src/pages/github/ReleaseGateSettings.test.jsx" name="displays the issued token once and revokes against the observed version" time="1.138688393">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/pages/performance/GovernedPerformancePage.stress.test.jsx" timestamp="2026-11-28T13:59:58.730Z" hostname="87889ced4ca8" tests="9" failures="0" errors="0" skipped="0" time="1.64786116">
+        <testcase classname="src/pages/performance/GovernedPerformancePage.stress.test.jsx" name="performance scope and unknown states &gt; keeps DEVELOPER usable without a numeric approval claim" time="0.432243382">
+        </testcase>
+        <testcase classname="src/pages/performance/GovernedPerformancePage.stress.test.jsx" name="performance scope and unknown states &gt; keeps QA usable without a numeric approval claim" time="0.256879667">
+        </testcase>
+        <testcase classname="src/pages/performance/GovernedPerformancePage.stress.test.jsx" name="performance scope and unknown states &gt; keeps DEVOPS usable without a numeric approval claim" time="0.191815327">
+        </testcase>
+        <testcase classname="src/pages/performance/GovernedPerformancePage.stress.test.jsx" name="performance scope and unknown states &gt; keeps LEAD usable without a numeric approval claim" time="0.207815386">
+        </testcase>
+        <testcase classname="src/pages/performance/GovernedPerformancePage.stress.test.jsx" name="performance scope and unknown states &gt; keeps PM usable without a numeric approval claim" time="0.180428284">
+        </testcase>
+        <testcase classname="src/pages/performance/GovernedPerformancePage.stress.test.jsx" name="performance scope and unknown states &gt; keeps HR usable without a numeric approval claim" time="0.14854626">
+        </testcase>
+        <testcase classname="src/pages/performance/GovernedPerformancePage.stress.test.jsx" name="performance scope and unknown states &gt; keeps CEO usable without a numeric approval claim" time="0.105941483">
+        </testcase>
+        <testcase classname="src/pages/performance/GovernedPerformancePage.stress.test.jsx" name="performance scope and unknown states &gt; shows a real empty state without querying an empty employee identity" time="0.039491402">
+        </testcase>
+        <testcase classname="src/pages/performance/GovernedPerformancePage.stress.test.jsx" name="performance scope and unknown states &gt; waits for eligible employee data before querying an adversarial URL identity" time="0.067358337">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/pages/performance/GovernedPerformancePage.test.jsx" timestamp="2026-11-28T13:59:58.753Z" hostname="87889ced4ca8" tests="3" failures="0" errors="0" skipped="0" time="0.941080026">
+        <testcase classname="src/pages/performance/GovernedPerformancePage.test.jsx" name="performance record migration &gt; labels historical results and removes retired numerical evaluation controls" time="0.499753587">
+        </testcase>
+        <testcase classname="src/pages/performance/GovernedPerformancePage.test.jsx" name="performance record migration &gt; supports all five engineering subject roles, including PM, with unavailable rubrics explicit" time="0.185096377">
+        </testcase>
+        <testcase classname="src/pages/performance/GovernedPerformancePage.test.jsx" name="performance record migration &gt; does not misdescribe a scope denial as an AI outage" time="0.229111607">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/pages/performance/PerformancePage.stress.test.jsx" timestamp="2026-11-28T13:59:58.761Z" hostname="87889ced4ca8" tests="10" failures="0" errors="0" skipped="0" time="2.136035224">
+        <testcase classname="src/pages/performance/PerformancePage.stress.test.jsx" name="PerformancePage Adversarial Stress Tests: Network Lifecycle &amp; Eligibility &gt; 1. Network Lifecycle &amp; Auto-Defaulting Integrity &gt; HR user mount: strictly 0 calls to DEMO-HR or DEMO-CEO; immediately defaults to first eligible engineer" time="0.458155981">
+        </testcase>
+        <testcase classname="src/pages/performance/PerformancePage.stress.test.jsx" name="PerformancePage Adversarial Stress Tests: Network Lifecycle &amp; Eligibility &gt; 1. Network Lifecycle &amp; Auto-Defaulting Integrity &gt; HR user with adversarial URL param ?developer=DEMO-HR: NEVER queries DEMO-HR (0 calls) and defaults to first eligible engineer" time="0.22450681">
+        </testcase>
+        <testcase classname="src/pages/performance/PerformancePage.stress.test.jsx" name="PerformancePage Adversarial Stress Tests: Network Lifecycle &amp; Eligibility &gt; 1. Network Lifecycle &amp; Auto-Defaulting Integrity &gt; HR user with adversarial URL param ?developer=DEMO-CEO: NEVER queries DEMO-CEO (0 calls) and defaults to first eligible engineer" time="0.178024405">
+        </testcase>
+        <testcase classname="src/pages/performance/PerformancePage.stress.test.jsx" name="PerformancePage Adversarial Stress Tests: Network Lifecycle &amp; Eligibility &gt; 1. Network Lifecycle &amp; Auto-Defaulting Integrity &gt; HR user with adversarial URL param ?developer=DEMO-PM: corrects to first eligible engineer once list resolves" time="0.241104323">
+        </testcase>
+        <testcase classname="src/pages/performance/PerformancePage.stress.test.jsx" name="PerformancePage Adversarial Stress Tests: Network Lifecycle &amp; Eligibility &gt; 1. Network Lifecycle &amp; Auto-Defaulting Integrity &gt; CEO user mount: strictly 0 calls to DEMO-CEO; defaults to first eligible contributor" time="0.186989971">
+        </testcase>
+        <testcase classname="src/pages/performance/PerformancePage.stress.test.jsx" name="PerformancePage Adversarial Stress Tests: Network Lifecycle &amp; Eligibility &gt; 1. Network Lifecycle &amp; Auto-Defaulting Integrity &gt; Delayed employee API response: zero premature network calls while employees are loading" time="0.147625028">
+        </testcase>
+        <testcase classname="src/pages/performance/PerformancePage.stress.test.jsx" name="PerformancePage Adversarial Stress Tests: Network Lifecycle &amp; Eligibility &gt; 1. Network Lifecycle &amp; Auto-Defaulting Integrity &gt; Empty employee list: handles empty data gracefully without throwing or calling dashboard API" time="0.095733744">
+        </testcase>
+        <testcase classname="src/pages/performance/PerformancePage.stress.test.jsx" name="PerformancePage Adversarial Stress Tests: Network Lifecycle &amp; Eligibility &gt; 1. Network Lifecycle &amp; Auto-Defaulting Integrity &gt; Zero eligible engineering contributors (only HR, CEO, PM): does not throw and makes 0 dashboard calls" time="0.040816195">
+        </testcase>
+        <testcase classname="src/pages/performance/PerformancePage.stress.test.jsx" name="PerformancePage Adversarial Stress Tests: Network Lifecycle &amp; Eligibility &gt; 2. Dropdown Evaluation Eligibility Stress Tests &gt; restricts dropdown strictly to DEVELOPER, LEAD, QA, DEVOPS and excludes all others" time="0.376247983">
+        </testcase>
+        <testcase classname="src/pages/performance/PerformancePage.stress.test.jsx" name="PerformancePage Adversarial Stress Tests: Network Lifecycle &amp; Eligibility &gt; 2. Dropdown Evaluation Eligibility Stress Tests &gt; switching contributors in dropdown calls dashboard with newly selected contributor" time="0.152846095">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/pages/performance/PerformancePage.test.jsx" timestamp="2026-11-28T13:59:58.788Z" hostname="87889ced4ca8" tests="5" failures="0" errors="0" skipped="0" time="0.917499332">
+        <testcase classname="src/pages/performance/PerformancePage.test.jsx" name="PerformancePage Evaluation Eligibility &amp; Auto-Defaulting &gt; as HR user, does not query DEMO-HR or DEMO-CEO and defaults to first eligible engineering contributor" time="0.294423">
+        </testcase>
+        <testcase classname="src/pages/performance/PerformancePage.test.jsx" name="PerformancePage Evaluation Eligibility &amp; Auto-Defaulting &gt; restricts dropdown strictly to engineering contributors, excluding HR, CEO, and PM" time="0.219428219">
+        </testcase>
+        <testcase classname="src/pages/performance/PerformancePage.test.jsx" name="PerformancePage Evaluation Eligibility &amp; Auto-Defaulting &gt; allows switching to another engineering contributor in the dropdown" time="0.155825568">
+        </testcase>
+        <testcase classname="src/pages/performance/PerformancePage.test.jsx" name="PerformancePage Evaluation Eligibility &amp; Auto-Defaulting &gt; does not render missing advisory dimensions as measured zeroes" time="0.098627284">
+        </testcase>
+        <testcase classname="src/pages/performance/PerformancePage.test.jsx" name="PerformancePage Evaluation Eligibility &amp; Auto-Defaulting &gt; keeps a reported zero distinct from an absent dimension" time="0.129813643">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/pages/pm/blockedWork.test.jsx" timestamp="2026-11-28T13:59:58.801Z" hostname="87889ced4ca8" tests="2" failures="0" errors="0" skipped="0" time="1.421084883">
+        <testcase classname="src/pages/pm/blockedWork.test.jsx" name="opens the exact task in the second project from an age-bucket drilldown" time="1.323236321">
+            <system-err>
+An update to BarList inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() =&gt; {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you&apos;re testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+            </system-err>
+        </testcase>
+        <testcase classname="src/pages/pm/blockedWork.test.jsx" name="shows an unavailable deep link without fetching tasks from a removed project" time="0.08312483">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/pages/pull-requests/PullRequestsPage.actions.test.jsx" timestamp="2026-11-28T13:59:58.812Z" hostname="87889ced4ca8" tests="1" failures="0" errors="0" skipped="0" time="0.594301457">
+        <testcase classname="src/pages/pull-requests/PullRequestsPage.actions.test.jsx" name="labels Actions outcomes separately and retains unavailable third-party coverage" time="0.573809111">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/pages/pull-requests/PullRequestsPage.test.jsx" timestamp="2026-11-28T13:59:58.817Z" hostname="87889ced4ca8" tests="8" failures="0" errors="0" skipped="0" time="1.200956708">
+        <testcase classname="src/pages/pull-requests/PullRequestsPage.test.jsx" name="shows scoped project PRs and explains missing identity instead of a misleading empty personal list" time="0.357257065">
+        </testcase>
+        <testcase classname="src/pages/pull-requests/PullRequestsPage.test.jsx" name="preserves the personal view for an explicitly linked developer" time="0.206294474">
+        </testcase>
+        <testcase classname="src/pages/pull-requests/PullRequestsPage.test.jsx" name="treats a whitespace-only GitHub identity as unlinked" time="0.116983329">
+        </testcase>
+        <testcase classname="src/pages/pull-requests/PullRequestsPage.test.jsx" name="does not count merged PRs as pending review work" time="0.11176137">
+        </testcase>
+        <testcase classname="src/pages/pull-requests/PullRequestsPage.test.jsx" name="labels Actions outcomes separately and retains unavailable third-party coverage" time="0.115627994">
+        </testcase>
+        <testcase classname="src/pages/pull-requests/PullRequestsPage.test.jsx" name="shows an empty authorized-project state without claiming personal ownership" time="0.120613991">
+        </testcase>
+        <testcase classname="src/pages/pull-requests/PullRequestsPage.test.jsx" name="shows a denied project response instead of an empty success state" time="0.0527972">
+        </testcase>
+        <testcase classname="src/pages/pull-requests/PullRequestsPage.test.jsx" name="keeps partial CI evidence unknown rather than passing" time="0.101767615">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/pages/releases/ReleaseManagementPage.test.jsx" timestamp="2026-11-28T13:59:58.836Z" hostname="87889ced4ca8" tests="8" failures="0" errors="0" skipped="0" time="5.755566109">
+        <testcase classname="src/pages/releases/ReleaseManagementPage.test.jsx" name="opens the exact candidate from the list and renders multiple PRs and tasks with missing combined evidence" time="0.998354818">
+        </testcase>
+        <testcase classname="src/pages/releases/ReleaseManagementPage.test.jsx" name="discovers candidates with an exact baseline, build run, artifact, and release type" time="0.98173897">
+        </testcase>
+        <testcase classname="src/pages/releases/ReleaseManagementPage.test.jsx" name="records QA verification for the reviewed version and keeps deployment observation separate" time="0.739177918">
+        </testcase>
+        <testcase classname="src/pages/releases/ReleaseManagementPage.test.jsx" name="refreshes stale evidence after a conflict and retains the rationale until another explicit confirmation" time="0.611809854">
+        </testcase>
+        <testcase classname="src/pages/releases/ReleaseManagementPage.test.jsx" name="filters release navigation by role and exposes access errors without rendering evidence" time="0.218692299">
+        </testcase>
+        <testcase classname="src/pages/releases/ReleaseManagementPage.test.jsx" name="reports disabled and empty release lists without exposing authoring actions" time="0.286508398">
+        </testcase>
+        <testcase classname="src/pages/releases/ReleaseManagementPage.test.jsx" name="paginates decision history and exposes the original approval with its revision" time="0.91726755">
+        </testcase>
+        <testcase classname="src/pages/releases/ReleaseManagementPage.test.jsx" name="shows engineering evidence only for the exact repository, project, PR, and revision" time="0.972370717">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/pages/stories/StoriesPage.test.jsx" timestamp="2026-11-28T13:59:58.858Z" hostname="87889ced4ca8" tests="1" failures="0" errors="0" skipped="0" time="0.927124214">
+        <testcase classname="src/pages/stories/StoriesPage.test.jsx" name="StoriesPage &gt; loads sprint options and stories for the default project automatically" time="0.89875854">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/pages/tasks/TaskDeliveryPanel.test.jsx" timestamp="2026-11-28T13:59:58.863Z" hostname="87889ced4ca8" tests="15" failures="0" errors="0" skipped="0" time="4.965424472">
+        <testcase classname="src/pages/tasks/TaskDeliveryPanel.test.jsx" name="opens an existing advisory for the PR head only after a click and renders its limits" time="0.6178877">
+        </testcase>
+        <testcase classname="src/pages/tasks/TaskDeliveryPanel.test.jsx" name="hides advisory content when its stored scope disagrees: { …(1) }" time="0.16505272">
+        </testcase>
+        <testcase classname="src/pages/tasks/TaskDeliveryPanel.test.jsx" name="hides advisory content when its stored scope disagrees: { owner_id: &apos;other&apos; }" time="0.201294243">
+        </testcase>
+        <testcase classname="src/pages/tasks/TaskDeliveryPanel.test.jsx" name="hides advisory content when its stored scope disagrees: { organization_id: &apos;foreign&apos; }" time="0.227559531">
+        </testcase>
+        <testcase classname="src/pages/tasks/TaskDeliveryPanel.test.jsx" name="hides advisory content when its stored scope disagrees: { project_id: &apos;P2&apos; }" time="0.302880261">
+        </testcase>
+        <testcase classname="src/pages/tasks/TaskDeliveryPanel.test.jsx" name="shows an empty advisory without submitting a job" time="0.214214246">
+        </testcase>
+        <testcase classname="src/pages/tasks/TaskDeliveryPanel.test.jsx" name="hides the advisory controls for a task reviewer without manual analysis permissions" time="0.123749041">
+        </testcase>
+        <testcase classname="src/pages/tasks/TaskDeliveryPanel.test.jsx" name="opens delivery evidence from a normal task row and keeps merged, failed QA and unknown production distinct" time="0.99597447">
+        </testcase>
+        <testcase classname="src/pages/tasks/TaskDeliveryPanel.test.jsx" name="records a reasoned hold against the reviewed evidence and reads back the decision" time="0.318803269">
+        </testcase>
+        <testcase classname="src/pages/tasks/TaskDeliveryPanel.test.jsx" name="shows an obsolete approval as history and offers no decision controls for a read-only viewer" time="0.089815974">
+        </testcase>
+        <testcase classname="src/pages/tasks/TaskDeliveryPanel.test.jsx" name="requires QA to explicitly verify coverage and never offers DevOps approval to that reviewer" time="0.195369588">
+        </testcase>
+        <testcase classname="src/pages/tasks/TaskDeliveryPanel.test.jsx" name="refreshes on a stale approval conflict and requires a fresh review after evidence changes" time="0.327222646">
+        </testcase>
+        <testcase classname="src/pages/tasks/TaskDeliveryPanel.test.jsx" name="suppresses previously loaded evidence and controls when a refresh loses access" time="0.301955586">
+        </testcase>
+        <testcase classname="src/pages/tasks/TaskDeliveryPanel.test.jsx" name="directs a blocked release with passing reports back to CI review" time="0.149500678">
+        </testcase>
+        <testcase classname="src/pages/tasks/TaskDeliveryPanel.test.jsx" name="reads back an approved release after QA verification and distinguishes an observed deployment from permission to deploy" time="0.710430786">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/pages/tasks/TasksPage.test.jsx" timestamp="2026-11-28T13:59:58.901Z" hostname="87889ced4ca8" tests="4" failures="0" errors="0" skipped="0" time="0.02220997">
+        <testcase classname="src/pages/tasks/TasksPage.test.jsx" name="canUpdateTask &gt; allows a developer to update only their own task" time="0.004571647">
+        </testcase>
+        <testcase classname="src/pages/tasks/TasksPage.test.jsx" name="canUpdateTask &gt; allows project managers and leads to update project tasks" time="0.001952209">
+        </testcase>
+        <testcase classname="src/pages/tasks/TasksPage.test.jsx" name="canUpdateTask &gt; allows QA and DevOps to update only tasks assigned to them" time="0.001628097">
+        </testcase>
+        <testcase classname="src/pages/tasks/TasksPage.test.jsx" name="canUpdateTask &gt; does not grant backlog write access to administrative or unrelated roles" time="0.001357867">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/pages/tests/TestsPage.test.jsx" timestamp="2026-11-28T13:59:58.912Z" hostname="87889ced4ca8" tests="3" failures="0" errors="0" skipped="0" time="10.960556788">
+        <testcase classname="src/pages/tests/TestsPage.test.jsx" name="TestsPage &gt; creates a project test case with parsed ordered steps" time="4.904385445">
+        </testcase>
+        <testcase classname="src/pages/tests/TestsPage.test.jsx" name="TestsPage &gt; records explicit per-step and overall execution outcomes" time="3.193849749">
+        </testcase>
+        <testcase classname="src/pages/tests/TestsPage.test.jsx" name="TestsPage &gt; opens a retest link after asynchronously loading its case and retains the defect link" time="2.840224417">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/adminAccess.test.jsx" timestamp="2026-11-28T13:59:58.921Z" hostname="87889ced4ca8" tests="8" failures="0" errors="0" skipped="0" time="1.845170913">
+        <testcase classname="src/tests/adminAccess.test.jsx" name="CR-008 admin rights and pages &gt; gives admins platform rights, not people decisions" time="0.009532815">
+        </testcase>
+        <testcase classname="src/tests/adminAccess.test.jsx" name="CR-008 admin rights and pages &gt; opens no extra role-based page just for being admin" time="0.003085579">
+        </testcase>
+        <testcase classname="src/tests/adminAccess.test.jsx" name="CR-008 admin rights and pages &gt; keeps Teams for admins through MANAGE_TEAMS, in the menu too" time="0.002054873">
+        </testcase>
+        <testcase classname="src/tests/adminAccess.test.jsx" name="CR-008 admin rights and pages &gt; keeps Teams and Transfers open for the roles that had them" time="0.002657794">
+        </testcase>
+        <testcase classname="src/tests/adminAccess.test.jsx" name="CR-008 Employees page admin control &gt; lets an admin make someone an admin" time="1.10860727">
+        </testcase>
+        <testcase classname="src/tests/adminAccess.test.jsx" name="CR-008 Employees page admin control &gt; offers removing the CEO&apos;s admin rights, but not your own" time="0.285283878">
+        </testcase>
+        <testcase classname="src/tests/adminAccess.test.jsx" name="CR-008 Employees page admin control &gt; shows the backend refusal for the last admin" time="0.279585921">
+        </testcase>
+        <testcase classname="src/tests/adminAccess.test.jsx" name="CR-008 Employees page admin control &gt; never shows the admin control to HR" time="0.12713163">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/aiInterpretation.test.jsx" timestamp="2026-11-28T13:59:58.941Z" hostname="87889ced4ca8" tests="6" failures="0" errors="0" skipped="0" time="0.431156879">
+        <testcase classname="src/tests/aiInterpretation.test.jsx" name="AI interpretation card &gt; shows a short summary, cited points and collapsible evidence" time="0.201833367">
+        </testcase>
+        <testcase classname="src/tests/aiInterpretation.test.jsx" name="AI interpretation card &gt; says plainly when there is nothing to recommend" time="0.029278684">
+        </testcase>
+        <testcase classname="src/tests/aiInterpretation.test.jsx" name="AI interpretation card &gt; explains an interpretation that did not complete" time="0.018320068">
+        </testcase>
+        <testcase classname="src/tests/aiInterpretation.test.jsx" name="AI interpretation card &gt; renders nothing for legacy skipped runs" time="0.00989075">
+        </testcase>
+        <testcase classname="src/tests/aiInterpretation.test.jsx" name="AI interpretation card &gt; marks an incomplete report and labels unaudited dependencies" time="0.118892212">
+        </testcase>
+        <testcase classname="src/tests/aiInterpretation.test.jsx" name="AI interpretation card &gt; renders model text as text, never HTML" time="0.026946225">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/algorithmComparison.test.jsx" timestamp="2026-11-28T13:59:58.959Z" hostname="87889ced4ca8" tests="58" failures="0" errors="0" skipped="0" time="39.030847842">
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Numeric sorting benchmark &gt; starts with empty editors and validates required fields, names, bounded sizes, and memory limit" time="4.748050525">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Numeric sorting benchmark &gt; allows developers and submits the exact reproducible payload" time="0.607744742">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Numeric sorting benchmark &gt; restricts memory objective to Python and sends an optional byte limit" time="0.712828699">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Numeric sorting benchmark &gt; keeps history usable when unavailable and loads full evidence with feedback and opt-in explanation" time="0.928508002">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Numeric sorting benchmark &gt; polls pending/running and stops at completed" time="0.299496152">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Numeric sorting benchmark &gt; polls pending/running and stops at failed" time="0.401395781">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Numeric sorting benchmark &gt; polls pending/running and stops at unavailable" time="0.369192967">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Numeric sorting benchmark &gt; reports probe, submission and run fetch errors with manual recovery" time="0.829367138">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Numeric sorting benchmark &gt; does not allow non-engineering roles to submit but keeps the panel visible" time="0.259585705">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Numeric sorting benchmark &gt; validates identifiers, UTF-8 source and API bounds before sending source" time="1.190171297">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Numeric sorting benchmark &gt; submits javascript without unsupported memory constraints or rewriting the sources" time="0.634630737">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Numeric sorting benchmark &gt; submits typescript without unsupported memory constraints or rewriting the sources" time="0.54690592">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Numeric sorting benchmark &gt; shows the server ranking score separately from medians and excluded diagnostics" time="0.718665487">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Numeric sorting benchmark &gt; gates review actions for role HR, admin false, status completed" time="0.530273392">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Numeric sorting benchmark &gt; gates review actions for role ADMIN, admin false, status completed" time="0.579804723">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Numeric sorting benchmark &gt; gates review actions for role HR, admin true, status completed" time="0.497672742">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Numeric sorting benchmark &gt; gates review actions for role DEVELOPER, admin false, status failed" time="0.460345101">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Numeric sorting benchmark &gt; gates review actions for role DEVELOPER, admin false, status unavailable" time="0.575035643">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Numeric sorting benchmark &gt; gates review actions for role DEVELOPER, admin false, status running" time="0.470629837">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Numeric sorting benchmark &gt; does not trust stale successful availability after a failed recheck" time="0.461451642">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Numeric sorting benchmark &gt; keeps the benchmark and existing quality analysis flow independent on the quality screen" time="1.249082221">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Numeric sorting benchmark &gt; renders untrusted explanation text without interpreting HTML" time="0.850287095">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Generic function benchmark &gt; submits a single arbitrary function with the sum contract, custom datasets and resources without rewriting source" time="0.482028564">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Generic function benchmark &gt; blocks malformed generic payload { without falling back to sorting" time="0.547275994">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Generic function benchmark &gt; blocks malformed generic payload null without falling back to sorting" time="0.519714907">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Generic function benchmark &gt; blocks malformed generic payload {&quot;contract&quot;:null,&quot;datasets&quot;:[]} without falling back to sorting" time="0.41495559">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Generic function benchmark &gt; validates dataset bounds, expected-value presence and output argument selection" time="1.229020236">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Generic function benchmark &gt; rejects invalid resources {" time="0.458280454">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Generic function benchmark &gt; rejects invalid resources null" time="0.43600761">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Generic function benchmark &gt; rejects invalid resources {&quot;timeout_seconds&quot;:121}" time="0.425275721">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Generic function benchmark &gt; rejects invalid resources {&quot;memory_bytes&quot;:67108863}" time="0.51776694">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Generic function benchmark &gt; rejects invalid resources {&quot;cpus&quot;:0.09}" time="0.579044044">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Generic function benchmark &gt; rejects invalid resources {&quot;pids&quot;:15}" time="0.558851887">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Generic function benchmark &gt; rejects invalid resources {&quot;pids&quot;:16.5}" time="0.521176051">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Generic function benchmark &gt; rejects invalid resources {&quot;unknown&quot;:1}" time="0.443750869">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Generic function benchmark &gt; rejects invalid resources {&quot;constructor&quot;:1}" time="0.518428945">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Generic function benchmark &gt; supports argument output, empty output schema and explicit null expected" time="0.570550627">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Generic function benchmark &gt; shows unverified measurements without pass/fail or eligibility and displays provenance and parent structural evidence" time="0.940863728">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Generic function benchmark &gt; renders worker structural evidence when the parent report is undefined" time="0.4393699">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Generic function benchmark &gt; renders worker structural evidence when the parent report is null" time="0.478500069">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Generic function benchmark &gt; requests a generic explanation only on click without changing source, measurements or rankings" time="0.789372794">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Generic function benchmark &gt; bounds candidate controls, validates all names and restores sorting without sending generic fields" time="2.009281684">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Structure-only inspection &gt; inspects Python with one candidate and no datasets while availability is offline" time="0.566784242">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Structure-only inspection &gt; inspects Python with one candidate and no datasets while availability is probe-error" time="0.567645743">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Structure-only inspection &gt; inspects Python with one candidate and no datasets while availability is pending" time="0.475280728">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Structure-only inspection &gt; shares project, candidate and resource validation without requiring valid sorting inputs" time="1.381652333">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Structure-only inspection &gt; keeps inspection role-gated and reports service errors with explicit retry" time="0.569342653">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Structure-only inspection &gt; requires enabled workers for javascript inspection but never starts a benchmark" time="0.54019766">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Structure-only inspection &gt; requires enabled workers for typescript inspection but never starts a benchmark" time="0.583451832">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Explicit compatible history &gt; loads references only on click, shows historical/match flags and limitations, and navigates without reranking" time="0.878731954">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Explicit compatible history &gt; handles errors and empty compatible history with an explicit retry" time="0.686628703">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Algorithms API adapter &gt; posts a new policy for exactly one saved run using the authenticated adapter" time="0.089010197">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Algorithms API adapter &gt; authenticates structure inspection and explicit compatible-history access through the real client" time="0.077887827">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Algorithms API adapter &gt; sends the CSRF header (never a stored token) and unwraps an async 202 response through the real client" time="0.068483015">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Algorithms API adapter &gt; uses the authenticated client with encoded identifiers and the expected endpoints" time="0.034719655">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Authoritative deterministic benchmark decisions &gt; submits an explicit policy and suppresses a disqualified legacy aggregate winner" time="0.651552347">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Authoritative deterministic benchmark decisions &gt; validates policy JSON, reevaluates saved evidence and preserves the run selection" time="0.775044434">
+        </testcase>
+        <testcase classname="src/tests/algorithmComparison.test.jsx" name="Authoritative deterministic benchmark decisions &gt; uses structured decision status in project history instead of a legacy winner" time="0.212775513">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/algorithmIntelligenceAccess.test.js" timestamp="2026-11-28T13:59:59.100Z" hostname="87889ced4ca8" tests="9" failures="0" errors="0" skipped="0" time="0.025406203">
+        <testcase classname="src/tests/algorithmIntelligenceAccess.test.js" name="Algorithm Intelligence access &gt; DEVELOPER (admin false) can open and see it: true" time="0.005398224">
+        </testcase>
+        <testcase classname="src/tests/algorithmIntelligenceAccess.test.js" name="Algorithm Intelligence access &gt; LEAD (admin false) can open and see it: true" time="0.001170819">
+        </testcase>
+        <testcase classname="src/tests/algorithmIntelligenceAccess.test.js" name="Algorithm Intelligence access &gt; QA (admin false) can open and see it: true" time="0.001263576">
+        </testcase>
+        <testcase classname="src/tests/algorithmIntelligenceAccess.test.js" name="Algorithm Intelligence access &gt; DEVOPS (admin false) can open and see it: true" time="0.000723357">
+        </testcase>
+        <testcase classname="src/tests/algorithmIntelligenceAccess.test.js" name="Algorithm Intelligence access &gt; PM (admin false) can open and see it: true" time="0.000512765">
+        </testcase>
+        <testcase classname="src/tests/algorithmIntelligenceAccess.test.js" name="Algorithm Intelligence access &gt; CEO (admin true) can open and see it: true" time="0.000355567">
+        </testcase>
+        <testcase classname="src/tests/algorithmIntelligenceAccess.test.js" name="Algorithm Intelligence access &gt; CEO (admin false) can open and see it: false" time="0.001091511">
+        </testcase>
+        <testcase classname="src/tests/algorithmIntelligenceAccess.test.js" name="Algorithm Intelligence access &gt; HR (admin false) can open and see it: false" time="0.000487693">
+        </testcase>
+        <testcase classname="src/tests/algorithmIntelligenceAccess.test.js" name="Algorithm Intelligence access &gt; does not depend on the Code Quality permission" time="0.001295649">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/algorithmWorkspace.test.jsx" timestamp="2026-11-28T13:59:59.118Z" hostname="87889ced4ca8" tests="4" failures="0" errors="0" skipped="0" time="2.916895919">
+        <testcase classname="src/tests/algorithmWorkspace.test.jsx" name="opens a clean analyses workspace without loading advanced experiment or review panels" time="0.304879129">
+        </testcase>
+        <testcase classname="src/tests/algorithmWorkspace.test.jsx" name="starts experiments with one blank generic function and a selected project" time="0.927356275">
+        </testcase>
+        <testcase classname="src/tests/algorithmWorkspace.test.jsx" name="requires explicit independent review and sends the exact stored fingerprint" time="1.092656932">
+        </testcase>
+        <testcase classname="src/tests/algorithmWorkspace.test.jsx" name="never offers self-approval and never displays another project record" time="0.573309998">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/approvals.test.jsx" timestamp="2026-11-28T13:59:59.126Z" hostname="87889ced4ca8" tests="5" failures="0" errors="0" skipped="0" time="1.660932163">
+        <testcase classname="src/tests/approvals.test.jsx" name="CR-010 page access &gt; opens for admins and employee managers only" time="0.009161588">
+        </testcase>
+        <testcase classname="src/tests/approvals.test.jsx" name="CR-010 Approvals page &gt; approves a waiting request" time="0.626366577">
+        </testcase>
+        <testcase classname="src/tests/approvals.test.jsx" name="CR-010 Approvals page &gt; needs a reason to reject" time="0.485605557">
+        </testcase>
+        <testcase classname="src/tests/approvals.test.jsx" name="CR-010 Approvals page &gt; shows why an approved change could not be applied" time="0.164946431">
+        </testcase>
+        <testcase classname="src/tests/approvals.test.jsx" name="CR-010 Employees page &gt; says a change was sent for approval and marks the row" time="0.351722546">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/behavioralCompatibility.test.jsx" timestamp="2026-11-28T13:59:59.140Z" hostname="87889ced4ca8" tests="8" failures="0" errors="0" skipped="0" time="2.026799472">
+        <testcase classname="src/tests/behavioralCompatibility.test.jsx" name="does not infer approval or execute simply by opening the panel" time="0.414253663">
+        </testcase>
+        <testcase classname="src/tests/behavioralCompatibility.test.jsx" name="submits explicit previous/current implementations and approved contract references" time="0.723102671">
+        </testcase>
+        <testcase classname="src/tests/behavioralCompatibility.test.jsx" name="shows proposals separately and never approves them automatically" time="0.305537132">
+        </testcase>
+        <testcase classname="src/tests/behavioralCompatibility.test.jsx" name="requires independent reviewer acknowledgement and exact fingerprint" time="0.432795432">
+        </testcase>
+        <testcase classname="src/tests/behavioralCompatibility.test.jsx" name="blocks replacement claims for INCOMPATIBLE" time="0.040394613">
+        </testcase>
+        <testcase classname="src/tests/behavioralCompatibility.test.jsx" name="blocks replacement claims for UNVERIFIED" time="0.026346844">
+        </testcase>
+        <testcase classname="src/tests/behavioralCompatibility.test.jsx" name="blocks replacement claims for CONTRACT_MISSING" time="0.038221786">
+        </testcase>
+        <testcase classname="src/tests/behavioralCompatibility.test.jsx" name="limits compatibility claims to tested scope" time="0.023142521">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/boardDrop.test.jsx" timestamp="2026-11-28T13:59:59.157Z" hostname="87889ced4ca8" tests="4" failures="0" errors="0" skipped="0" time="1.773311612">
+        <testcase classname="src/tests/boardDrop.test.jsx" name="registers every column as a drop target, including empty ones" time="0.678600244">
+        </testcase>
+        <testcase classname="src/tests/boardDrop.test.jsx" name="moves the task when it is dropped on an empty column" time="0.384698366">
+        </testcase>
+        <testcase classname="src/tests/boardDrop.test.jsx" name="does nothing when dropped back on its own column" time="0.228470319">
+        </testcase>
+        <testcase classname="src/tests/boardDrop.test.jsx" name="makes the whole card draggable for its assignee only" time="0.458670911">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/ceoAccess.test.jsx" timestamp="2026-11-28T13:59:59.167Z" hostname="87889ced4ca8" tests="9" failures="0" errors="0" skipped="0" time="1.33947417">
+        <testcase classname="src/tests/ceoAccess.test.jsx" name="CR-007 CEO permissions &gt; no longer gives the CEO MANAGE_REPOSITORY_LINK" time="0.007314418">
+        </testcase>
+        <testcase classname="src/tests/ceoAccess.test.jsx" name="CR-007 CEO permissions &gt; no longer gives the CEO MANAGE_TEST_AUTOMATION" time="0.002844024">
+        </testcase>
+        <testcase classname="src/tests/ceoAccess.test.jsx" name="CR-007 CEO permissions &gt; no longer gives the CEO ACCEPT_STORY" time="0.001886674">
+        </testcase>
+        <testcase classname="src/tests/ceoAccess.test.jsx" name="CR-007 CEO permissions &gt; no longer gives the CEO CLEAR_RISK_CACHE" time="0.004592651">
+        </testcase>
+        <testcase classname="src/tests/ceoAccess.test.jsx" name="CR-007 CEO permissions &gt; no longer gives the CEO MANAGE_RISK_CONFIG" time="0.003150451">
+        </testcase>
+        <testcase classname="src/tests/ceoAccess.test.jsx" name="CR-007 CEO permissions &gt; keeps executive rights" time="0.002806429">
+        </testcase>
+        <testcase classname="src/tests/ceoAccess.test.jsx" name="CR-007 Reports page &gt; offers no fake download and links the CEO to live pages" time="0.898993771">
+        </testcase>
+        <testcase classname="src/tests/ceoAccess.test.jsx" name="CR-007 Reports page &gt; sends the CEO to the executive quality page" time="0.227010391">
+        </testcase>
+        <testcase classname="src/tests/ceoAccess.test.jsx" name="CR-007 Reports page &gt; shows only reports whose page the user can open" time="0.15963504">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/codeQualityScope.test.jsx" timestamp="2026-11-28T13:59:59.186Z" hostname="87889ced4ca8" tests="7" failures="0" errors="0" skipped="0" time="7.052242048">
+        <testcase classname="src/tests/codeQualityScope.test.jsx" name="does not present discovery-only snapshots as clean quality analysis" time="0.531475156">
+        </testcase>
+        <testcase classname="src/tests/codeQualityScope.test.jsx" name="shows partial tools and unavailable coverage with recorded findings" time="1.481131812">
+        </testcase>
+        <testcase classname="src/tests/codeQualityScope.test.jsx" name="does not replace retrieval failures with zero findings" time="0.468940705">
+        </testcase>
+        <testcase classname="src/tests/codeQualityScope.test.jsx" name="preserves a measured zero score as distinct from unavailable" time="0.344664795">
+        </testcase>
+        <testcase classname="src/tests/codeQualityScope.test.jsx" name="defaults to whole-repository analysis with branch selector and supports selected-files and PR comparison modes" time="2.653344057">
+        </testcase>
+        <testcase classname="src/tests/codeQualityScope.test.jsx" name="shows PR comparison scope for active/failed runs, legacy scopes, measurement gaps, and PR fetch errors" time="0.789773676">
+        </testcase>
+        <testcase classname="src/tests/codeQualityScope.test.jsx" name="resets purpose_discovery when switching to PR comparison and toggles bare directory chips cleanly" time="0.729504679">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/cqPhase1Report.test.jsx" timestamp="2026-11-28T13:59:59.201Z" hostname="87889ced4ca8" tests="7" failures="0" errors="0" skipped="0" time="0.703049117">
+        <testcase classname="src/tests/cqPhase1Report.test.jsx" name="Phase 1 report: advisory contract &gt; shows the summary, finding-bound suggestions and limitations, with no confidence" time="0.202014827">
+        </testcase>
+        <testcase classname="src/tests/cqPhase1Report.test.jsx" name="Phase 1 report: advisory contract &gt; does not claim the code is clean when there are no suggestions" time="0.035217214">
+        </testcase>
+        <testcase classname="src/tests/cqPhase1Report.test.jsx" name="Phase 1 report: advisory contract &gt; offers a bounded AI-only retry to analysts and updates the report" time="0.273741778">
+        </testcase>
+        <testcase classname="src/tests/cqPhase1Report.test.jsx" name="Phase 1 report: advisory contract &gt; hides the retry from viewers and once the attempt limit is reached" time="0.040933492">
+        </testcase>
+        <testcase classname="src/tests/cqPhase1Report.test.jsx" name="Phase 1 report: advisory contract &gt; labels a partial report with its reasons in words" time="0.035259926">
+        </testcase>
+        <testcase classname="src/tests/cqPhase1Report.test.jsx" name="Phase 1 report: advisory contract &gt; marks a failed report" time="0.022419373">
+        </testcase>
+        <testcase classname="src/tests/cqPhase1Report.test.jsx" name="Phase 1 report: advisory contract &gt; explains the score with effective weights and renormalisation, collapsed by default" time="0.06045188">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/cqPhase1Tabs.test.jsx" timestamp="2026-11-28T13:59:59.216Z" hostname="87889ced4ca8" tests="8" failures="0" errors="0" skipped="0" time="2.712246781">
+        <testcase classname="src/tests/cqPhase1Tabs.test.jsx" name="opens on an overview with the top findings and AI advice before any detail" time="0.556996458">
+        </testcase>
+        <testcase classname="src/tests/cqPhase1Tabs.test.jsx" name="moves between tabs with the arrow keys" time="0.462825429">
+        </testcase>
+        <testcase classname="src/tests/cqPhase1Tabs.test.jsx" name="pages through all findings with an exact total and resets the page on a filter" time="0.827722677">
+        </testcase>
+        <testcase classname="src/tests/cqPhase1Tabs.test.jsx" name="offers the PR change filter on a revision child run" time="0.259922941">
+        </testcase>
+        <testcase classname="src/tests/cqPhase1Tabs.test.jsx" name="keeps the score explanation in Metrics and the AI record in Evidence" time="0.31260202">
+        </testcase>
+        <testcase classname="src/tests/cqPhase1Tabs.test.jsx" name="labels a legacy run without inventing an AI interpretation" time="0.130906374">
+        </testcase>
+        <testcase classname="src/tests/cqPhase1Tabs.test.jsx" name="shows the composite report status in the header, not the per-tool status" time="0.068668762">
+        </testcase>
+        <testcase classname="src/tests/cqPhase1Tabs.test.jsx" name="says a report is incomplete in the header when the AI interpretation is missing" time="0.07770768">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/dashboards.test.jsx" timestamp="2026-11-28T13:59:59.230Z" hostname="87889ced4ca8" tests="15" failures="0" errors="0" skipped="0" time="2.485548327">
+        <testcase classname="src/tests/dashboards.test.jsx" name="chart pieces &gt; splits a whole into parts, prints shares and counts, and names every part" time="0.320437334">
+        </testcase>
+        <testcase classname="src/tests/dashboards.test.jsx" name="chart pieces &gt; shows a tooltip on hover and on keyboard focus" time="0.06406464">
+        </testcase>
+        <testcase classname="src/tests/dashboards.test.jsx" name="chart pieces &gt; says so when there is nothing to chart" time="0.010694586">
+        </testcase>
+        <testcase classname="src/tests/dashboards.test.jsx" name="chart pieces &gt; sorts bars, prints each value and folds the long tail into Other" time="0.076825815">
+        </testcase>
+        <testcase classname="src/tests/dashboards.test.jsx" name="chart pieces &gt; lets a bar open its item" time="0.143793573">
+        </testcase>
+        <testcase classname="src/tests/dashboards.test.jsx" name="chart pieces &gt; labels a meter by state, not colour alone" time="0.101818052">
+        </testcase>
+        <testcase classname="src/tests/dashboards.test.jsx" name="chart pieces &gt; counts dated records into days and keeps a table of the values" time="0.181006656">
+        </testcase>
+        <testcase classname="src/tests/dashboards.test.jsx" name="chart pieces &gt; flags open projects that are past their target end" time="0.083523862">
+        </testcase>
+        <testcase classname="src/tests/dashboards.test.jsx" name="role dashboards &gt; CEO: portfolio health and open risks by project come from execution health" time="0.247056252">
+        </testcase>
+        <testcase classname="src/tests/dashboards.test.jsx" name="role dashboards &gt; PM: schedule, delivery confidence and status counts" time="0.118400458">
+        </testcase>
+        <testcase classname="src/tests/dashboards.test.jsx" name="role dashboards &gt; Lead: review queue by risk and by author" time="0.111582651">
+        </testcase>
+        <testcase classname="src/tests/dashboards.test.jsx" name="role dashboards &gt; Developer: tasks by status include the ones that are neither done, in progress nor blocked" time="0.156044759">
+        </testcase>
+        <testcase classname="src/tests/dashboards.test.jsx" name="role dashboards &gt; QA: daily outcomes, pass rate and coverage from the QA dashboard" time="0.339632351">
+        </testcase>
+        <testcase classname="src/tests/dashboards.test.jsx" name="role dashboards &gt; DevOps shows distinct workflow attempts and links to deployment evidence" time="0.354090704">
+        </testcase>
+        <testcase classname="src/tests/dashboards.test.jsx" name="role dashboards &gt; HR: workforce by role and department, and who is not in a team" time="0.139354792">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/developerAccess.test.jsx" timestamp="2026-11-28T13:59:59.257Z" hostname="87889ced4ca8" tests="11" failures="0" errors="0" skipped="0" time="6.04385092">
+        <testcase classname="src/tests/developerAccess.test.jsx" name="CR-001 page access table &gt; blocks Developer URLs for integration setup, AI Evaluation, Reports and the team list" time="0.007262103">
+        </testcase>
+        <testcase classname="src/tests/developerAccess.test.jsx" name="CR-001 page access table &gt; opens the Developer pages the change request keeps or adds" time="0.002846058">
+        </testcase>
+        <testcase classname="src/tests/developerAccess.test.jsx" name="CR-001 page access table &gt; keeps Reports for the roles that still have it" time="0.001587174">
+        </testcase>
+        <testcase classname="src/tests/developerAccess.test.jsx" name="CR-001 page access table &gt; never lists a role in the menu for a page that role cannot open" time="0.002246866">
+        </testcase>
+        <testcase classname="src/tests/developerAccess.test.jsx" name="CR-001 page access table &gt; guards each page either by permissions or by roles with a named follow-up" time="0.00267212">
+        </testcase>
+        <testcase classname="src/tests/developerAccess.test.jsx" name="CR-001 page access table &gt; keeps every other role on the same permission-guarded pages as before CR-001" time="0.008772542">
+        </testcase>
+        <testcase classname="src/tests/developerAccess.test.jsx" name="CR-001 permission helper &gt; reads only the backend-issued permission list and has no admin shortcut" time="0.001372408">
+        </testcase>
+        <testcase classname="src/tests/developerAccess.test.jsx" name="CR-001 Developer sidebar &gt; links &quot;My Team&quot; to the developer&apos;s own team and offers My Transfers" time="0.816257457">
+        </testcase>
+        <testcase classname="src/tests/developerAccess.test.jsx" name="CR-001 draft stories &gt; lets a Developer propose a draft assigned to themselves without loading the employee list" time="2.193690015">
+        </testcase>
+        <testcase classname="src/tests/developerAccess.test.jsx" name="CR-001 draft stories &gt; shows Accept on drafts only to backlog owners" time="0.878821707">
+        </testcase>
+        <testcase classname="src/tests/developerAccess.test.jsx" name="CR-001 transfer request &gt; files a Developer&apos;s own request with the fields the backend expects" time="2.104972274">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/developerPages.test.jsx" timestamp="2026-11-28T13:59:59.276Z" hostname="87889ced4ca8" tests="4" failures="0" errors="0" skipped="0" time="0.946956859">
+        <testcase classname="src/tests/developerPages.test.jsx" name="CR-001 Developer performance &gt; shows only the developer&apos;s own record, even when the URL asks for someone else" time="0.195588722">
+        </testcase>
+        <testcase classname="src/tests/developerPages.test.jsx" name="CR-001 Pull Requests &gt; offers Sync PR to SYNC_PR holders only" time="0.507704042">
+        </testcase>
+        <testcase classname="src/tests/developerPages.test.jsx" name="CR-001 global search &gt; never offers a Developer a page the router would refuse" time="0.134633258">
+        </testcase>
+        <testcase classname="src/tests/developerPages.test.jsx" name="CR-001 global search &gt; keeps HR&apos;s people pages in search" time="0.077929487">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/devopsAccess.test.jsx" timestamp="2026-11-28T13:59:59.285Z" hostname="87889ced4ca8" tests="6" failures="0" errors="0" skipped="0" time="0.663102586">
+        <testcase classname="src/tests/devopsAccess.test.jsx" name="CR-003 DevOps pages &gt; opens the DevOps pages by permission" time="0.00983722">
+        </testcase>
+        <testcase classname="src/tests/devopsAccess.test.jsx" name="CR-003 DevOps pages &gt; blocks Reports for DevOps" time="0.002714185">
+        </testcase>
+        <testcase classname="src/tests/devopsAccess.test.jsx" name="CR-003 DevOps pages &gt; keeps Pipelines and Deployments for the same roles as before" time="0.004033381">
+        </testcase>
+        <testcase classname="src/tests/devopsAccess.test.jsx" name="CR-003 DevOps pages &gt; gives DevOps CI automation and defect reporting, but only own performance" time="0.002868058">
+        </testcase>
+        <testcase classname="src/tests/devopsAccess.test.jsx" name="CR-003 GitHub Sync actions &gt; shows DevOps the repository link but not Sync PR (Developer-only)" time="0.389482433">
+        </testcase>
+        <testcase classname="src/tests/devopsAccess.test.jsx" name="CR-003 GitHub Sync actions &gt; starts the repository form empty, with no developer filled in" time="0.231817549">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/functionDiscovery.test.jsx" timestamp="2026-11-28T13:59:59.297Z" hostname="87889ced4ca8" tests="6" failures="0" errors="0" skipped="0" time="0.873450225">
+        <testcase classname="src/tests/functionDiscovery.test.jsx" name="shows inferred tasks separately from observations and authoritative requirements" time="0.472028491">
+        </testcase>
+        <testcase classname="src/tests/functionDiscovery.test.jsx" name="keeps unfamiliar functions visible with unknown purpose" time="0.103140064">
+        </testcase>
+        <testcase classname="src/tests/functionDiscovery.test.jsx" name="loads paginated persisted evidence" time="0.168962691">
+        </testcase>
+        <testcase classname="src/tests/functionDiscovery.test.jsx" name="does not request unfinished analysis" time="0.022942377">
+        </testcase>
+        <testcase classname="src/tests/functionDiscovery.test.jsx" name="distinguishes legacy runs without discovery evidence" time="0.034143029">
+        </testcase>
+        <testcase classname="src/tests/functionDiscovery.test.jsx" name="shows retrieval failure without inventing results" time="0.051427895">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/hrAccess.test.jsx" timestamp="2026-11-28T13:59:59.309Z" hostname="87889ced4ca8" tests="5" failures="0" errors="0" skipped="0" time="1.428917509">
+        <testcase classname="src/tests/hrAccess.test.jsx" name="CR-006 HR permissions and pages &gt; lets HR execute transfers and keeps the AI Evaluation page closed" time="0.019239838">
+        </testcase>
+        <testcase classname="src/tests/hrAccess.test.jsx" name="CR-006 transfer HR stages &gt; shows HR Approve at pending_hr_validation and sends PATCH" time="0.78075473">
+        </testcase>
+        <testcase classname="src/tests/hrAccess.test.jsx" name="CR-006 transfer HR stages &gt; shows HR Approve at pending_hr_review and sends PATCH" time="0.28892488">
+        </testcase>
+        <testcase classname="src/tests/hrAccess.test.jsx" name="CR-006 transfer HR stages &gt; sends the flag field the backend requires" time="0.228981894">
+        </testcase>
+        <testcase classname="src/tests/hrAccess.test.jsx" name="CR-006 transfer HR stages &gt; shows HR no HR buttons at a manager stage" time="0.068569754">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/hrDesignations.test.jsx" timestamp="2026-11-28T13:59:59.322Z" hostname="87889ced4ca8" tests="5" failures="0" errors="0" skipped="0" time="1.839832063">
+        <testcase classname="src/tests/hrDesignations.test.jsx" name="CR-009 designation rights and labels &gt; lets admins assign designations, not base HR" time="0.010321137">
+        </testcase>
+        <testcase classname="src/tests/hrDesignations.test.jsx" name="CR-009 designation rights and labels &gt; shows readable names and leaves other text alone" time="0.005254297">
+        </testcase>
+        <testcase classname="src/tests/hrDesignations.test.jsx" name="CR-009 Employees page &gt; shows the designation in the list" time="0.442605965">
+        </testcase>
+        <testcase classname="src/tests/hrDesignations.test.jsx" name="CR-009 Employees page &gt; lets an admin assign a designation and sends only that change" time="0.754599385">
+        </testcase>
+        <testcase classname="src/tests/hrDesignations.test.jsx" name="CR-009 Employees page &gt; shows base HR the designation read-only and never sends it" time="0.581775411">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/incidentTriage.test.jsx" timestamp="2026-11-28T13:59:59.335Z" hostname="87889ced4ca8" tests="6" failures="0" errors="0" skipped="0" time="2.228197719">
+        <testcase classname="src/tests/incidentTriage.test.jsx" name="CR-014 triage rights &gt; belongs to DevOps, Lead and PM" time="0.015059623">
+        </testcase>
+        <testcase classname="src/tests/incidentTriage.test.jsx" name="CR-014 incident detail &gt; offers only the next allowed step and sends it" time="0.782621881">
+        </testcase>
+        <testcase classname="src/tests/incidentTriage.test.jsx" name="CR-014 incident detail &gt; needs a resolution summary before resolving" time="0.549920219">
+        </testcase>
+        <testcase classname="src/tests/incidentTriage.test.jsx" name="CR-014 incident detail &gt; needs a post-incident review to close a high incident" time="0.517830969">
+        </testcase>
+        <testcase classname="src/tests/incidentTriage.test.jsx" name="CR-014 incident detail &gt; is read-only for viewers and shows the timeline" time="0.040156097">
+        </testcase>
+        <testcase classname="src/tests/incidentTriage.test.jsx" name="CR-014 incident detail &gt; shows the backend reason when a change is refused" time="0.303066103">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/leadAccess.test.jsx" timestamp="2026-11-28T13:59:59.348Z" hostname="87889ced4ca8" tests="5" failures="0" errors="0" skipped="0" time="0.860778231">
+        <testcase classname="src/tests/leadAccess.test.jsx" name="CR-004 Lead pages &gt; puts Transfer Requests in the Lead menu and blocks Reports" time="0.00946738">
+        </testcase>
+        <testcase classname="src/tests/leadAccess.test.jsx" name="CR-004 Lead pages &gt; lets Leads create sprints and use the converted Lead permissions" time="0.00428826">
+        </testcase>
+        <testcase classname="src/tests/leadAccess.test.jsx" name="CR-004 transfer approvals &gt; shows Approve to the current manager at the release stage and sends PATCH" time="0.732845524">
+        </testcase>
+        <testcase classname="src/tests/leadAccess.test.jsx" name="CR-004 transfer approvals &gt; hides Approve from a Lead whose stage it is not" time="0.085712508">
+        </testcase>
+        <testcase classname="src/tests/leadAccess.test.jsx" name="CR-004 transfer approvals &gt; uses PATCH for every transfer action" time="0.004657091">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/loginPage.test.jsx" timestamp="2026-11-28T13:59:59.358Z" hostname="87889ced4ca8" tests="10" failures="0" errors="0" skipped="0" time="8.020044995">
+        <testcase classname="src/tests/loginPage.test.jsx" name="CR-016 sign-in page &gt; shows one form with the ID field and both passwords, and no role list or sign-up" time="0.718796393">
+        </testcase>
+        <testcase classname="src/tests/loginPage.test.jsx" name="CR-016 sign-in page &gt; sends the ID and both passwords, then goes to the home page" time="1.775617531">
+        </testcase>
+        <testcase classname="src/tests/loginPage.test.jsx" name="CR-016 sign-in page &gt; returns to the page the person asked for" time="1.142363728">
+        </testcase>
+        <testcase classname="src/tests/loginPage.test.jsx" name="CR-016 sign-in page &gt; asks for every field before calling the server" time="0.822634605">
+        </testcase>
+        <testcase classname="src/tests/loginPage.test.jsx" name="CR-016 sign-in page &gt; gives one message for any failure and clears both passwords" time="0.993896231">
+        </testcase>
+        <testcase classname="src/tests/loginPage.test.jsx" name="CR-016 sign-in page &gt; explains rate limiting and unreachable servers" time="1.559393389">
+        </testcase>
+        <testcase classname="src/tests/loginPage.test.jsx" name="CR-016 sign-in page &gt; tells people when their session ended" time="0.075312986">
+        </testcase>
+        <testcase classname="src/tests/loginPage.test.jsx" name="CR-016 sign-in page &gt; has the brand panel, help, and a working theme switch" time="0.168388561">
+        </testcase>
+        <testcase classname="src/tests/loginPage.test.jsx" name="CR-016 sign-in page &gt; sends people who are already signed in to the home page" time="0.012358104">
+        </testcase>
+        <testcase classname="src/tests/loginPage.test.jsx" name="API error messages &gt; turns validation lists into readable text" time="0.722140835">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/noRoleChecks.test.js" timestamp="2026-11-28T13:59:59.376Z" hostname="87889ced4ca8" tests="1" failures="0" errors="0" skipped="0" time="3.708626854">
+        <testcase classname="src/tests/noRoleChecks.test.js" name="frontend access decisions use permissions &gt; has no role-name checks on the signed-in user" time="3.655736318">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/pmAccess.test.jsx" timestamp="2026-11-28T13:59:59.381Z" hostname="87889ced4ca8" tests="4" failures="0" errors="0" skipped="0" time="1.252304958">
+        <testcase classname="src/tests/pmAccess.test.jsx" name="CR-005 / CR-015 transfer management stage &gt; no longer shows PMs Approve at the management stage (CR-015 D1-A)" time="0.520594999">
+        </testcase>
+        <testcase classname="src/tests/pmAccess.test.jsx" name="CR-005 / CR-015 transfer management stage &gt; shows the CEO Approve at the management stage and sends PATCH" time="0.375182541">
+        </testcase>
+        <testcase classname="src/tests/pmAccess.test.jsx" name="CR-005 / CR-015 transfer management stage &gt; never shows PMs the Execute button (HR-only on the backend)" time="0.088273361">
+        </testcase>
+        <testcase classname="src/tests/pmAccess.test.jsx" name="CR-005 / CR-015 transfer management stage &gt; shows Execute to HR, not the CEO, for an approved transfer (CR-015)" time="0.236206017">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/postLoginRouting.test.jsx" timestamp="2026-11-28T13:59:59.388Z" hostname="87889ced4ca8" tests="37" failures="0" errors="0" skipped="0" time="14.998670037">
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="&quot;/dashboard&quot; is role-aware &gt; DEVELOPER opening /dashboard lands on their own dashboard" time="0.155092219">
+        </testcase>
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="&quot;/dashboard&quot; is role-aware &gt; LEAD opening /dashboard lands on their own dashboard" time="0.032768299">
+        </testcase>
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="&quot;/dashboard&quot; is role-aware &gt; PM opening /dashboard lands on their own dashboard" time="0.032376359">
+        </testcase>
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="&quot;/dashboard&quot; is role-aware &gt; QA opening /dashboard lands on their own dashboard" time="0.026773656">
+        </testcase>
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="&quot;/dashboard&quot; is role-aware &gt; DEVOPS opening /dashboard lands on their own dashboard" time="0.028844335">
+        </testcase>
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="&quot;/dashboard&quot; is role-aware &gt; HR opening /dashboard lands on their own dashboard" time="0.022323851">
+        </testcase>
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="&quot;/dashboard&quot; is role-aware &gt; CEO opening /dashboard lands on their own dashboard" time="0.016359674">
+        </testcase>
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="&quot;/dashboard&quot; is role-aware &gt; DEVELOPER signing in after opening /dashboard lands on their own dashboard" time="1.539905733">
+        </testcase>
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="&quot;/dashboard&quot; is role-aware &gt; LEAD signing in after opening /dashboard lands on their own dashboard" time="1.209773059">
+        </testcase>
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="&quot;/dashboard&quot; is role-aware &gt; PM signing in after opening /dashboard lands on their own dashboard" time="1.014856761">
+        </testcase>
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="&quot;/dashboard&quot; is role-aware &gt; QA signing in after opening /dashboard lands on their own dashboard" time="0.820577119">
+        </testcase>
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="&quot;/dashboard&quot; is role-aware &gt; DEVOPS signing in after opening /dashboard lands on their own dashboard" time="0.831086068">
+        </testcase>
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="&quot;/dashboard&quot; is role-aware &gt; HR signing in after opening /dashboard lands on their own dashboard" time="0.832131801">
+        </testcase>
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="&quot;/dashboard&quot; is role-aware &gt; CEO signing in after opening /dashboard lands on their own dashboard" time="1.245120238">
+        </testcase>
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="&quot;/dashboard&quot; is role-aware &gt; signed-out visitors to /dashboard are sent to sign in" time="0.09860566">
+        </testcase>
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="&quot;/dashboard&quot; is role-aware &gt; an unrecognised role gets &quot;not found&quot;, not another role&apos;s dashboard" time="0.025334096">
+        </testcase>
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="&quot;/dashboard&quot; is role-aware &gt; homePath covers exactly the seven roles" time="0.002903264">
+        </testcase>
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="return paths after sign-in &gt; keeps a valid protected page with its query string" time="0.950470895">
+        </testcase>
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="return paths after sign-in &gt; drops an unsafe destination (protocol-relative)" time="0.001199296">
+        </testcase>
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="return paths after sign-in &gt; drops an unsafe destination (backslash host)" time="0.00070224">
+        </testcase>
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="return paths after sign-in &gt; drops an unsafe destination (encoded slashes)" time="0.000799558">
+        </testcase>
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="return paths after sign-in &gt; drops an unsafe destination (absolute URL)" time="0.000524932">
+        </testcase>
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="return paths after sign-in &gt; drops an unsafe destination (javascript URL)" time="0.000474721">
+        </testcase>
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="return paths after sign-in &gt; drops an unsafe destination (parent segments)" time="0.000472653">
+        </testcase>
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="return paths after sign-in &gt; drops an unsafe destination (control character)" time="0.001273626">
+        </testcase>
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="return paths after sign-in &gt; drops an unsafe destination (bad encoding)" time="0.00120113">
+        </testcase>
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="return paths after sign-in &gt; drops an unsafe destination (sign-in page)" time="0.000731586">
+        </testcase>
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="return paths after sign-in &gt; drops an unsafe destination (setup page)" time="0.000648177">
+        </testcase>
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="return paths after sign-in &gt; drops an unsafe destination (missing)" time="0.000625945">
+        </testcase>
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="return paths after sign-in &gt; drops an unsafe destination (not a string)" time="0.001474038">
+        </testcase>
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="return paths after sign-in &gt; drops a query string that is not a query string" time="0.001073161">
+        </testcase>
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="return paths after sign-in &gt; an unsafe destination after sign-in still lands on the role dashboard" time="0.893510359">
+        </testcase>
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="return paths cannot bypass role access &gt; DEVELOPER returning to /ceo/dashboard is sent to their own dashboard" time="1.080471232">
+        </testcase>
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="return paths cannot bypass role access &gt; QA returning to /hr/dashboard is sent to their own dashboard" time="0.946284248">
+        </testcase>
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="return paths cannot bypass role access &gt; HR returning to /developer/dashboard is sent to their own dashboard" time="0.973092116">
+        </testcase>
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="return paths cannot bypass role access &gt; DEVOPS returning to /lead/dashboard is sent to their own dashboard" time="0.990463837">
+        </testcase>
+        <testcase classname="src/tests/postLoginRouting.test.jsx" name="return paths cannot bypass role access &gt; a role allowed on a shared page keeps it (LEAD on the QA dashboard)" time="1.187774282">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/postLoginRoutingAppRoutes.test.jsx" timestamp="2026-11-28T13:59:59.457Z" hostname="87889ced4ca8" tests="7" failures="0" errors="0" skipped="0" time="0.35233946">
+        <testcase classname="src/tests/postLoginRoutingAppRoutes.test.jsx" name="AppRoutes: /dashboard &gt; DEVELOPER gets their own dashboard, not 404" time="0.144456724">
+        </testcase>
+        <testcase classname="src/tests/postLoginRoutingAppRoutes.test.jsx" name="AppRoutes: /dashboard &gt; LEAD gets their own dashboard, not 404" time="0.033045895">
+        </testcase>
+        <testcase classname="src/tests/postLoginRoutingAppRoutes.test.jsx" name="AppRoutes: /dashboard &gt; PM gets their own dashboard, not 404" time="0.030841669">
+        </testcase>
+        <testcase classname="src/tests/postLoginRoutingAppRoutes.test.jsx" name="AppRoutes: /dashboard &gt; QA gets their own dashboard, not 404" time="0.037438039">
+        </testcase>
+        <testcase classname="src/tests/postLoginRoutingAppRoutes.test.jsx" name="AppRoutes: /dashboard &gt; DEVOPS gets their own dashboard, not 404" time="0.034793739">
+        </testcase>
+        <testcase classname="src/tests/postLoginRoutingAppRoutes.test.jsx" name="AppRoutes: /dashboard &gt; HR gets their own dashboard, not 404" time="0.03079083">
+        </testcase>
+        <testcase classname="src/tests/postLoginRoutingAppRoutes.test.jsx" name="AppRoutes: /dashboard &gt; CEO gets their own dashboard, not 404" time="0.028083744">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/prAlgorithmIntelligence.test.jsx" timestamp="2026-11-28T13:59:59.470Z" hostname="87889ced4ca8" tests="25" failures="0" errors="0" skipped="0" time="2.157346859">
+        <testcase classname="src/tests/prAlgorithmIntelligence.test.jsx" name="loads authorized connected project findings without a project ID field" time="0.168241729">
+        </testcase>
+        <testcase classname="src/tests/prAlgorithmIntelligence.test.jsx" name="scopes a PR view using its existing identity" time="0.02757152">
+        </testcase>
+        <testcase classname="src/tests/prAlgorithmIntelligence.test.jsx" name="reports pending honestly" time="0.058322576">
+        </testcase>
+        <testcase classname="src/tests/prAlgorithmIntelligence.test.jsx" name="reports analyzing honestly" time="0.041923626">
+        </testcase>
+        <testcase classname="src/tests/prAlgorithmIntelligence.test.jsx" name="reports benchmarking honestly" time="0.038131219">
+        </testcase>
+        <testcase classname="src/tests/prAlgorithmIntelligence.test.jsx" name="reports completed honestly" time="0.025273319">
+        </testcase>
+        <testcase classname="src/tests/prAlgorithmIntelligence.test.jsx" name="reports insufficient_evidence honestly" time="0.026066804">
+        </testcase>
+        <testcase classname="src/tests/prAlgorithmIntelligence.test.jsx" name="reports unsupported honestly" time="0.046104041">
+        </testcase>
+        <testcase classname="src/tests/prAlgorithmIntelligence.test.jsx" name="reports failed honestly" time="0.062436353">
+        </testcase>
+        <testcase classname="src/tests/prAlgorithmIntelligence.test.jsx" name="marks superseded revisions as historical and retains missing-contract evidence" time="0.038443921">
+        </testcase>
+        <testcase classname="src/tests/prAlgorithmIntelligence.test.jsx" name="loads isolated comparison evidence only when the developer inspects a result" time="0.344603914">
+        </testcase>
+        <testcase classname="src/tests/prAlgorithmIntelligence.test.jsx" name="shows measured deltas only with eligible comparable metrics" time="0.025658375">
+        </testcase>
+        <testcase classname="src/tests/prAlgorithmIntelligence.test.jsx" name="does not compute deltas when the decision reports incomparable methodologies" time="0.01051883">
+        </testcase>
+        <testcase classname="src/tests/prAlgorithmIntelligence.test.jsx" name="provides working navigation from a PR function to its existing discovery snapshots" time="0.144966722">
+        </testcase>
+        <testcase classname="src/tests/prAlgorithmIntelligence.test.jsx" name="does not display cached successful findings after project access is refused" time="0.173458912">
+        </testcase>
+        <testcase classname="src/tests/prAlgorithmIntelligence.test.jsx" name="does not show a cached comparison after its evidence request is refused" time="0.168375687">
+        </testcase>
+        <testcase classname="src/tests/prAlgorithmIntelligence.test.jsx" name="does not compare tradeoff-only measurements from different runtimes" time="0.007685847">
+        </testcase>
+        <testcase classname="src/tests/prAlgorithmIntelligence.test.jsx" name="reports mode, classification and an explicit static bound for every analysed function" time="0.076661471">
+        </testcase>
+        <testcase classname="src/tests/prAlgorithmIntelligence.test.jsx" name="states plainly when no bound could be established instead of showing an empty value" time="0.074233714">
+        </testcase>
+        <testcase classname="src/tests/prAlgorithmIntelligence.test.jsx" name="groups static test evidence by asserting file rather than merging it into a count" time="0.097658154">
+        </testcase>
+        <testcase classname="src/tests/prAlgorithmIntelligence.test.jsx" name="shows previous and current findings side by side when a predecessor exists" time="0.206302807">
+        </testcase>
+        <testcase classname="src/tests/prAlgorithmIntelligence.test.jsx" name="says so when a predecessor exists but its own static analysis is missing" time="0.108109408">
+        </testcase>
+        <testcase classname="src/tests/prAlgorithmIntelligence.test.jsx" name="distinguishes an analysis with no comparable predecessor from an unsupported run" time="0.076181154">
+        </testcase>
+        <testcase classname="src/tests/prAlgorithmIntelligence.test.jsx" name="does not render an artificial comparison table for a standalone algorithm" time="0.081580479">
+        </testcase>
+        <testcase classname="src/tests/prAlgorithmIntelligence.test.jsx" name="does not show measured comparison for a standalone candidate" time="0.007463436">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/projectMembers.test.jsx" timestamp="2026-11-28T13:59:59.516Z" hostname="87889ced4ca8" tests="3" failures="0" errors="0" skipped="0" time="1.389977537">
+        <testcase classname="src/tests/projectMembers.test.jsx" name="CR-013 Members panel &gt; lets a manager add and remove assigned members" time="1.046810934">
+        </testcase>
+        <testcase classname="src/tests/projectMembers.test.jsx" name="CR-013 Members panel &gt; is read-only for people who cannot manage the project" time="0.06376771">
+        </testcase>
+        <testcase classname="src/tests/projectMembers.test.jsx" name="CR-013 Members panel &gt; shows the backend reason when a change is refused" time="0.24619975">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/qaAccess.test.jsx" timestamp="2026-11-28T13:59:59.523Z" hostname="87889ced4ca8" tests="8" failures="0" errors="0" skipped="0" time="1.666733271">
+        <testcase classname="src/tests/qaAccess.test.jsx" name="CR-002 QA pages &gt; opens the QA-owned pages by permission" time="0.02192255">
+        </testcase>
+        <testcase classname="src/tests/qaAccess.test.jsx" name="CR-002 QA pages &gt; shows the Board in the QA menu and blocks Reports" time="0.003540996">
+        </testcase>
+        <testcase classname="src/tests/qaAccess.test.jsx" name="CR-002 QA pages &gt; keeps Tests a QA-only page and Bugs for the six delivery roles" time="0.004230987">
+        </testcase>
+        <testcase classname="src/tests/qaAccess.test.jsx" name="CR-002 sign-off rule (tasks and board) &gt; lets QA act on work in Review only" time="0.002718512">
+        </testcase>
+        <testcase classname="src/tests/qaAccess.test.jsx" name="CR-002 sign-off rule (tasks and board) &gt; does not give developers sign-off on other people&apos;s work" time="0.001906472">
+        </testcase>
+        <testcase classname="src/tests/qaAccess.test.jsx" name="CR-002 story sign-off &gt; shows Pass and Fail on stories in Review to QA, and sends the right status" time="1.153868327">
+        </testcase>
+        <testcase classname="src/tests/qaAccess.test.jsx" name="CR-002 story sign-off &gt; does not show Pass or Fail to developers" time="0.269495345">
+        </testcase>
+        <testcase classname="src/tests/qaAccess.test.jsx" name="CR-002 project pull requests &gt; lists the PRs of the tester&apos;s project instead of an empty &quot;my PRs&quot;" time="0.162069042">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/qaCiConfigKeys.test.jsx" timestamp="2026-11-28T13:59:59.538Z" hostname="87889ced4ca8" tests="4" failures="0" errors="0" skipped="0" time="1.443091259">
+        <testcase classname="src/tests/qaCiConfigKeys.test.jsx" name="CI configuration keys &gt; a record without a branch renders with no key warning and no Disable button" time="0.814798718">
+        </testcase>
+        <testcase classname="src/tests/qaCiConfigKeys.test.jsx" name="CI configuration keys &gt; repeated branch values render as separate rows with no key warning" time="0.357822623">
+        </testcase>
+        <testcase classname="src/tests/qaCiConfigKeys.test.jsx" name="CI configuration keys &gt; records without config_id, branch or repository still get unique keys" time="0.233535775">
+        </testcase>
+        <testcase classname="src/tests/qaCiConfigKeys.test.jsx" name="CI configuration keys &gt; ciConfigKey prefers the record id and stays unique without it" time="0.005080055">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/reportsDownload.test.jsx" timestamp="2026-11-28T13:59:59.546Z" hostname="87889ced4ca8" tests="3" failures="0" errors="0" skipped="0" time="1.872887526">
+        <testcase classname="src/tests/reportsDownload.test.jsx" name="CR-011 Reports page &gt; opens for export holders only" time="0.007196499">
+        </testcase>
+        <testcase classname="src/tests/reportsDownload.test.jsx" name="CR-011 Reports page &gt; offers downloads only for reports the backend lists, after a purpose" time="1.347514432">
+        </testcase>
+        <testcase classname="src/tests/reportsDownload.test.jsx" name="CR-011 Reports page &gt; shows the backend reason when a download is refused" time="0.504933719">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/requirementDiscovery.test.jsx" timestamp="2026-11-28T13:59:59.554Z" hostname="87889ced4ca8" tests="5" failures="0" errors="0" skipped="0" time="1.320994436">
+        <testcase classname="src/tests/requirementDiscovery.test.jsx" name="keeps established requirements, suggestions, observations and unknowns separate" time="0.204001311">
+        </testcase>
+        <testcase classname="src/tests/requirementDiscovery.test.jsx" name="discovers project policy without requiring a complete specification" time="0.536056654">
+        </testcase>
+        <testcase classname="src/tests/requirementDiscovery.test.jsx" name="rejects malformed optional context before sending a request" time="0.159592417">
+        </testcase>
+        <testcase classname="src/tests/requirementDiscovery.test.jsx" name="requires independent acknowledgement before approving an exact revision" time="0.368870731">
+        </testcase>
+        <testcase classname="src/tests/requirementDiscovery.test.jsx" name="shows explicit conflicts without resolving them by source order" time="0.027077097">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/setup.test.js" timestamp="2026-11-28T13:59:59.565Z" hostname="87889ced4ca8" tests="4" failures="0" errors="0" skipped="0" time="0.019839236">
+        <testcase classname="src/tests/setup.test.js" name="Testing Infrastructure &gt; should run basic tests" time="0.003831113">
+        </testcase>
+        <testcase classname="src/tests/setup.test.js" name="Testing Infrastructure &gt; should have access to jsdom" time="0.001204481">
+        </testcase>
+        <testcase classname="src/tests/setup.test.js" name="Testing Infrastructure &gt; should have matchMedia mock" time="0.001103892">
+        </testcase>
+        <testcase classname="src/tests/setup.test.js" name="Testing Infrastructure &gt; should have IntersectionObserver mock" time="0.00094186">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/setupPage.test.jsx" timestamp="2026-11-28T13:59:59.573Z" hostname="87889ced4ca8" tests="3" failures="0" errors="0" skipped="0" time="4.817171471">
+        <testcase classname="src/tests/setupPage.test.jsx" name="CR-012 Setup page &gt; sends both accounts in one request" time="3.259555106">
+        </testcase>
+        <testcase classname="src/tests/setupPage.test.jsx" name="CR-012 Setup page &gt; has no built-in demo names" time="0.04009532">
+        </testcase>
+        <testcase classname="src/tests/setupPage.test.jsx" name="CR-012 Setup page &gt; shows the backend reason when setup is refused" time="1.497501484">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/sprintStatus.test.jsx" timestamp="2026-11-28T13:59:59.580Z" hostname="87889ced4ca8" tests="8" failures="0" errors="0" skipped="0" time="2.43327302">
+        <testcase classname="src/tests/sprintStatus.test.jsx" name="lets the PM start a planning sprint" time="0.813207341">
+        </testcase>
+        <testcase classname="src/tests/sprintStatus.test.jsx" name="asks before completing an active sprint" time="0.515264743">
+        </testcase>
+        <testcase classname="src/tests/sprintStatus.test.jsx" name="shows why a start was refused" time="0.291139425">
+        </testcase>
+        <testcase classname="src/tests/sprintStatus.test.jsx" name="shows no sprint controls to CEO" time="0.171755149">
+        </testcase>
+        <testcase classname="src/tests/sprintStatus.test.jsx" name="shows no sprint controls to HR" time="0.170482502">
+        </testcase>
+        <testcase classname="src/tests/sprintStatus.test.jsx" name="shows no sprint controls to DEVELOPER" time="0.1378065">
+        </testcase>
+        <testcase classname="src/tests/sprintStatus.test.jsx" name="shows no sprint controls to QA" time="0.141041651">
+        </testcase>
+        <testcase classname="src/tests/sprintStatus.test.jsx" name="shows no sprint controls to DEVOPS" time="0.162994965">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/teamAddMember.test.jsx" timestamp="2026-11-28T13:59:59.596Z" hostname="87889ced4ca8" tests="18" failures="0" errors="0" skipped="0" time="3.026316628">
+        <testcase classname="src/tests/teamAddMember.test.jsx" name="lets an admin add an employee who has no team" time="1.393246662">
+        </testcase>
+        <testcase classname="src/tests/teamAddMember.test.jsx" name="shows the server message when adding fails" time="0.473373113">
+        </testcase>
+        <testcase classname="src/tests/teamAddMember.test.jsx" name="explains when nobody is free to add" time="0.259694737">
+        </testcase>
+        <testcase classname="src/tests/teamAddMember.test.jsx" name="hides the button from a non-admin CEO" time="0.177579544">
+        </testcase>
+        <testcase classname="src/tests/teamAddMember.test.jsx" name="hides the button from a non-admin PM" time="0.114365248">
+        </testcase>
+        <testcase classname="src/tests/teamAddMember.test.jsx" name="hides the button from a non-admin LEAD" time="0.10584182">
+        </testcase>
+        <testcase classname="src/tests/teamAddMember.test.jsx" name="hides the button from a non-admin DEVELOPER" time="0.055844952">
+        </testcase>
+        <testcase classname="src/tests/teamAddMember.test.jsx" name="hides the button from a non-admin QA" time="0.139119054">
+        </testcase>
+        <testcase classname="src/tests/teamAddMember.test.jsx" name="hides the button from a non-admin DEVOPS" time="0.117065349">
+        </testcase>
+        <testcase classname="src/tests/teamAddMember.test.jsx" name="hides the button from a non-admin HR" time="0.163269482">
+        </testcase>
+        <testcase classname="src/tests/teamAddMember.test.jsx" name="lets a CEO open the team page, as the backend does" time="0.00220635">
+        </testcase>
+        <testcase classname="src/tests/teamAddMember.test.jsx" name="lets a HR open the team page, as the backend does" time="0.001185558">
+        </testcase>
+        <testcase classname="src/tests/teamAddMember.test.jsx" name="lets a PM open the team page, as the backend does" time="0.001438339">
+        </testcase>
+        <testcase classname="src/tests/teamAddMember.test.jsx" name="lets a LEAD open the team page, as the backend does" time="0.000900016">
+        </testcase>
+        <testcase classname="src/tests/teamAddMember.test.jsx" name="lets a DEVELOPER open the team page, as the backend does" time="0.001071543">
+        </testcase>
+        <testcase classname="src/tests/teamAddMember.test.jsx" name="lets a QA open the team page, as the backend does" time="0.001008547">
+        </testcase>
+        <testcase classname="src/tests/teamAddMember.test.jsx" name="lets a DEVOPS open the team page, as the backend does" time="0.000849034">
+        </testcase>
+        <testcase classname="src/tests/teamAddMember.test.jsx" name="lets a DevOps admin open a team to add members" time="0.001128276">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/tests/testingIntegration.test.jsx" timestamp="2026-11-28T13:59:59.628Z" hostname="87889ced4ca8" tests="4" failures="0" errors="0" skipped="0" time="0.704389747">
+        <testcase classname="src/tests/testingIntegration.test.jsx" name="testing history integration boundaries &gt; does not fetch assigned observations through a forbidden feedback route" time="0.107763796">
+        </testcase>
+        <testcase classname="src/tests/testingIntegration.test.jsx" name="testing history integration boundaries &gt; retains the assigned-review workflow for an authorized reviewer" time="0.32464027">
+        </testcase>
+        <testcase classname="src/tests/testingIntegration.test.jsx" name="testing history integration boundaries &gt; does not broaden PM individual performance access through the restored view" time="0.198597109">
+        </testcase>
+        <testcase classname="src/tests/testingIntegration.test.jsx" name="testing history integration boundaries &gt; uses authoritative assessment metadata rather than a legacy numerical value" time="0.057985147">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/utils/performanceScoring.test.js" timestamp="2026-11-28T13:59:59.638Z" hostname="87889ced4ca8" tests="5" failures="0" errors="0" skipped="0" time="0.028862495">
+        <testcase classname="src/utils/performanceScoring.test.js" name="score authority presentation &gt; preserves historical zero and labels it unverified" time="0.00666002">
+        </testcase>
+        <testcase classname="src/utils/performanceScoring.test.js" name="score authority presentation &gt; never reuses an old score while a canonical assessment is pending or disputed" time="0.00207167">
+        </testcase>
+        <testcase classname="src/utils/performanceScoring.test.js" name="score authority presentation &gt; requires an explicit approved number and preserves provisional status" time="0.0032353">
+        </testcase>
+        <testcase classname="src/utils/performanceScoring.test.js" name="score authority presentation &gt; rejects nonfinite, string, Boolean and out-of-range score values" time="0.001826031">
+        </testcase>
+        <testcase classname="src/utils/performanceScoring.test.js" name="score authority presentation &gt; never promotes an explicitly legacy record with conflicting approval fields" time="0.001027937">
+        </testcase>
+    </testsuite>
+</testsuites>

@@ -121,6 +121,14 @@ Nothing here is a PASS unless the row's own evidence says so. Historical results
 - **Backend suite at `5b9552f`:** 4643 passed, 0 failed, 123 skipped (RCPT-W1-23). Evidence outputs byte-identical (RCPT-W1-24).
 - **Rows moved to PASS (mode U):** SEM-09. I-14 re-verified at `5b9552f`.
 
+### Checkpoint W1-m, `101ed68`
+- **Scope (SEM-10, I-13):** frontend CI root cause, reproduced with the `ci/run_tests.sh` command (`npx vitest run --reporter=junit`) on Linux `node:22.14.0-bookworm-slim` after `npm ci`. Dependencies are in a Docker volume, not the worktree.
+  - **Before (`7bd715b`):** 513 tests, 0 failures, exit 0. Stderr has `Error: Not implemented: navigation (except hash changes)` from a JSDOM link-click timer (RCPT-W1-25). The historical exit 1 does not reproduce.
+  - **Root cause:** the Reports download test let `saveBlob` click a temporary `blob:` download link, which JSDOM cannot navigate. Browsers download normally. The test also never asserted the saved file.
+  - **Fix:** the test captures the anchor click and asserts one click, the blob URL, the `delivery_risk_YYYY-MM-DD.csv` name, link removal and URL revocation (DEF-W1-38). No production change.
+- **After (`101ed68`, RCPT-W1-26):** Vitest 513/0/0, exit 0, empty stderr. `npm run lint` exits 0 (0 errors, 23 pre-existing warnings). `vite build` exits 0.
+- **Rows moved to PASS (mode U):** SEM-10, I-13. Limitation: the historical CI log is unavailable (EXT-02), and a real CI run needs EXT-03.
+
 ### Independent golden run (`evidence/w1_goldens/`)
 
 Sources are written per language for this check. Verdicts compare exponent maps, not strings.
@@ -153,7 +161,7 @@ Remaining abstentions:
 
 ### Open in W1 (next actions, in order)
 1. **Live W1 verification:** rebuild the API image from the candidate and run Algorithm Intelligence on a real PR in the disposable stack. Blocked by EXT-02 (and EXT-04 for the AI path).
-2. **Remaining W1 rows:** SEM-07, SEM-10, SEM-11, SEM-12, and the AL/AL2 golden rows.
+2. **Remaining W1 rows:** SEM-07, SEM-11, SEM-12, and the AL/AL2 golden rows.
 
 ## Not started in this checkpoint
 - G1: Phase 1 blockers. BASE-06 and CQ-27 need the owner (EXT-01). CQ-50 needs a read-only token on the machine (EXT-02). CQ-48 is local work, still to do.

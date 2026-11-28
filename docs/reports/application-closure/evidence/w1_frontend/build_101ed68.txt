@@ -1,0 +1,125 @@
+vite v8.2.4 building client environment for production...
+transforming...
+✓ 2086 modules transformed.
+
+(!) outDir /tmp/dist is not inside project root and will not be emptied.
+Use --emptyOutDir to override.
+
+rendering chunks...
+computing gzip size...
+../../tmp/dist/index.html                                           0.62 kB │ gzip:   0.35 kB
+../../tmp/dist/assets/ReleaseManagementPage-Bc2Gs3hT.css            0.85 kB │ gzip:   0.41 kB
+../../tmp/dist/assets/TasksPage-DC_VwxE2.css                        1.11 kB │ gzip:   0.50 kB
+../../tmp/dist/assets/scoring-_hBMLZEs.css                          1.45 kB │ gzip:   0.60 kB
+../../tmp/dist/assets/AlgorithmIntelligencePage-S8FQKqyJ.css        2.36 kB │ gzip:   0.82 kB
+../../tmp/dist/assets/LoginPage-BGkDCDEF.css                        5.13 kB │ gzip:   1.43 kB
+../../tmp/dist/assets/CodeQuality-CpF0qqu_.css                      5.32 kB │ gzip:   1.36 kB
+../../tmp/dist/assets/Dashboard-BJXiZweI.css                        7.47 kB │ gzip:   2.02 kB
+../../tmp/dist/assets/index-h2Jp69fB.css                           16.92 kB │ gzip:   4.41 kB
+../../tmp/dist/assets/useSessionScope-M8In9zIt.js                   0.13 kB │ gzip:   0.14 kB
+../../tmp/dist/assets/plus-CcZRPxFM.js                              0.14 kB │ gzip:   0.14 kB
+../../tmp/dist/assets/arrow-left-D8X0rKXV.js                        0.15 kB │ gzip:   0.15 kB
+../../tmp/dist/assets/circle-check-BQ8IdnLj.js                      0.17 kB │ gzip:   0.16 kB
+../../tmp/dist/assets/play-BXpZrrIq.js                              0.18 kB │ gzip:   0.17 kB
+../../tmp/dist/assets/PermissionGuard-DbQ28MuV.js                   0.18 kB │ gzip:   0.16 kB
+../../tmp/dist/assets/PipelinesPage-CuZU6UQZ.js                     0.19 kB │ gzip:   0.17 kB
+../../tmp/dist/assets/DeploymentsPage-CG2fDEf_.js                   0.19 kB │ gzip:   0.17 kB
+../../tmp/dist/assets/circle-x-CjPz5tYd.js                          0.19 kB │ gzip:   0.17 kB
+../../tmp/dist/assets/formatters-nQAJDuSn.js                        0.21 kB │ gzip:   0.16 kB
+../../tmp/dist/assets/git-branch-CwFxdihJ.js                        0.21 kB │ gzip:   0.18 kB
+../../tmp/dist/assets/activity-mZBMZIo0.js                          0.22 kB │ gzip:   0.19 kB
+../../tmp/dist/assets/user-check-Dw6GduB6.js                        0.23 kB │ gzip:   0.20 kB
+../../tmp/dist/assets/circle-alert-D9arzKr8.js                      0.24 kB │ gzip:   0.18 kB
+../../tmp/dist/assets/shield-DNySKPvU.js                            0.26 kB │ gzip:   0.21 kB
+../../tmp/dist/assets/approvals.api-CgccZjO9.js                     0.28 kB │ gzip:   0.18 kB
+../../tmp/dist/assets/clipboard-check-DheJJ4PC.js                   0.29 kB │ gzip:   0.23 kB
+../../tmp/dist/assets/user-plus-B9lIDh5y.js                         0.30 kB │ gzip:   0.22 kB
+../../tmp/dist/assets/refresh-cw-ZpkcHMoO.js                        0.31 kB │ gzip:   0.22 kB
+../../tmp/dist/assets/stories.api-BN5cvGjd.js                       0.32 kB │ gzip:   0.20 kB
+../../tmp/dist/assets/employees.api-B0qIWA_L.js                     0.35 kB │ gzip:   0.20 kB
+../../tmp/dist/assets/sprints.api-BVbqZqZP.js                       0.36 kB │ gzip:   0.21 kB
+../../tmp/dist/assets/taskPermissions-D7u9GIBb.js                   0.36 kB │ gzip:   0.26 kB
+../../tmp/dist/assets/teams.api-C_ocv7zn.js                         0.37 kB │ gzip:   0.20 kB
+../../tmp/dist/assets/Badge-3Gk4AdoG.js                             0.40 kB │ gzip:   0.27 kB
+../../tmp/dist/assets/projects.api-Cqvrme2q.js                      0.43 kB │ gzip:   0.23 kB
+../../tmp/dist/assets/transfers.api-BNr0wVLF.js                     0.47 kB │ gzip:   0.21 kB
+../../tmp/dist/assets/PageHeader-8e-bR_DM.js                        0.56 kB │ gzip:   0.28 kB
+../../tmp/dist/assets/RiskBadge-CMGsM4Cm.js                         0.60 kB │ gzip:   0.41 kB
+../../tmp/dist/assets/StatusBadge-CR1HfA1Q.js                       0.65 kB │ gzip:   0.43 kB
+../../tmp/dist/assets/scoring-DcPaeIHQ.js                           0.69 kB │ gzip:   0.42 kB
+../../tmp/dist/assets/Textarea-BHqEpFSt.js                          0.71 kB │ gzip:   0.46 kB
+../../tmp/dist/assets/github.api-B4O90CgC.js                        0.76 kB │ gzip:   0.34 kB
+../../tmp/dist/assets/tasks.api-Dv9veCJK.js                         0.79 kB │ gzip:   0.35 kB
+../../tmp/dist/assets/MetricCard-BF83NCUv.js                        0.83 kB │ gzip:   0.43 kB
+../../tmp/dist/assets/codeQuality.api-Z0UCL1RK.js                   0.86 kB │ gzip:   0.34 kB
+../../tmp/dist/assets/ProgressBar-H3ipqvDz.js                       0.95 kB │ gzip:   0.53 kB
+../../tmp/dist/assets/Table-UiMu3yJi.js                             1.06 kB │ gzip:   0.56 kB
+../../tmp/dist/assets/ConfirmDialog-C74lj58C.js                     1.09 kB │ gzip:   0.62 kB
+../../tmp/dist/assets/qa.api-BOje5biB.js                            1.17 kB │ gzip:   0.43 kB
+../../tmp/dist/assets/SearchInput-lhZjPxbu.js                       1.17 kB │ gzip:   0.61 kB
+../../tmp/dist/assets/Card-DVI2QgZl.js                              1.19 kB │ gzip:   0.59 kB
+../../tmp/dist/assets/ErrorState-Qs4L5nJn.js                        1.33 kB │ gzip:   0.72 kB
+../../tmp/dist/assets/Select-C4W9CSiO.js                            1.33 kB │ gzip:   0.65 kB
+../../tmp/dist/assets/CEORiskPage-CskUmfKe.js                       1.41 kB │ gzip:   0.76 kB
+../../tmp/dist/assets/CEOOrganizationPage-B9Qruj2A.js               1.46 kB │ gzip:   0.73 kB
+../../tmp/dist/assets/roles.api-DSGOgsbC.js                         1.47 kB │ gzip:   0.48 kB
+../../tmp/dist/assets/CEOQualityPage-BYzDlt_4.js                    1.59 kB │ gzip:   0.78 kB
+../../tmp/dist/assets/qualityStatus-BaReEAtF.js                     2.02 kB │ gzip:   0.80 kB
+../../tmp/dist/assets/constants-b5umZ6Lh.js                         2.10 kB │ gzip:   1.13 kB
+../../tmp/dist/assets/BehavioralCompatibilitySection-CCmjpRMU.js    2.23 kB │ gzip:   0.89 kB
+../../tmp/dist/assets/algorithms.api-C61RI86g.js                    2.25 kB │ gzip:   0.58 kB
+../../tmp/dist/assets/Input-y7AJt_E3.js                             2.67 kB │ gzip:   1.15 kB
+../../tmp/dist/assets/Modal-BwhwWoS7.js                             2.82 kB │ gzip:   1.26 kB
+../../tmp/dist/assets/TransferRequestsPage-DnpewS5H.js              2.85 kB │ gzip:   1.38 kB
+../../tmp/dist/assets/performanceScoring-DMA1wAm9.js                2.88 kB │ gzip:   1.13 kB
+../../tmp/dist/assets/ScoreCard-B3C4Hk_A.js                         3.30 kB │ gzip:   1.13 kB
+../../tmp/dist/assets/SetupPage--EIDnpNX.js                         3.48 kB │ gzip:   1.36 kB
+../../tmp/dist/assets/CEODashboardPage-D7FrKw3v.js                  3.52 kB │ gzip:   1.40 kB
+../../tmp/dist/assets/HRDashboardPage-CAhYJmXm.js                   3.52 kB │ gzip:   1.46 kB
+../../tmp/dist/assets/ApprovalsPage-C_MUblbi.js                     3.69 kB │ gzip:   1.53 kB
+../../tmp/dist/assets/ProfilePage-2IY6VD42.js                       3.73 kB │ gzip:   1.20 kB
+../../tmp/dist/assets/OperationsHistory-B7t1-Pt7.js                 3.75 kB │ gzip:   1.79 kB
+../../tmp/dist/assets/ProjectsPage-DeTedel6.js                      4.30 kB │ gzip:   1.79 kB
+../../tmp/dist/assets/AuditLogsPage-Bb2Evwot.js                     4.35 kB │ gzip:   1.97 kB
+../../tmp/dist/assets/LeadDashboardPage-DEC-ybnd.js                 4.52 kB │ gzip:   1.83 kB
+../../tmp/dist/assets/DevOpsDashboardPage-B903Eaiz.js               4.72 kB │ gzip:   1.75 kB
+../../tmp/dist/assets/CicdLogsPage-BCbSreDH.js                      4.76 kB │ gzip:   1.99 kB
+../../tmp/dist/assets/DeveloperDashboardPage-BCZo8xf9.js            5.05 kB │ gzip:   1.96 kB
+../../tmp/dist/assets/RepositoryAnalysis-D7xecfRE.js                5.09 kB │ gzip:   2.05 kB
+../../tmp/dist/assets/TeamsPage-CK0AUq-_.js                         5.33 kB │ gzip:   1.89 kB
+../../tmp/dist/assets/ReportsPage-BFzzdOw8.js                       5.47 kB │ gzip:   2.49 kB
+../../tmp/dist/assets/TransferRequestForm-BzRwoeWl.js               5.61 kB │ gzip:   2.18 kB
+../../tmp/dist/assets/TeamDetailPage-DoB4c47o.js                    5.89 kB │ gzip:   2.19 kB
+../../tmp/dist/assets/PMDashboardPage-CEXDYbpT.js                   6.00 kB │ gzip:   2.40 kB
+../../tmp/dist/assets/LoginPage-qh6Hp5uW.js                         6.35 kB │ gzip:   2.36 kB
+../../tmp/dist/assets/TransferDetailPage-D3EO_cvu.js                6.92 kB │ gzip:   2.27 kB
+../../tmp/dist/assets/StoriesPage-zxo9yMEk.js                       7.16 kB │ gzip:   2.59 kB
+../../tmp/dist/assets/PullRequestsPage-Dn0_n6a6.js                  7.32 kB │ gzip:   3.01 kB
+../../tmp/dist/assets/ProjectDetailPage-C3DkbnkQ.js                 8.08 kB │ gzip:   2.86 kB
+../../tmp/dist/assets/SprintsPage-IWQdjGNz.js                       8.67 kB │ gzip:   2.92 kB
+../../tmp/dist/assets/BugsPage-BrdMZ34f.js                          9.08 kB │ gzip:   3.10 kB
+../../tmp/dist/assets/GovernedPerformancePage-oQDgzPVX.js           9.98 kB │ gzip:   3.53 kB
+../../tmp/dist/assets/Dashboard-B6Lh7QZU.js                        10.49 kB │ gzip:   3.36 kB
+../../tmp/dist/assets/QADashboardPage-CophHSCL.js                  10.68 kB │ gzip:   3.96 kB
+../../tmp/dist/assets/FeedbackPage-U81Ky6Mx.js                     10.81 kB │ gzip:   3.76 kB
+../../tmp/dist/assets/GitHubSyncPage-BX731nVc.js                   10.86 kB │ gzip:   3.75 kB
+../../tmp/dist/assets/Button-kzzT58AX.js                           11.66 kB │ gzip:   4.56 kB
+../../tmp/dist/assets/EmployeesPage-DJYzE30g.js                    12.21 kB │ gzip:   4.29 kB
+../../tmp/dist/assets/ManualPRAnalysisPanel-C9BRv9j_.js            12.25 kB │ gzip:   4.55 kB
+../../tmp/dist/assets/PRAlgorithmIntelligencePanel-BsH-Et6b.js     12.80 kB │ gzip:   4.04 kB
+../../tmp/dist/assets/AIEvaluationPage-CWMS1by9.js                 13.39 kB │ gzip:   4.10 kB
+../../tmp/dist/assets/IncidentsPage-CQ7uw3Nb.js                    13.88 kB │ gzip:   4.64 kB
+../../tmp/dist/assets/PerformancePage-B0hCXSNf.js                  15.41 kB │ gzip:   4.11 kB
+../../tmp/dist/assets/CodeQualityPage-BVPSvo8q.js                  15.56 kB │ gzip:   5.34 kB
+../../tmp/dist/assets/TestsPage-BfpZUoaE.js                        16.99 kB │ gzip:   4.90 kB
+../../tmp/dist/assets/TasksPage-CAodKQFF.js                        17.77 kB │ gzip:   5.63 kB
+../../tmp/dist/assets/AnalysisReport-rpkmEqUg.js                   19.65 kB │ gzip:   5.81 kB
+../../tmp/dist/assets/ReleaseManagementPage-CwnDUb1e.js            21.93 kB │ gzip:   7.15 kB
+../../tmp/dist/assets/RunDetailPage-B1yLabPg.js                    29.66 kB │ gzip:   9.03 kB
+../../tmp/dist/assets/AlgorithmIntelligencePage-BVpcNkKe.js        50.97 kB │ gzip:  14.92 kB
+../../tmp/dist/assets/BoardPage-DAsQUDnm.js                        55.06 kB │ gzip:  18.13 kB
+../../tmp/dist/assets/index-BBJxgfXg.js                           366.83 kB │ gzip: 116.91 kB
+
+[INEFFECTIVE_DYNAMIC_IMPORT] src/pages/error/NotFoundPage.jsx is dynamically imported by src/routes/index.jsx but also statically imported by src/routes/home.jsx, dynamic import will not move module into another chunk.
+
+✓ built in 3.80s

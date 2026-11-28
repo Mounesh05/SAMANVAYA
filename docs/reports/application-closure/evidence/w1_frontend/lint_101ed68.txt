@@ -1,0 +1,228 @@
+
+> frontend@0.0.0 lint
+> oxlint
+
+
+  ⚠ eslint(no-unused-vars): Variable 'ai_required' is declared but never used. Unused variables should start with a '_'.
+     ╭─[src/tests/cqPhase1Tabs.test.jsx:104:11]
+ 103 │ it('labels a legacy run without inventing an AI interpretation', async () => {
+ 104 │   const { ai_required, ai_analysis, ai_status, ai_provenance, report_status, ...legacy } = RUN;
+     ·           ─────┬─────
+     ·                ╰── 'ai_required' is declared here
+ 105 │   codeQualityApi.getRun.mockResolvedValue(legacy);
+     ╰────
+  help: Consider removing this declaration.
+
+  ⚠ eslint(no-unused-vars): Variable 'ai_analysis' is declared but never used. Unused variables should start with a '_'.
+     ╭─[src/tests/cqPhase1Tabs.test.jsx:104:24]
+ 103 │ it('labels a legacy run without inventing an AI interpretation', async () => {
+ 104 │   const { ai_required, ai_analysis, ai_status, ai_provenance, report_status, ...legacy } = RUN;
+     ·                        ─────┬─────
+     ·                             ╰── 'ai_analysis' is declared here
+ 105 │   codeQualityApi.getRun.mockResolvedValue(legacy);
+     ╰────
+  help: Consider removing this declaration.
+
+  ⚠ eslint(no-unused-vars): Variable 'ai_status' is declared but never used. Unused variables should start with a '_'.
+     ╭─[src/tests/cqPhase1Tabs.test.jsx:104:37]
+ 103 │ it('labels a legacy run without inventing an AI interpretation', async () => {
+ 104 │   const { ai_required, ai_analysis, ai_status, ai_provenance, report_status, ...legacy } = RUN;
+     ·                                     ────┬────
+     ·                                         ╰── 'ai_status' is declared here
+ 105 │   codeQualityApi.getRun.mockResolvedValue(legacy);
+     ╰────
+  help: Consider removing this declaration.
+
+  ⚠ eslint(no-unused-vars): Variable 'ai_provenance' is declared but never used. Unused variables should start with a '_'.
+     ╭─[src/tests/cqPhase1Tabs.test.jsx:104:48]
+ 103 │ it('labels a legacy run without inventing an AI interpretation', async () => {
+ 104 │   const { ai_required, ai_analysis, ai_status, ai_provenance, report_status, ...legacy } = RUN;
+     ·                                                ──────┬──────
+     ·                                                      ╰── 'ai_provenance' is declared here
+ 105 │   codeQualityApi.getRun.mockResolvedValue(legacy);
+     ╰────
+  help: Consider removing this declaration.
+
+  ⚠ eslint(no-unused-vars): Variable 'report_status' is declared but never used. Unused variables should start with a '_'.
+     ╭─[src/tests/cqPhase1Tabs.test.jsx:104:63]
+ 103 │ it('labels a legacy run without inventing an AI interpretation', async () => {
+ 104 │   const { ai_required, ai_analysis, ai_status, ai_provenance, report_status, ...legacy } = RUN;
+     ·                                                               ──────┬──────
+     ·                                                                     ╰── 'report_status' is declared here
+ 105 │   codeQualityApi.getRun.mockResolvedValue(legacy);
+     ╰────
+  help: Consider removing this declaration.
+
+  ⚠ react(only-export-components): Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components.
+   ╭─[src/pages/algorithm-intelligence/ReportSections.jsx:3:14]
+ 2 │ 
+ 3 │ export const statusLabel = value => ({ pending: 'Pending', analyzing: 'Analyzing', benchmarking: 'Benchmarking', completed: 'Completed',
+   ·              ───────────
+ 4 │   insufficient_evidence: 'Insufficient evidence', unsupported: 'Unsupported', failed: 'Failed', superseded: 'Superseded',
+   ╰────
+
+  ⚠ react(only-export-components): Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components.
+   ╭─[src/pages/algorithm-intelligence/ReportSections.jsx:7:14]
+ 6 │ 
+ 7 │ export const comparisonLabel = value => ({ not_analyzed: 'Not analysed', not_applicable: 'Not applicable — no predecessor',
+   ·              ───────────────
+ 8 │   unsupported: 'Unsupported by the worker protocol', blocked: 'Blocked before execution', deferred: 'Deferred by the budget',
+   ╰────
+
+  ⚠ react(only-export-components): Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components.
+    ╭─[src/pages/algorithm-intelligence/ReportSections.jsx:11:14]
+ 10 │ 
+ 11 │ export const modeLabel = value => ({ A: 'Mode A · standalone', B: 'Mode B · base vs head', C: 'Mode C · same-revision alternatives' }[value] || value);
+    ·              ─────────
+ 12 │ 
+    ╰────
+
+  ⚠ react(only-export-components): Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components.
+    ╭─[src/pages/algorithm-intelligence/ReportSections.jsx:13:14]
+ 12 │ 
+ 13 │ export const categoryLabel = value => ({ application: 'Application', test: 'Test', test_helper: 'Test helper',
+    ·              ─────────────
+ 14 │   helper: 'Helper', nested: 'Nested definition' }[value] || value);
+    ╰────
+
+  ⚠ react(only-export-components): Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components.
+    ╭─[src/pages/algorithm-intelligence/ReportSections.jsx:16:14]
+ 15 │ 
+ 16 │ export const countBy = (rows, pick) => rows.reduce((acc, row) => {
+    ·              ───────
+ 17 │   const key = pick(row);
+    ╰────
+
+  ⚠ react(only-export-components): Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components.
+    ╭─[src/pages/algorithm-intelligence/FunctionFixtures.jsx:9:14]
+  8 │ const blankCase = () => ({ id: '', args: [], expected: blankValue() });
+  9 │ export const newFixtureForm = () => ({ name: '', version: '1', mutation: 'forbidden', cases: [blankCase()] });
+    ·              ──────────────
+ 10 │ 
+    ╰────
+
+  ⚠ react(only-export-components): Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components.
+    ╭─[src/pages/algorithm-intelligence/FunctionFixtures.jsx:25:17]
+ 24 │ 
+ 25 │ export function fixturePayload(form) {
+    ·                 ──────────────
+ 26 │   const datasets = form.cases.map(c => ({
+    ╰────
+
+  ⚠ react(only-export-components): This rule can't verify that `export *` only exports components.
+    ╭─[src/tests/utils/test-utils.jsx:48:1]
+ 47 │ // Re-export everything from React Testing Library
+ 48 │ export * from '@testing-library/react'
+    · ──────────────────────────────────────
+ 49 │ export { default as userEvent } from '@testing-library/user-event'
+    ╰────
+
+  ⚠ react(only-export-components): Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components.
+    ╭─[src/routes/home.jsx:21:17]
+ 20 │ /** The person's own dashboard, or null when the role is not one of the 7 roles. */
+ 21 │ export function homePath(user) {
+    ·                 ────────
+ 22 │   const role = String(user?.role || '').toUpperCase();
+    ╰────
+
+  ⚠ react(only-export-components): Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components.
+    ╭─[src/routes/home.jsx:32:17]
+ 31 │  */
+ 32 │ export function safeReturnPath(from) {
+    ·                 ──────────────
+ 33 │   const path = from?.pathname;
+    ╰────
+
+  ⚠ eslint(no-control-regex): Unexpected control characters
+    ╭─[src/routes/home.jsx:18:31]
+ 17 │ // Backslashes (browsers read "/\host" as "//host") and control characters.
+ 18 │ const UNSAFE_CHARACTERS = /[\\\u0000-\u001f\u007f]/;
+    ·                               ───┬── ───┬──
+    ·                                  │      ╰── 'U+001F' is a control character.
+    ·                                  ╰── 'U+0000' is a control character.
+ 19 │ 
+    ╰────
+  help: Avoid matching control characters in regular expressions. If intentional, disable this rule for the expression.
+
+  ⚠ react(only-export-components): Fast refresh only works when a file only exports components. Move your React context(s) to a separate file.
+   ╭─[src/auth/AuthContext.jsx:5:14]
+ 4 │ 
+ 5 │ export const AuthContext = createContext(null);
+   ·              ───────────
+ 6 │ 
+   ╰────
+
+  ⚠ react(only-export-components): Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components.
+    ╭─[src/pages/code-quality/AIInterpretation.jsx:38:17]
+ 37 │ 
+ 38 │ export function dependencyAuditLabel(status) {
+    ·                 ────────────────────
+ 39 │   return DEPENDENCY_AUDIT[status] || 'unknown';
+    ╰────
+
+  ⚠ react(set-state-in-effect): Calling setState synchronously within an effect can trigger cascading renders
+     ╭─[src/pages/performance/PerformancePage.jsx:101:7]
+  96 │ 
+  97 │   useEffect(() => {
+     ·   ────┬────
+     ·       ╰── This is the containing effect
+  98 │     if (ownRecordOnly || visibleEmployees.length === 0) return;
+  99 │ 
+ 100 │     if (requestedDevId && visibleEmployees.some((e) => e.employee_id === requestedDevId)) {
+ 101 │       setSelectedDevId(requestedDevId);
+     ·       ────────┬───────
+     ·               ╰── Avoid calling setState() directly within an effect
+ 102 │       return;
+     ╰────
+  help: Effects should synchronize React with external systems. Calling setState synchronously inside an effect starts another render and is usually unnecessary. Derive the value during render, initialize state directly, or update it from the event that caused the change. Use an effect only when synchronizing with an external system.
+  note: React Compiler skipped optimizing this component or hook. Additional guidance: https://react.dev/reference/eslint-plugin-react-hooks/lints/set-state-in-effect
+
+  ⚠ react(only-export-components): Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components.
+    ╭─[src/pages/qa/QADashboardPage.jsx:42:17]
+ 41 │  */
+ 42 │ export function ciConfigKey(config, index) {
+    ·                 ───────────
+ 43 │   if (config?.config_id) return `ci-${config.config_id}`;
+    ╰────
+
+  ⚠ react(only-export-components): Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components.
+    ╭─[src/components/common/Toast.jsx:61:17]
+ 60 │ 
+ 61 │ export function useToast() {
+    ·                 ────────
+ 62 │   const context = useContext(ToastContext);
+    ╰────
+
+  ⚠ react(set-state-in-effect): Calling setState synchronously within an effect can trigger cascading renders
+    ╭─[src/pages/evaluation/AIEvaluationPage.jsx:67:7]
+ 64 │ 
+ 65 │   useEffect(() => {
+    ·   ────┬────
+    ·       ╰── This is the containing effect
+ 66 │     if (latestEvaluation.data) {
+ 67 │       setEvalResult(latestEvaluation.data);
+    ·       ──────┬──────
+    ·             ╰── Avoid calling setState() directly within an effect
+ 68 │     }
+    ╰────
+  help: Effects should synchronize React with external systems. Calling setState synchronously inside an effect starts another render and is usually unnecessary. Derive the value during render, initialize state directly, or update it from the event that caused the change. Use an effect only when synchronizing with an external system.
+  note: React Compiler skipped optimizing this component or hook. Additional guidance: https://react.dev/reference/eslint-plugin-react-hooks/lints/set-state-in-effect
+
+  ⚠ react(set-state-in-effect): Calling setState synchronously within an effect can trigger cascading renders
+    ╭─[src/pages/github/GitHubSyncPage.jsx:55:7]
+ 51 │ 
+ 52 │   useEffect(() => {
+    ·   ────┬────
+    ·       ╰── This is the containing effect
+ 53 │     if (projectConfigQuery.data) {
+ 54 │       const mapping = projectConfigQuery.data.developer_mappings?.[0] || {};
+ 55 │       setProjectConfigForm((current) => ({
+    ·       ──────────┬─────────
+    ·                 ╰── Avoid calling setState() directly within an effect
+ 56 │         ...current,
+    ╰────
+  help: Effects should synchronize React with external systems. Calling setState synchronously inside an effect starts another render and is usually unnecessary. Derive the value during render, initialize state directly, or update it from the event that caused the change. Use an effect only when synchronizing with an external system.
+  note: React Compiler skipped optimizing this component or hook. Additional guidance: https://react.dev/reference/eslint-plugin-react-hooks/lints/set-state-in-effect
+
+Found 23 warnings and 0 errors.
+Finished in 696ms on 226 files with 104 rules using 12 threads.
