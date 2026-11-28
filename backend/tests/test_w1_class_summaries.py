@@ -64,6 +64,29 @@ def test_classes_the_rewrite_cannot_justify_stay_unknown(source):
     assert not any("analysed as local state" in note for note in record["derivation"])
 
 
+SHELF = ("class Shelf:\n    def __init__(self):\n        self.items = []\n    def put(self, v):\n        self.items.append(v)\n"
+         "    def sort(self):\n        return self.items[0]\n\n"
+         "def f(xs):\n    s = Shelf()\n    for x in xs:\n        s.put(x)\n        s.sort()\n    return 0\n")
+
+
+def test_a_method_named_sort_costs_what_its_body_does():
+    # Deceptive name: 'sort' only reads the first element.
+    assert cost(SHELF)["time_complexity"] == "O(n)"
+    quadratic = SHELF.replace("        return self.items[0]\n",
+                              "        c = 0\n        for a in self.items:\n            for b in self.items:\n"
+                              "                c += 1\n        return c\n")
+    # n calls, each scanning up to n² pairs of the state built so far.
+    assert cost(quadratic)["time_complexity"] == "O(n³)"
+
+
+def test_an_instance_passed_to_a_wrapper_is_unresolved_and_unknown():
+    # The receiver escapes into another function, so no state model is claimed (SEM-04 partial).
+    record = cost(BAG.replace("def f(xs):\n    b = Bag()\n    for x in xs:\n        b.push(x)\n",
+                              "def fill(b, xs):\n    for x in xs:\n        b.push(x)\n\n"
+                              "def f(xs):\n    b = Bag()\n    fill(b, xs)\n"))
+    assert record["time_complexity"] is None
+
+
 def test_state_growth_inside_a_method_loop_is_not_bounded_per_call():
     record = cost("class Acc:\n    def __init__(self):\n        self.items = []\n    def load(self, vs):\n"
                   "        for v in vs:\n            self.items.append(v)\n    def count(self):\n"
