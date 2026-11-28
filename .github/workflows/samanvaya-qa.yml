@@ -80,10 +80,23 @@ jobs:
             pip-audit
           fi
       
-      # Upload results to Samanvaya
+      # JUnit reports are kept as a workflow artifact, so every run has a
+      # downloadable record of what was reported (closure SEM-11).
+      - name: Keep JUnit reports as an artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-reports
+          path: |
+            test-results-*.xml
+            test-results-manifest.tsv
+          if-no-files-found: error
+          retention-days: 14
+
+      # Upload results to Samanvaya. A failed upload or a missing report fails
+      # this step instead of being hidden behind a green run (closure I-15).
       - name: Upload results to Samanvaya
         if: always() && github.event_name != 'pull_request'
-        continue-on-error: true
         env:
           SAMANVAYA_API_URL: ${{ secrets.SAMANVAYA_API_URL }}
           SAMANVAYA_PROJECT_ID: ${{ secrets.SAMANVAYA_PROJECT_ID }}
@@ -98,16 +111,21 @@ jobs:
           fi
           
           echo "Uploading test results from manifest..."
+          failed=0
           while IFS=$'\t' read -r suite report exit_code; do
             if [ -f "$report" ]; then
               echo "Uploading $suite results from $report (exit code: $exit_code)"
-              SAMANVAYA_TEST_SUITE="$suite" \
-              CI_TEST_EXIT_CODE="$exit_code" \
-              python ci/upload_junit_results.py --junit "$report" || echo "Upload failed for $suite"
+              if ! SAMANVAYA_TEST_SUITE="$suite" CI_TEST_EXIT_CODE="$exit_code" \
+                  python ci/upload_junit_results.py --junit "$report"; then
+                echo "::error::Upload failed for $suite"
+                failed=1
+              fi
             else
-              echo "Warning: Report file $report not found for suite $suite"
+              echo "::error::Report file $report not found for suite $suite"
+              failed=1
             fi
           done < test-results-manifest.tsv
+          exit "$failed"
       
       # Fail workflow if tests failed
       - name: Fail workflow when tests fail

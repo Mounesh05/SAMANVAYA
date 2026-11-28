@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import sys
+import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -81,9 +82,14 @@ def main() -> int:
     errors = sum(int(float(s.get("errors", 0))) for s in suites)
     skipped = sum(int(float(s.get("skipped", 0))) for s in suites)
     tests_failed = failures + errors
+    tests_passed = max(tests_run - tests_failed - skipped, 0)
     api_url = api_url.rstrip("/")
     if urllib.parse.urlsplit(api_url).scheme not in {"https", "http"}:
         raise ValueError("SAMANVAYA_API_URL must be an http(s) URL")
+    if urllib.parse.urlsplit(api_url).path.rstrip("/").endswith("/api"):
+        # The uploader adds /api/qa/test-runs itself; a base ending in /api
+        # produces /api/api/... and an HTTP 404 (closure I-15).
+        raise ValueError("SAMANVAYA_API_URL must be the server base URL, without the trailing /api")
     payload = {
         "project_id": project_id,
         "repository": os.environ["GITHUB_REPOSITORY"],
@@ -91,11 +97,13 @@ def main() -> int:
         "commit_sha": os.environ["GITHUB_SHA"],
         "test_suite": os.environ.get("SAMANVAYA_TEST_SUITE", "backend"),
         "tests_run": tests_run,
-        "tests_passed": max(tests_run - tests_failed - skipped, 0),
+        "tests_passed": tests_passed,
         "tests_failed": tests_failed,
         "tests_skipped": skipped,
         "duration_seconds": sum(float(s.get("time", 0) or 0) for s in suites),
-        "status": "passed" if test_exit_code == 0 and tests_failed == 0 else "failed",
+        # A non-zero suite exit or any failure is a failure; a report in which
+        # nothing passed is not a pass (v4 CI-09).
+        "status": "failed" if tests_failed or test_exit_code != 0 else ("passed" if tests_passed else "skipped"),
     }
     payload.update(_github_metadata())
     request = urllib.request.Request(
@@ -107,10 +115,19 @@ def main() -> int:
         },
         method="POST",
     )
-    # Bandit B310: scheme validated above.
-    with urllib.request.urlopen(request, timeout=30) as response:  # nosec B310
-        if response.status not in (200, 201):
-            raise RuntimeError(f"Samanvaya rejected test result: HTTP {response.status}")
+    endpoint = urllib.parse.urlsplit(request.full_url)
+    try:
+        # Bandit B310: scheme validated above.
+        with urllib.request.urlopen(request, timeout=30) as response:  # nosec B310
+            if response.status not in (200, 201):
+                raise RuntimeError(f"Samanvaya rejected test result: HTTP {response.status}")
+    except urllib.error.HTTPError as error:
+        # Name the endpoint (never the token) so a misconfigured URL is diagnosable.
+        hint = (" Check that SAMANVAYA_API_URL is the Samanvaya API server's base URL."
+                if error.code == 404 else "")
+        raise RuntimeError(f"Samanvaya returned HTTP {error.code} for POST "
+                           f"{endpoint.scheme}://{endpoint.netloc}{endpoint.path}.{hint}") from None
+    print(f"Uploaded {payload['test_suite']} results: {tests_run} tests, {tests_failed} failed")
     return 0
 
 
