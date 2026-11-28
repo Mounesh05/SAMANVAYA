@@ -65,3 +65,11 @@ The exact-source targeted backend run returned 68 passed and 1 skipped. The two-
 EXT-04 is now authorized under the updated owner policy. The local model qwen2.5-coder:3b responded twice to a synthetic prompt in 19.3 and 5.0 seconds. Both responses used 670 prompt tokens and generated 151 and 120 tokens respectively. EVD-AC-006 measures an actual endpoint, while paired quality, resource and latency acceptance remains open.
 
 The diff from eab1937b to the starting checkpoint 85102fd8 contains reports only. Existing evidence remains applicable to its recorded source. Rerun affected workflows when qualifying the release candidate. Outstanding work includes verified Algorithm and DevOps handoffs, full CI/CD applicability and live model evaluation, architecture closure, full cross-subsystem browser journeys, and the final release qualification. EXT-01 and live rehearsal under EXT-03 remain restricted.
+
+### Browser, live model and compatibility evidence
+
+At 11b9e120aa3321acbfaad665b7efa1af6362906c, Playwright Chromium completed real Developer login, bad-password rejection, protected-route and account API checks, and session refresh against a disposable local instance. See EVD-AC-010 and the vertical journey register. The native automation pipe still fails. The cached browser fallback did not require installing a package.
+
+The local CI/CD adapter produced two deterministically supported structured claims in 71.97 seconds. This was a direct provider call with synthetic evidence. It exceeded the default 30-second durable specialist stage timeout, and it did not run the complete paired evaluation. See EVD-AC-009. The full four-worker frontend suite passed all 515 tests. The original failures did not reproduce and the JSDOM navigation diagnostic remained. The opt-in real MongoDB suite passed 34 tests.
+
+Source 7c1fc861db2318e7ee05c1b0d63947e221ef1664 adds the mounted history API confidence compatibility fix and backwards-compatible PR workflow progress projection. The semantic and PR history suite passed 70 tests. The cancellation compatibility and applicable CI/CD cases passed three tests. The all-opt-in backend run began before these fixes and reported the cancellation regression, which was then reproduced by test identity and corrected. A frozen candidate run remains necessary.

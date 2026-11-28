@@ -1,0 +1,107 @@
+{
+  "model": "qwen2.5-coder:3b",
+  "wall_seconds": 71.97,
+  "input": {
+    "specialist": "cicd_analysis",
+    "snapshot_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "scope": {
+      "owner_id": "synthetic-owner",
+      "organization_id": "synthetic-org",
+      "project_id": "synthetic-project",
+      "repository": "synthetic/repo",
+      "pr_number": 1,
+      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "base_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "references": [
+      {
+        "evidence_id": "7d8ff1642bae8a2e59548f50ece09f1a32c021e044ccc3240b0e3e5ff8ec3ed2",
+        "scope": {
+          "owner_id": "synthetic-owner",
+          "organization_id": "synthetic-org",
+          "project_id": "synthetic-project",
+          "repository": "synthetic/repo",
+          "pr_number": 1,
+          "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "base_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "kind": "CI_SUBMISSION",
+        "source_reference": "test_runs/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "content_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "method": "scoped-ci-submission-v1",
+        "verification_scope": "LOCAL_RECORDED_SUBMISSION"
+      }
+    ],
+    "observations": [
+      {
+        "observation_id": "572cb81c32513ba24414a4f0aae02eddd8dee7d65ddf7e5aed11f9272aa6992b",
+        "evidence_id": "7d8ff1642bae8a2e59548f50ece09f1a32c021e044ccc3240b0e3e5ff8ec3ed2",
+        "subject": "GitHub Actions run 123, attempt 2",
+        "metric": "ci_verified_artifact",
+        "value": "Artifact 456, SHA-256 cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "status": "OBSERVED"
+      },
+      {
+        "observation_id": "aa38c4349a065b958640eca1ad3b8e7a5bb8f5ca4c694e38706328ade5a9d510",
+        "evidence_id": "7d8ff1642bae8a2e59548f50ece09f1a32c021e044ccc3240b0e3e5ff8ec3ed2",
+        "subject": "GitHub Actions run 123, attempt 2",
+        "metric": "ci_workflow_conclusion",
+        "value": "failure",
+        "status": "OBSERVED"
+      },
+      {
+        "observation_id": "87ac2e0b320724be508f04eae413af090ab15cce573d0b6c6dd6d3ca0e1cecd3",
+        "evidence_id": "7d8ff1642bae8a2e59548f50ece09f1a32c021e044ccc3240b0e3e5ff8ec3ed2",
+        "subject": "GitHub Actions run 123, attempt 2",
+        "metric": "ci_reported_failed_tests",
+        "value": 3,
+        "status": "OBSERVED"
+      }
+    ],
+    "prior_outcomes": [],
+    "handoff_authority": "ADVISORY_NOT_INDEPENDENT_EVIDENCE"
+  },
+  "raw": "{\n  \"summary\": \"GitHub Actions run 123, attempt 2 failed with reported test failures.\",\n  \"claims\": [\n    {\n      \"kind\": \"OBSERVATION\",\n      \"statement\": \"The GitHub Actions run 123, attempt 2 failed due to reported test failures.\",\n      \"topic\": \"ci_workflow_conclusion\",\n      \"position\": \"NEUTRAL\",\n      \"evidence_refs\": [\"7d8ff1642bae8a2e59548f50ece09f1a32c021e044ccc3240b0e3e5ff8ec3ed2\"],\n      \"observation_id\": \"aa38c4349a065b958640eca1ad3b8e7a5bb8f5ca4c694e38706328ade5a9d510\",\n      \"asserted_value\": \"failure\"\n    },\n    {\n      \"kind\": \"OBSERVATION\",\n      \"statement\": \"The GitHub Actions run 123, attempt 2 reported 3 failed tests.\",\n      \"topic\": \"ci_reported_failed_tests\",\n      \"position\": \"NEUTRAL\",\n      \"evidence_refs\": [\"7d8ff1642bae8a2e59548f50ece09f1a32c021e044ccc3240b0e3e5ff8ec3ed2\"],\n      \"observation_id\": \"87ac2e0b320724be508f04eae413af090ab15cce573d0b6c6dd6d3ca0e1cecd3\",\n      \"asserted_value\": 3\n    }\n  ],\n  \"limitations\": [\n    \"The source does not establish a defect, so no further analysis can be made.\"\n  ]\n}",
+  "claims": [
+    {
+      "claim_id": "cicd_analysis-1",
+      "specialist": "cicd_analysis",
+      "draft": {
+        "kind": "OBSERVATION",
+        "statement": "The GitHub Actions run 123, attempt 2 failed due to reported test failures.",
+        "topic": "ci_workflow_conclusion",
+        "position": "NEUTRAL",
+        "evidence_refs": [
+          "7d8ff1642bae8a2e59548f50ece09f1a32c021e044ccc3240b0e3e5ff8ec3ed2"
+        ],
+        "observation_id": "aa38c4349a065b958640eca1ad3b8e7a5bb8f5ca4c694e38706328ade5a9d510",
+        "asserted_value": "failure"
+      },
+      "statement_status": "ADVISORY",
+      "assertion_status": "SUPPORTED",
+      "supported_conclusion": "GitHub Actions run 123, attempt 2: ci_workflow_conclusion = \"failure\"",
+      "reason": "EXACT_STRUCTURED_OBSERVATION_ONLY",
+      "conflicts_with": []
+    },
+    {
+      "claim_id": "cicd_analysis-2",
+      "specialist": "cicd_analysis",
+      "draft": {
+        "kind": "OBSERVATION",
+        "statement": "The GitHub Actions run 123, attempt 2 reported 3 failed tests.",
+        "topic": "ci_reported_failed_tests",
+        "position": "NEUTRAL",
+        "evidence_refs": [
+          "7d8ff1642bae8a2e59548f50ece09f1a32c021e044ccc3240b0e3e5ff8ec3ed2"
+        ],
+        "observation_id": "87ac2e0b320724be508f04eae413af090ab15cce573d0b6c6dd6d3ca0e1cecd3",
+        "asserted_value": 3
+      },
+      "statement_status": "ADVISORY",
+      "assertion_status": "SUPPORTED",
+      "supported_conclusion": "GitHub Actions run 123, attempt 2: ci_reported_failed_tests = 3",
+      "reason": "EXACT_STRUCTURED_OBSERVATION_ONLY",
+      "conflicts_with": []
+    }
+  ]
+}

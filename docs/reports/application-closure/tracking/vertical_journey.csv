@@ -1,1 +1,4 @@
 stage,organization_id,project_id,actor_role,task_id,pr_id,base_sha,head_sha,analysis_run,ci_run_attempt,artifact_digest,release_revision,expected,actual,evidence,status
+Signed-out dashboard,,,Signed out,,,,,,,,,Protected UI and API denied,Dashboard redirected to login; account API returned 401,EVD-AC-010,PASS
+Incorrect browser password,,,DEVELOPER,,,,,,,,,Invalid credentials rejected,Sign-in failed notice displayed,EVD-AC-010,PASS
+Developer session,,,DEVELOPER,,,,,,,,,Dashboard opens and authorized session survives refresh,Dashboard opened; browser account API returned DEVELOPER and 200; refresh retained session; fresh context redirected,EVD-AC-010,PASS
