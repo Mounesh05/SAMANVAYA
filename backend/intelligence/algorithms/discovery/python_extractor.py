@@ -112,6 +112,11 @@ def extract(source: str, path: str) -> dict:
                     and value.func.attr == "get" and len(value.args) == 2 and not value.keywords
                     and isinstance(value.args[1], (ast.List, ast.Tuple)) and not value.args[1].elts):
                 return value.func.value, value.args[0]
+            # ``graph.get(v)`` (the lowered form of a JavaScript Map lookup): iterating a
+            # missing key fails, so for a present key it is the same access as graph[v].
+            if (isinstance(value, ast.Call) and isinstance(value.func, ast.Attribute)
+                    and value.func.attr == "get" and len(value.args) == 1 and not value.keywords):
+                return value.func.value, value.args[0]
             return None
 
         def linked_removals(loop, receiver, key, neighbor):
@@ -125,9 +130,20 @@ def extract(source: str, path: str) -> dict:
             if stores.count(receiver.id) or stores.count(key.id) != 1 or stores.count(neighbor) != 1:
                 return []
             for outer in nodes:
-                if not isinstance(outer, ast.While) or not isinstance(outer.test, ast.Name):
+                if not isinstance(outer, ast.While):
                     continue
-                sequence = outer.test.id
+                head = None
+                if isinstance(outer.test, ast.Name):
+                    sequence = outer.test.id
+                elif (isinstance(outer.test, ast.Compare) and len(outer.test.ops) == 1
+                      and isinstance(outer.test.ops[0], ast.Lt) and isinstance(outer.test.left, ast.Name)
+                      and isinstance(outer.test.comparators[0], ast.Call)
+                      and symbol(outer.test.comparators[0].func) == "len"
+                      and len(outer.test.comparators[0].args) == 1
+                      and isinstance(outer.test.comparators[0].args[0], ast.Name)):
+                    head, sequence = outer.test.left.id, outer.test.comparators[0].args[0].id
+                else:
+                    continue
                 if loop not in outer.body or stores.count(sequence) != 1:
                     continue
                 initializers = [n for n in nodes if isinstance(n, (ast.Assign, ast.AnnAssign))
@@ -138,10 +154,15 @@ def extract(source: str, path: str) -> dict:
                     continue
                 preceding = outer.body[:outer.body.index(loop)]
                 for take in preceding:
-                    if not (isinstance(take, ast.Assign) and len(take.targets) == 1
-                            and isinstance(take.targets[0], ast.Name) and take.targets[0].id == key.id
-                            and isinstance(take.value, ast.Call) and isinstance(take.value.func, ast.Attribute)
-                            and symbol(take.value.func.value) == sequence):
+                    removal = (isinstance(take, ast.Assign) and len(take.targets) == 1
+                               and isinstance(take.targets[0], ast.Name) and take.targets[0].id == key.id
+                               and isinstance(take.value, ast.Call) and isinstance(take.value.func, ast.Attribute)
+                               and symbol(take.value.func.value) == sequence)
+                    indexed_take = (head is not None and isinstance(take, ast.Assign) and len(take.targets) == 1
+                                    and isinstance(take.targets[0], ast.Name) and take.targets[0].id == key.id
+                                    and isinstance(take.value, ast.Subscript) and symbol(take.value.value) == sequence
+                                    and isinstance(take.value.slice, ast.Name) and take.value.slice.id == head)
+                    if not (removal or indexed_take):
                         continue
                     appends = [n for n in ast.walk(loop) if isinstance(n, ast.Call)
                                and symbol(n.func) == sequence + ".append" and len(n.args) == 1

@@ -243,3 +243,85 @@ def test_an_unknown_callback_has_no_claimed_time_or_space():
 def test_lazy_iterators_allocate_nothing():
     record = estimate("def f(xs):\n    t = 0\n    for x in reversed(xs):\n        t += x\n    return t\n")
     assert record["space_complexity"] == "O(1)"
+
+
+@pytest.mark.parametrize("terms,expected", [
+    ((complexity.LOG(complexity.D("n")), complexity.D("n")), "n"),
+    ((complexity.LOG(complexity.D("m")), complexity.D("n")), "log m + n"),     # different dimension: kept
+    ((complexity.MUL(complexity.D("n"), complexity.LOG(complexity.D("n"))), ("pow", complexity.D("n"), 2)), "n²"),
+    ((complexity.MUL(complexity.D("n"), complexity.LOG(complexity.D("n"))), complexity.D("n")), "n log n"),
+])
+def test_a_logarithm_is_absorbed_only_by_its_own_dimension(terms, expected):
+    assert complexity.render(complexity.ADD(*terms)) == expected
+
+
+MERGE_SORT = """
+def ms(xs):
+    if len(xs) <= 1:
+        return xs
+    mid = len(xs) // 2
+    left = ms(xs[:mid])
+    right = ms(xs[mid:])
+    out = []
+    i = j = 0
+    while i < len(left) and j < len(right):
+        if left[i] <= right[j]:
+            out.append(left[i])
+            i += 1
+        else:
+            out.append(right[j])
+            j += 1
+    out.extend(left[i:])
+    out.extend(right[j:])
+    return out
+"""
+
+
+def test_halving_recursion_with_linear_merge_is_n_log_n_and_conditional():
+    record = estimate(MERGE_SORT, "ms")
+    assert (record["time_complexity"], record["space_complexity"]) == ("O(n log n)", "O(n)")
+    assert record["conditional"] is True and record["conditional_on"]
+    assert record["confidence"] == "low"
+
+
+def test_halving_recursion_with_constant_work_is_linear():
+    source = ("def total(xs):\n    if len(xs) <= 1:\n        return 0\n    mid = len(xs) // 2\n"
+              "    a = total(xs[:mid])\n    b = total(xs[mid:])\n    return a\n")
+    # Slicing copies n elements per frame, so f(n) = n and T(n) = n log n.
+    assert estimate(source, "total")["time_complexity"] == "O(n log n)"
+
+
+@pytest.mark.parametrize("old,new", [
+    ("if len(xs) <= 1:", "if not xs:"),                    # len 1 would recurse on xs[0:] forever
+    ("mid = len(xs) // 2", "mid = len(xs) - 1"),           # not a midpoint
+    ("right = ms(xs[mid:])", "right = ms(xs)"),            # no shrink
+    ("left = ms(xs[:mid])", "left = ms(xs[:mid])\n    xs = right_of(xs)"),  # parameter rebound
+])
+def test_divide_and_conquer_without_proven_shrink_abstains(old, new):
+    record = estimate(MERGE_SORT.replace(old, new, 1), "ms")
+    assert record["time_complexity"] is None
+
+
+def test_a_proven_derived_size_shares_its_dimension():
+    # I-07 required test 5: `ys` is a fresh copy of `xs` that only shrinks, so its
+    # size is bounded by n and the two scans simplify to O(n).
+    record = estimate("""
+        def f(xs):
+            ys = list(xs)
+            ys.sort()
+            t = 0
+            for y in ys:
+                t += y
+            for x in xs:
+                t += x
+            return t
+        """)
+    assert record["time_complexity"] == "O(n log n)"
+    assert record["dimension_bindings"] == {"n": "xs"}
+
+
+def test_an_unproven_relation_keeps_two_dimensions():
+    # A collection from an unknown call is not assumed to have the input's size.
+    record = estimate("def f(xs, make):\n    ys = make(xs)\n    t = 0\n    for y in ys:\n        t += y\n"
+                      "    for x in xs:\n        t += x\n    return t\n")
+    assert record["time_complexity"] is None or "m" in record["time_complexity"]

@@ -175,11 +175,29 @@ def ADD(*terms):
         return None
 
     forms = [factors(term) for term in unique]
+
+    def covers(other, form):
+        # other >= form factor by factor; a missing log X may be paid by one
+        # surplus unit of the same X (log X <= X), never by a different dimension.
+        surplus = {k: other.get(k, 0) - v for k, v in form.items() if not k.startswith("log ")}
+        surplus.update({k: v for k, v in other.items() if k not in form and not k.startswith("log ")})
+        for k, v in form.items():
+            if k.startswith("log "):
+                short = v - other.get(k, 0)
+                base = k[4:]
+                if short > 0:
+                    if surplus.get(base, 0) < short:
+                        return False
+                    surplus[base] -= short
+            elif other.get(k, 0) < v:
+                return False
+        return True
+
     kept = []
     for index, term in enumerate(unique):
         form = forms[index]
         dominated = form is not None and any(
-            other is not None and all(other.get(k, 0) >= v for k, v in form.items())
+            other is not None and covers(other, form)
             and (other != form or other_index < index)
             for other_index, other in enumerate(forms) if other_index != index)
         if not dominated:
@@ -1219,6 +1237,162 @@ def recursion_cost(node, name, ctx):
     return time, depth
 
 
+def _half_slice(arg, parameter, mid):
+    """``p[:mid]``, ``p[0:mid]`` or ``p[mid:]``: each strictly smaller than p once len(p) >= 2."""
+    if not (isinstance(arg, ast.Subscript) and isinstance(arg.value, ast.Name) and arg.value.id == parameter
+            and isinstance(arg.slice, ast.Slice) and arg.slice.step is None):
+        return False
+    lower, upper = arg.slice.lower, arg.slice.upper
+    is_mid = lambda e: isinstance(e, ast.Name) and e.id == mid
+    is_zero = lambda e: e is None or isinstance(e, ast.Constant) and e.value == 0 and type(e.value) is int
+    return (is_zero(lower) and is_mid(upper)) or (is_mid(lower) and upper is None)
+
+
+def _midpoint_of(value, parameter):
+    """``len(p) // 2`` or ``len(p) >> 1``."""
+    return (isinstance(value, ast.BinOp)
+            and ((isinstance(value.op, ast.FloorDiv) and isinstance(value.right, ast.Constant) and value.right.value == 2)
+                 or (isinstance(value.op, ast.RShift) and isinstance(value.right, ast.Constant) and value.right.value == 1))
+            and isinstance(value.left, ast.Call) and _call_label(value.left) == "len" and len(value.left.args) == 1
+            and isinstance(value.left.args[0], ast.Name) and value.left.args[0].id == parameter)
+
+
+class _SelfCallAsCopy(ast.NodeTransformer):
+    """Replace each self-call by a copy of its argument for the local-work pass."""
+
+    def __init__(self, name):
+        self.name = name
+
+    def visit_Call(self, node):
+        self.generic_visit(node)
+        if isinstance(node.func, ast.Name) and node.func.id == self.name and len(node.args) == 1:
+            return ast.copy_location(ast.Call(func=ast.Name(id="list", ctx=ast.Load()), args=node.args, keywords=[]), node)
+        return node
+
+
+def _poly_log(term):
+    """(degree, logs) for n^k log^j n in one dimension, or None."""
+    if term[0] == "const":
+        return 0, 0
+    dims = _dims(term)
+    if len(dims) > 1:
+        return None
+    if term[0] == "add":
+        forms = [_poly_log(child) for child in term[1]]
+        return None if None in forms else max(forms)
+    degree = sum(dims.values())
+    return degree, _logs(term)
+
+
+def divide_and_conquer_cost(node, name, ctx):
+    """T(n) = a·T(n/2) + f(n) for recursion on half-slices of one collection parameter.
+
+    Supported shape: a base guard ``if len(p) <= c: return <constant-size>`` with
+    c >= 1, a midpoint ``mid = len(p) // 2``, and one or two self-calls on
+    ``p[:mid]`` / ``p[mid:]`` outside any loop. Each argument is strictly smaller
+    than ``p`` once ``len(p) >= 2``, so the recursion terminates with depth
+    log2 n. The local work f(n) is costed by the ordinary engine with each
+    self-call replaced by a copy of its argument, which encodes the stated
+    assumption that a call returns at most as many elements as it receives.
+    The master theorem then gives T(n). The result is conditional on that
+    assumption and is labelled so.
+    """
+    if not isinstance(node, ast.FunctionDef) or node.decorator_list or len(ctx.parameters) != 1:
+        return None
+    parameter, = ctx.parameters
+    body = list(node.body)
+    if len(body) < 3:
+        return None
+    guard = body[0]
+    if not (isinstance(guard, ast.If) and not guard.orelse and len(guard.body) == 1 and isinstance(guard.body[0], ast.Return)):
+        return None
+    test = guard.test
+    if not (isinstance(test, ast.Compare) and len(test.ops) == 1 and isinstance(test.left, ast.Call)
+            and _call_label(test.left) == "len" and len(test.left.args) == 1
+            and isinstance(test.left.args[0], ast.Name) and test.left.args[0].id == parameter
+            and isinstance(test.comparators[0], ast.Constant) and type(test.comparators[0].value) is int):
+        return None
+    limit = test.comparators[0].value - (1 if isinstance(test.ops[0], ast.Lt) else 0)
+    if not isinstance(test.ops[0], (ast.Lt, ast.LtE)) or limit < 1:
+        return None  # a guard below 1 lets len(p) == 1 recurse on an unshrunk p[0:]
+    returned = guard.body[0].value
+    if returned is not None and not (isinstance(returned, ast.Constant)
+                                     or isinstance(returned, ast.Name) and returned.id == parameter):
+        return None
+    midpoint = body[1]
+    if not (isinstance(midpoint, ast.Assign) and len(midpoint.targets) == 1 and isinstance(midpoint.targets[0], ast.Name)
+            and _midpoint_of(midpoint.value, parameter)):
+        return None
+    mid = midpoint.targets[0].id
+    calls = _self_calls(node, name)
+    if not calls or len(calls) > 2 or any(not (len(c.args) == 1 and not c.keywords and _half_slice(c.args[0], parameter, mid))
+                                          for c in calls):
+        return None
+    for call in calls:
+        parent = getattr(call, "_parent", None)
+        while parent is not None and parent is not node:
+            if isinstance(parent, (ast.For, ast.AsyncFor, ast.While, ast.ListComp, ast.SetComp, ast.DictComp,
+                                   ast.GeneratorExp, ast.Lambda, ast.If)):
+                return None
+            parent = getattr(parent, "_parent", None)
+    if any(isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store) and n.id in (parameter, mid)
+           for statement in body[2:] for n in ast.walk(statement)):
+        return None
+    if _locally_bound_names(node) & {name}:
+        return None
+
+    size = ctx.size(parameter)
+    rest = ast.Module(body=[_SelfCallAsCopy(name).visit(ast.parse(ast.unparse(statement)).body[0])
+                            for statement in body[2:]], type_ignores=[])
+    work_node = ast.FunctionDef(name=name + "__local_work", args=node.args, body=rest.body, decorator_list=[], returns=None,
+                                type_comment=None, type_params=[]) if "type_params" in ast.FunctionDef._fields else \
+        ast.FunctionDef(name=name + "__local_work", args=node.args, body=rest.body, decorator_list=[], returns=None)
+    ast.fix_missing_locations(work_node)
+    _index_parents(work_node)
+    for statement in work_node.body:
+        if (isinstance(statement, ast.Assign) and len(statement.targets) == 1 and isinstance(statement.targets[0], ast.Name)
+                and isinstance(statement.value, ast.Call) and _call_label(statement.value) == "list"):
+            ctx.dims[statement.targets[0].id] = size
+            ctx.kinds[statement.targets[0].id] = "sequence"
+    ctx.dims[mid] = UNK("midpoint index is a scalar")
+    _bind_local_kinds(work_node, ctx)
+    local_time = block_cost(work_node.body, ctx)
+    local_space, _ = _space(work_node, ctx)
+    work = _poly_log(local_time) if local_time[0] != "unknown" else None
+    storage = _poly_log(local_space) if local_space[0] != "unknown" else None
+    if work is None or storage is None:
+        return None
+    a = len(calls)
+    degree, logs = work
+    critical = 1 if a == 2 else 0  # log2(a)
+
+    def build(k, j):
+        term = C(1)
+        for _ in range(k):
+            term = MUL(term, size)
+        for _ in range(j):
+            term = MUL(term, LOG(size))
+        return term
+
+    if degree < critical:
+        time = build(critical, 0)
+        case = "leaf-dominated"
+    elif degree == critical:
+        time = build(critical, logs + 1)
+        case = "balanced"
+    else:
+        time = build(degree, logs)
+        case = "root-dominated"
+    depth = LOG(size)
+    space = ADD(depth, local_space) if storage[0] >= 1 else depth
+    ctx.assume(f"Each recursive call returns at most as many elements as its argument; slicing copies its elements.")
+    ctx.note(f"Base guard at line {guard.lineno} stops at length {limit} or less; {a} recursive call(s) on half slices "
+             f"of '{parameter}' (line {midpoint.lineno} midpoint), local work O({render(local_time)}). "
+             f"Master theorem (a={a}, b=2, {case}): T(n) = O({render(time)}).")
+    ctx.note("Auxiliary space: recursion depth log n plus per-frame storage, which halves at each level.")
+    return time, space
+
+
 # --------------------------------------------------------------------------- #
 # Structural refinements
 # --------------------------------------------------------------------------- #
@@ -1233,22 +1407,45 @@ def traversal_refinement(node, facts, ctx):
     if len(adjacency) != 1 or "traversal_unresolved" in adjacency[0].arguments:
         return None
     loops = [s for s in node.body if isinstance(s, ast.While)]
-    if len(loops) != 1 or not isinstance(loops[0].test, ast.Name):
+    if len(loops) != 1:
         return None
     loop = loops[0]
-    queue = loop.test.id
-    if loop.orelse or len(loop.body) != 2:
+    head = None
+    if isinstance(loop.test, ast.Name):
+        queue = loop.test.id
+    elif (isinstance(loop.test, ast.Compare) and len(loop.test.ops) == 1 and isinstance(loop.test.ops[0], ast.Lt)
+          and isinstance(loop.test.left, ast.Name) and isinstance(loop.test.comparators[0], ast.Call)
+          and _call_label(loop.test.comparators[0]) == "len" and len(loop.test.comparators[0].args) == 1
+          and isinstance(loop.test.comparators[0].args[0], ast.Name)):
+        # Index-head worklist: ``while head < len(queue)`` reading queue[head], head += 1.
+        head, queue = loop.test.left.id, loop.test.comparators[0].args[0].id
+    else:
         return None
-    remove, scan = loop.body
-    if (not isinstance(remove, ast.Assign) or not isinstance(remove.value, ast.Call)
-            or _call_label(remove.value) not in {queue + ".popleft", queue + ".pop"}
-            or remove.value.args or remove.value.keywords):
+    if loop.orelse or len(loop.body) != (2 if head is None else 3):
         return None
+    remove, scan = loop.body[0], loop.body[-1]
+    if head is None:
+        if (not isinstance(remove, ast.Assign) or not isinstance(remove.value, ast.Call)
+                or _call_label(remove.value) not in {queue + ".popleft", queue + ".pop"}
+                or remove.value.args or remove.value.keywords):
+            return None
+    else:
+        step = loop.body[1]
+        if (not isinstance(remove, ast.Assign) or len(remove.targets) != 1 or not isinstance(remove.targets[0], ast.Name)
+                or not isinstance(remove.value, ast.Subscript) or not isinstance(remove.value.value, ast.Name)
+                or remove.value.value.id != queue or not isinstance(remove.value.slice, ast.Name)
+                or remove.value.slice.id != head
+                or not (isinstance(step, ast.AugAssign) and isinstance(step.target, ast.Name) and step.target.id == head
+                        and isinstance(step.op, ast.Add) and isinstance(step.value, ast.Constant) and step.value.value == 1)):
+            return None
     if (not isinstance(scan, ast.For) or not isinstance(scan.target, ast.Name) or scan.orelse
             or len(scan.body) != 1 or not isinstance(scan.body[0], ast.If)):
         return None
     guard = scan.body[0]
     test = guard.test
+    if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not) and isinstance(test.operand, ast.Compare) \
+            and len(test.operand.ops) == 1 and isinstance(test.operand.ops[0], ast.In):
+        test = ast.Compare(left=test.operand.left, ops=[ast.NotIn()], comparators=test.operand.comparators)
     if (not isinstance(test, ast.Compare) or len(test.ops) != 1 or not isinstance(test.ops[0], ast.NotIn)
             or not isinstance(test.left, ast.Name) or test.left.id != scan.target.id
             or not isinstance(test.comparators[0], ast.Name) or guard.orelse or len(guard.body) != 2):
@@ -1270,12 +1467,22 @@ def traversal_refinement(node, facts, ctx):
                 or stmt.lineno >= loop.lineno or stmt.targets[0].id in initial):
             return None
         initial[stmt.targets[0].id] = stmt.value
-    if set(initial) != {seen, queue} or not isinstance(initial[seen], ast.Set):
+    expected_names = {seen, queue} | ({head} if head else set())
+    if set(initial) != expected_names:
         return None
+    if head and not (isinstance(initial[head], ast.Constant) and initial[head].value == 0):
+        return None
+    visited = initial[seen]
+    if (isinstance(visited, ast.Call) and _call_label(visited) == "set" and len(visited.args) == 1
+            and not visited.keywords and isinstance(visited.args[0], ast.List) and "set" not in ctx.shadowed):
+        visited = ast.Set(elts=visited.args[0].elts)
+    if not isinstance(visited, ast.Set):
+        return None
+    initial[seen] = visited
     seed = initial[queue]
     if isinstance(seed, ast.Call) and _call_label(seed) in {"deque", "collections.deque"} and len(seed.args) == 1 and not seed.keywords:
         seed = seed.args[0]
-    elif _call_label(remove.value).endswith(".popleft"):
+    elif head is None and (_call_label(remove.value) or "").endswith(".popleft"):
         return None
     if (not isinstance(seed, ast.List) or len(seed.elts) != 1 or not isinstance(seed.elts[0], ast.Name)
             or len(initial[seen].elts) != 1 or not isinstance(initial[seen].elts[0], ast.Name)
@@ -1387,15 +1594,20 @@ def estimate(node, name, facts=(), parameter_annotations=None, language="python"
         if space_term[0] == "unknown":
             unknown_reasons.insert(0, "space: " + space_term[1])
 
+    conditional = False
     if _self_calls(node, name) and not refinement:
         recurrence = recursion_cost(node, name, context)
+        if not recurrence:
+            recurrence = divide_and_conquer_cost(node, name, context)
+            conditional = recurrence is not None
         if recurrence:
             time_term, space_term = recurrence
             unknown_reasons = []
             derivation = list(context.derivation)
             dimensions = list(context.bindings)
-            space_notes = ["One fixed-size stack frame per active call."]
-            status, confidence = "estimated", "medium"
+            space_notes = (["Recursion depth log n plus per-frame storage, halving at each level."] if conditional
+                           else ["One fixed-size stack frame per active call."])
+            status, confidence = "estimated", "low" if conditional else "medium"
         else:
             time_term = UNK("Recursive recurrence and termination are not established")
             space_term = UNK("Recursive stack depth and retained allocations are not established")
@@ -1415,6 +1627,9 @@ def estimate(node, name, facts=(), parameter_annotations=None, language="python"
         "confidence": confidence, "unknown_reasons": list(dict.fromkeys(unknown_reasons)),
         "limitations": list(_LIMITATIONS),
     }
+    if conditional:
+        record["conditional"] = True
+        record["conditional_on"] = ["Each recursive call returns at most as many elements as its argument."]
     if not record["time_complexity"]:
         record["time_complexity_reason"] = time_term[1] if time_term[0] == "unknown" else None
     if not record["space_complexity"]:

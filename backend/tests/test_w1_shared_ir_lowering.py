@@ -136,3 +136,24 @@ def test_historical_discovery_without_ir_keeps_the_labelled_legacy_estimate():
     record = static_findings(legacy, "function f(xs) {}")
     assert record["complexity"]["legacy_estimator"] is True
     assert record["complexity"]["time_complexity"] == "O(n)"
+
+
+INDEX_BFS = ("function bfs(graph: Map<number, number[]>, start: number) { const seen = new Set([start]); const q = [start];"
+             " let head = 0; while (head < q.length) { const v = q[head++]; for (const w of graph.get(v)!) {"
+             " if (!seen.has(w)) { seen.add(w); q.push(w); } } } return seen; }")
+
+
+def test_an_index_head_worklist_with_a_visited_guard_is_bounded_by_the_graph():
+    record = cost(INDEX_BFS, name="bfs")
+    assert (record["time_complexity"], record["space_complexity"]) == ("O(V + E)", "O(V)")
+
+
+@pytest.mark.parametrize("old,new", [
+    ("if (!seen.has(w)) { seen.add(w); q.push(w); }", "q.push(w);"),                 # no visited guard
+    ("seen.add(w); q.push(w);", "q.push(w);"),                                       # guard never records
+    ("const v = q[head++];", "const v = q[head]; head += 2;"),                       # skips entries
+    ("let head = 0;", "let head = 1;"),                                              # wrong start
+])
+def test_index_head_worklists_without_the_full_argument_abstain(old, new):
+    record = cost(INDEX_BFS.replace(old, new, 1), name="bfs")
+    assert record["time_complexity"] != "O(V + E)"
