@@ -92,9 +92,49 @@ def MUL(left, right):
         return left
     if left[0] == "const" and right[0] == "const":
         return C(left[1] * right[1])
-    if left == right and left[0] in ("dim", "log"):
-        return ("pow", left, 2)
-    return ("mul", left, right)
+    return _normalized_product(left, right)
+
+
+def _product_factors(term, out):
+    """Flatten a product into ordered (base, exponent) factors.
+
+    Only dimensions and logarithms are merged; any other factor (a sum, an
+    exponential, a constant) stays opaque so no identity is assumed for it.
+    """
+    if term[0] == "mul":
+        _product_factors(term[1], out)
+        _product_factors(term[2], out)
+    elif term[0] == "pow" and term[1][0] in ("dim", "log"):
+        out.append((term[1], term[2]))
+    else:
+        out.append((term, 1))
+
+
+def _normalized_product(left, right):
+    """n · (n log n) is n² log n: exponents of an identical base add.
+
+    Dimensions keep their first-appearance order and stay independent; only an
+    identical base is combined, so n and m are never merged.
+    """
+    factors = []
+    _product_factors(left, factors)
+    _product_factors(right, factors)
+    merged, order = {}, []
+    for index, (base, exponent) in enumerate(factors):
+        key = base if base[0] in ("dim", "log") else ("opaque", index)
+        if key not in merged:
+            order.append(key)
+            merged[key] = [base, 0]
+        merged[key][1] += exponent
+    ordered = [k for k in order if k[0] == "dim"] + [k for k in order if k[0] != "dim"]
+    built = []
+    for key in ordered:
+        base, exponent = merged[key]
+        built.append(base if exponent == 1 else ("pow", base, exponent))
+    product = built[-1]
+    for term in reversed(built[:-1]):
+        product = ("mul", term, product)
+    return product
 
 
 def ADD(*terms):
@@ -778,6 +818,261 @@ def loop_cost(loop, ctx, depth=0):
     return ADD(MUL(trips, body), trailing)
 
 
+def _as_augmented(statement, subject):
+    """``v = v op c`` as the equivalent augmented assignment, else the statement."""
+    if isinstance(statement, ast.AugAssign):
+        return statement if isinstance(statement.target, ast.Name) and statement.target.id == subject else None
+    if (isinstance(statement, ast.Assign) and len(statement.targets) == 1
+            and isinstance(statement.targets[0], ast.Name) and statement.targets[0].id == subject
+            and isinstance(statement.value, ast.BinOp) and isinstance(statement.value.left, ast.Name)
+            and statement.value.left.id == subject):
+        rewritten = ast.AugAssign(target=statement.targets[0], op=statement.value.op, value=statement.value.right)
+        return ast.copy_location(rewritten, statement)
+    return None
+
+
+_PATH_LIMIT = 64
+
+
+def _paths(statements, classify, limit=_PATH_LIMIT):
+    """Enumerate the update sets of every path through a loop body.
+
+    ``classify(statement)`` returns a label for a tracked update, ``None`` for a
+    statement that touches no tracked name, or ``False`` for an unsupported write.
+    Each path is ``(labels, exits)``; ``exits`` is true when the path leaves the
+    loop (return, raise or break). Returns ``None`` when the body is outside the
+    supported shape or the path budget is exhausted, so no bound is claimed.
+    """
+    paths = [((), False)]
+    for statement in statements:
+        grown = []
+        for labels, exits in paths:
+            if exits:
+                grown.append((labels, exits))
+                continue
+            if isinstance(statement, (ast.Return, ast.Raise, ast.Break)):
+                grown.append((labels, True))
+                continue
+            if isinstance(statement, ast.Continue):
+                grown.append((labels + ("continue",), True))
+                continue
+            if isinstance(statement, ast.If):
+                label = classify(statement.test)
+                if label is False:
+                    return None
+                branches = []
+                for body in (statement.body, statement.orelse):
+                    inner = _paths(body, classify, limit) if body else [((), False)]
+                    if inner is None:
+                        return None
+                    branches.extend((labels + tuple(i), e) for i, e in inner)
+                grown.extend(branches)
+                continue
+            label = classify(statement)
+            if label is False:
+                return None
+            grown.append((labels + ((label,) if label else ()), False))
+        paths = grown
+        if len(paths) > limit:
+            return None
+    return paths
+
+
+def _written_names(node):
+    return {n.id for n in ast.walk(node) if isinstance(n, ast.Name) and isinstance(n.ctx, (ast.Store, ast.Del))}
+
+
+_READ_ONLY_METHODS = frozenset({"get", "index", "count", "keys", "values", "items", "copy",
+                                "startswith", "endswith", "find", "__len__", "__contains__"})
+_READ_ONLY_BUILTINS = frozenset({"len", "abs", "min", "max", "sum", "sorted", "list", "tuple", "set",
+                                 "frozenset", "enumerate", "reversed", "range", "isinstance", "bool",
+                                 "int", "float", "str", "repr", "hash", "id", "any", "all", "zip"})
+
+
+def _may_mutate(names, statement):
+    """Whether ``statement`` might change a collection named in ``names``.
+
+    A non-read-only method on it, a keyed store or delete, an augmented store, or
+    passing it to any call other than a read-only builtin all count as possible
+    mutation. Nothing is assumed about a call whose body is not visible.
+    """
+    for node in ast.walk(statement):
+        if isinstance(node, ast.Call):
+            func = node.func
+            if (isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name) and func.value.id in names
+                    and func.attr not in _READ_ONLY_METHODS):
+                return True
+            passed = {a.id for a in [*node.args, *(k.value for k in node.keywords)] if isinstance(a, ast.Name)}
+            if passed & names and not (isinstance(func, ast.Name) and func.id in _READ_ONLY_BUILTINS):
+                return True
+        if (isinstance(node, ast.Subscript) and isinstance(node.ctx, (ast.Store, ast.Del))
+                and isinstance(node.value, ast.Name) and node.value.id in names):
+            return True
+    return False
+
+
+def _bound_size(bound, ctx):
+    """Size of a loop bound: ``len(xs)``, ``xs.length``-style or a numeric parameter."""
+    if isinstance(bound, ast.Call) and _call_label(bound) == "len" and len(bound.args) == 1:
+        size = collection_size(bound.args[0], ctx)
+    elif isinstance(bound, ast.Name):
+        size = ctx.size(bound.id)
+    else:
+        return None
+    return size if size[0] != "unknown" else None
+
+
+def _ranking_trips(loop, ctx):
+    """Counter loops: ``while i < B and j < C`` where each continuing path steps a counter.
+
+    The sum of the nonnegative gaps ``B - i`` (over every conjunct) drops by at
+    least one on each continuing iteration and never rises, so the trip count is
+    bounded by the sum of the bounds. Bounds must not be written in the loop.
+    """
+    test = loop.test
+    conjuncts = test.values if isinstance(test, ast.BoolOp) and isinstance(test.op, ast.And) else [test]
+    counters, bounds = [], []
+    for item in conjuncts:
+        if (not isinstance(item, ast.Compare) or len(item.ops) != 1 or not isinstance(item.ops[0], (ast.Lt, ast.LtE))
+                or not isinstance(item.left, ast.Name)):
+            return None
+        counters.append(item.left.id)
+        bounds.append(item.comparators[0])
+    written = set()
+    for statement in loop.body:
+        written |= _written_names(statement)
+    for bound in bounds:
+        read = {n.id for n in ast.walk(bound) if isinstance(n, ast.Name)}
+        if read & written or any(_may_mutate(read, statement) for statement in loop.body):
+            return None
+    tracked = set(counters)
+
+    def classify(statement):
+        touched = _written_names(statement) & tracked
+        if not touched:
+            return None
+        if len(touched) != 1 or not isinstance(statement, (ast.AugAssign, ast.Assign)):
+            return False
+        name, = touched
+        step = _as_augmented(statement, name)
+        if (step is None or not isinstance(step.op, ast.Add) or not isinstance(step.value, ast.Constant)
+                or type(step.value.value) is not int or step.value.value < 1):
+            return False
+        return "step:" + name
+
+    paths = _paths(loop.body, classify)
+    if not paths:
+        return None
+    for labels, exits in paths:
+        steps = [label for label in labels if label.startswith("step:")]
+        if not steps and (not exits or "continue" in labels):
+            return None
+    sizes = [_bound_size(bound, ctx) for bound in bounds]
+    if any(size is None for size in sizes):
+        return None
+    ctx.assume("Integer counters that only increase, against bounds that do not change inside the loop.")
+    ctx.note(f"Line {loop.lineno}: every continuing iteration advances one of {', '.join(sorted(tracked))} by at "
+             "least one without moving another back, so the trip count is at most the sum of their bounds.")
+    return ADD(*sizes)
+
+
+def _interval_halving_trips(loop, ctx):
+    """``while lo <= hi`` with a midpoint, where every path exits or moves one end past it.
+
+    Each continuing iteration at least halves ``hi - lo``, so the loop runs at most
+    about log of the initial width. The initial ``hi`` must be ``len(xs)`` (minus a
+    constant) or a parameter, and ``lo`` a nonnegative constant, both assigned
+    directly before the loop in the same block.
+    """
+    test = loop.test
+    if (not isinstance(test, ast.Compare) or len(test.ops) != 1 or not isinstance(test.ops[0], (ast.Lt, ast.LtE))
+            or not isinstance(test.left, ast.Name) or not isinstance(test.comparators[0], ast.Name)):
+        return None
+    lo, hi = test.left.id, test.comparators[0].id
+    if lo == hi or not loop.body or not isinstance(loop.body[0], ast.Assign):
+        return None
+    first = loop.body[0]
+    if len(first.targets) != 1 or not isinstance(first.targets[0], ast.Name):
+        return None
+    mid = first.targets[0].id
+    value = first.value
+    names = lambda expr: sorted(n.id for n in ast.walk(expr) if isinstance(n, ast.Name))
+    midpoint = (isinstance(value, ast.BinOp) and isinstance(value.op, (ast.FloorDiv, ast.RShift))
+                and isinstance(value.right, ast.Constant) and value.right.value in ((2,) if isinstance(value.op, ast.FloorDiv) else (1,))
+                and isinstance(value.left, ast.BinOp) and isinstance(value.left.op, ast.Add) and names(value.left) == sorted([lo, hi]))
+    if not midpoint or mid in (lo, hi):
+        return None
+    strict = isinstance(test.ops[0], ast.Lt)
+
+    def classify(statement):
+        touched = _written_names(statement) & {lo, hi, mid}
+        if not touched:
+            return None
+        if len(touched) != 1 or not isinstance(statement, ast.Assign) or len(statement.targets) != 1:
+            return False
+        name, = touched
+        if name == mid:
+            return False
+        moved = statement.value
+        if isinstance(moved, ast.Name) and moved.id == mid:
+            return "hi" if name == hi and strict else False
+        if (isinstance(moved, ast.BinOp) and isinstance(moved.left, ast.Name) and moved.left.id == mid
+                and isinstance(moved.right, ast.Constant) and type(moved.right.value) is int and moved.right.value >= 1):
+            if name == lo and isinstance(moved.op, ast.Add):
+                return "lo"
+            if name == hi and isinstance(moved.op, ast.Sub):
+                return "hi"
+        return False
+
+    paths = _paths(loop.body[1:], classify)
+    if not paths:
+        return None
+    for labels, exits in paths:
+        moves = [label for label in labels if label in ("lo", "hi")]
+        if exits and "continue" not in labels:
+            continue
+        if len(moves) != 1:
+            return None
+    initial = _initial_assignments(loop)
+    lo_value, hi_value = initial.get(lo), initial.get(hi)
+    if not (isinstance(lo_value, ast.Constant) and type(lo_value.value) is int and lo_value.value >= 0):
+        return None
+    width = hi_value
+    if isinstance(width, ast.BinOp) and isinstance(width.op, ast.Sub) and isinstance(width.right, ast.Constant):
+        width = width.left
+    size = _bound_size(width, ctx) if width is not None else None
+    if size is None:
+        return None
+    ctx.assume("Integer interval ends; the midpoint lies within the interval; no other write to the ends.")
+    ctx.note(f"Line {loop.lineno}: each continuing iteration moves '{lo}' or '{hi}' past the midpoint '{mid}', "
+             "so the interval at least halves and the loop runs a logarithmic number of times.")
+    return LOG(size)
+
+
+def _initial_assignments(loop):
+    """Simple ``name = value`` assignments directly before ``loop`` in its block."""
+    parent = getattr(loop, "_parent", None)
+    block = None
+    for field_name in ("body", "orelse", "finalbody"):
+        statements = getattr(parent, field_name, None)
+        if isinstance(statements, list) and any(item is loop for item in statements):
+            block = statements
+            break
+    out = {}
+    if block is None:
+        return out
+    for statement in block:
+        if statement is loop:
+            break
+        if isinstance(statement, ast.Assign):
+            for target in statement.targets:
+                if isinstance(target, ast.Name):
+                    out[target.id] = statement.value
+        for name in _written_names(statement) - {t.id for t in getattr(statement, "targets", []) if isinstance(t, ast.Name)}:
+            out.pop(name, None)
+    return out
+
+
 def while_trips(loop, ctx):
     test = loop.test
     if isinstance(test, ast.Name):
@@ -804,10 +1099,15 @@ def while_trips(loop, ctx):
             for s in loop.body:
                 if not isinstance(s, (ast.AugAssign, ast.Assign, ast.Expr, ast.Pass)):
                     break
-                if len(writes) != 1 or not isinstance(s, ast.AugAssign) or s.target is not writes[0]:
+                s = _as_augmented(s, subject)
+                if len(writes) != 1 or s is None or s.target is not writes[0]:
                     continue
                 if not isinstance(s.value, ast.Constant) or type(s.value.value) is not int:
                     continue
+                if isinstance(s.op, ast.RShift) and s.value.value >= 1:
+                    ctx.assume("Nonnegative integer loop counter with constant-cost arithmetic.")
+                    ctx.note(f"Line {s.lineno} shifts '{subject}' right by {s.value.value} on every continuing iteration.")
+                    return LOG(ctx.size(subject))
                 if isinstance(s.op, ast.FloorDiv) and s.value.value >= 2:
                     ctx.assume("Nonnegative integer loop counter with constant-cost arithmetic.")
                     ctx.note(f"Line {s.lineno} floor-divides '{subject}' by {s.value.value} on every continuing iteration.")
@@ -815,6 +1115,17 @@ def while_trips(loop, ctx):
                 if isinstance(s.op, ast.Sub) and s.value.value > 0:
                     ctx.assume("Nonnegative integer loop counter with constant-cost arithmetic.")
                     return ctx.size(subject)
+        interval = _interval_halving_trips(loop, ctx)
+        if interval is not None:
+            return interval
+        ranked = _ranking_trips(loop, ctx)
+        if ranked is not None:
+            return ranked
+        return UNK("while-loop trip count depends on a runtime comparison")
+    if isinstance(test, ast.BoolOp) and isinstance(test.op, ast.And):
+        ranked = _ranking_trips(loop, ctx)
+        if ranked is not None:
+            return ranked
         return UNK("while-loop trip count depends on a runtime comparison")
     if isinstance(test, ast.Call) and (_call_label(test) or "") in ("len", "bool"):
         return UNK("while-loop progress is not established by a collection length check alone")
@@ -965,12 +1276,45 @@ def traversal_refinement(node, facts, ctx):
 # Public entry point
 # --------------------------------------------------------------------------- #
 
+def _locally_bound_names(node):
+    """Every name the function itself binds, so a rebound builtin is never trusted.
+
+    ``sorted = lambda v: v`` or a parameter named ``sorted`` must not receive the
+    built-in sort cost. Nested function names are included as well; their bodies
+    are still summarized through ``Context.functions`` before this check applies.
+    Bindings at module level are outside the analysed node and stay a limitation.
+    """
+    names = set()
+    if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+        return names
+    body = [node.body] if isinstance(node, ast.Lambda) else list(node.body)
+    stack = list(body)
+    while stack:
+        current = stack.pop()
+        if isinstance(current, ast.Name) and isinstance(current.ctx, (ast.Store, ast.Del)):
+            names.add(current.id)
+        elif isinstance(current, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(current.name)
+            continue
+        elif isinstance(current, (ast.Import, ast.ImportFrom)):
+            for alias in current.names:
+                names.add((alias.asname or alias.name).split(".")[0])
+        elif isinstance(current, (ast.Global, ast.Nonlocal)):
+            names.update(current.names)
+        elif isinstance(current, ast.ExceptHandler) and current.name:
+            names.add(current.name)
+        elif isinstance(current, (ast.MatchAs, ast.MatchStar)) and current.name:
+            names.add(current.name)
+        stack.extend(ast.iter_child_nodes(current))
+    return names
+
+
 def estimate(node, name, facts=(), parameter_annotations=None, language="python"):
     """Return a bounded, auditable complexity record for one function."""
     parameters = {arg.arg: "" for arg in (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs)} if isinstance(
         node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)) else {}
     parameters.update(parameter_annotations or {})
-    context = Context(parameters=parameters)
+    context = Context(parameters=parameters, shadowed=_locally_bound_names(node) | set(parameters))
     for parameter, annotation in context.parameters.items():
         kind = annotation_kind(annotation)
         if kind:
@@ -1124,6 +1468,13 @@ def _space(node, ctx):
                 if isinstance(value, (ast.List, ast.Tuple)):
                     allocation = MUL(collection_size(value, ctx), collection_size(count, ctx))
                     break
+        opaque = _opaque_callee(current, ctx)
+        if opaque:
+            terms.append(UNK(f"call to '{opaque}' at line {current.lineno} may allocate an unknown amount"))
+        copied = _materialized_copy(current, ctx)
+        if copied is not None:
+            allocation = copied
+            notes.append(f"Call at line {current.lineno} materializes a new collection of that size.")
         if isinstance(current, (ast.ListComp, ast.SetComp, ast.DictComp)):
             allocation = collection_size(current, ctx)
             notes.append(f"Comprehension at line {current.lineno} materializes at most one entry per generator tuple.")
@@ -1145,7 +1496,54 @@ def _space(node, ctx):
     return ADD(*terms), notes
 
 
+def _opaque_callee(current, ctx):
+    """Name of a call whose body is not visible: a parameter, a rebound local, or a
+    method of a parameter/local with no established built-in collection type."""
+    if not isinstance(current, ast.Call):
+        return None
+    func = current.func
+    if isinstance(func, ast.Name):
+        if func.id in ctx.functions:
+            return None
+        return func.id if func.id in ctx.parameters or func.id in ctx.shadowed else None
+    if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
+        receiver = func.value.id
+        if receiver in ctx.kinds:
+            return None
+        if receiver in ctx.parameters or receiver in ctx.shadowed:
+            return f"{receiver}.{func.attr}"
+    return None
+
+
+_MATERIALIZING_BUILTINS = frozenset({"list", "set", "tuple", "frozenset", "sorted", "dict"})
+
+
+def _materialized_copy(current, ctx):
+    """Storage for ``sorted(xs)``, ``list(xs)`` or ``xs.copy()`` of a known size.
+
+    Lazy iterators (``reversed``, ``enumerate``) allocate nothing here. A
+    rebound or parameter name is not trusted as the builtin. An unknown size
+    stays out of the bound, as before, rather than being invented.
+    """
+    if not isinstance(current, ast.Call):
+        return None
+    func = current.func
+    if isinstance(func, ast.Name):
+        if (func.id not in _MATERIALIZING_BUILTINS or func.id in ctx.shadowed
+                or func.id in ctx.parameters or not current.args):
+            return None
+        size = collection_size(current.args[0], ctx)
+    elif isinstance(func, ast.Attribute) and func.attr == "copy" and not current.args:
+        size = collection_size(func.value, ctx)
+    else:
+        return None
+    return size if size[0] in ("dim", "mul", "pow") else None
+
+
 def _growth_term(current, ctx):
+    if (isinstance(current, ast.Subscript) and isinstance(current.ctx, ast.Store)
+            and isinstance(current.value, ast.Name) and ctx.kinds.get(current.value.id) == "mapping"):
+        return C(1)  # a keyed store adds at most one entry to a local mapping
     if not isinstance(current, ast.Call) or not isinstance(current.func, ast.Attribute):
         return None
     receiver = current.func.value

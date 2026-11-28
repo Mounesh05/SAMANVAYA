@@ -76,7 +76,9 @@ def test_repeated_sorting_bounds_include_the_repeated_sort():
         "schedule",
     )
     assert record["dimension_bindings"] == {"n": "tasks"}
-    assert record["time_complexity"] == "O(n n log n)"
+    # n iterations each sorting up to n items: n · (n log n), written in normal
+    # form (closure spec W1 test 7; golden G-07 "O(n^2 log n)").
+    assert record["time_complexity"] == "O(n² log n)"
     assert record["status"] == "estimated"
 
 
@@ -288,13 +290,21 @@ def test_branch_join_preserves_both_possible_definitions(path, source):
 
 
 @pytest.mark.parametrize("body,time,space", [
-    ("while xs:\n    if flag:\n        xs.pop()", None, "O(1)"),
+    # Untyped receiver: pop() may run arbitrary code, so no space bound is claimed
+    # (the time rule already treats it as unestablished). Typed case below.
+    ("while xs:\n    if flag:\n        xs.pop()", None, None),
     ("return xs[:]", "O(n)", "O(n)"),
     ("return [(x,y) for x in xs for y in flag]", "O(m·n)", "O(m·n)"),
 ])
 def test_copy_allocation_and_guarded_progress(body, time, space):
     result = estimate("def f(xs,flag):\n" + textwrap.indent(body, "    "), "f")
     assert (result["time_complexity"], result["space_complexity"]) == (time, space)
+
+
+def test_a_typed_sequence_pop_keeps_constant_space():
+    result = estimate("def f(xs, flag):\n    while xs:\n        if flag:\n            xs.pop()\n", "f",
+                      annotations={"xs": "list[int]", "flag": "bool"})
+    assert (result["time_complexity"], result["space_complexity"]) == (None, "O(1)")
 
 
 def test_a_local_keeps_its_collection_kind_only_when_it_cannot_change():
