@@ -44,9 +44,17 @@ describe('CR-011 Reports page', () => {
     expect(button).toBeDisabled();
     const user = userEvent.setup();
     await user.type(screen.getByLabelText(/Purpose for downloading Delivery/), 'Board pack');
-    await user.click(button);
-    await waitFor(() => expect(reportsApi.downloadCsv).toHaveBeenCalledWith('delivery_risk', { purpose: 'Board pack' }));
-    expect(await screen.findByRole('status')).toHaveTextContent('recorded in the audit log');
+    const launchDownload = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementationOnce(() => {});
+    try {
+      await user.click(button);
+      await waitFor(() => expect(reportsApi.downloadCsv).toHaveBeenCalledWith('delivery_risk', { purpose: 'Board pack' }));
+      expect(await screen.findByRole('status')).toHaveTextContent('recorded in the audit log');
+      expect(launchDownload).toHaveBeenCalledTimes(1);
+      expect(launchDownload.mock.contexts[0]).toHaveAttribute('href', 'blob:report');
+      expect(launchDownload.mock.contexts[0].getAttribute('download')).toMatch(/^delivery_risk_\d{4}-\d{2}-\d{2}\.csv$/);
+    } finally {
+      launchDownload.mockRestore();
+    }
   });
 
   it('shows the backend reason when a download is refused', async () => {
