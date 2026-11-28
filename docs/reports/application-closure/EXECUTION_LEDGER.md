@@ -51,3 +51,7 @@ Restored original checkpoint, compared export by blob, verified all specificatio
 ## Cross-language recovery checkpoint
 
 Preserved the recovered semantic implementation, its discovery and PR integrations, and Windows CQ-48 measurement. See HANDOVER.md for current tests and remaining qualification.
+
+## Frozen source eab1937bc9fb2fec6addc2cf57b9e889963dd724
+
+Backend 4427 passed and 123 skipped. Focused semantic 178 passed. Docker benchmark 31 passed. Real MongoDB 5 passed. CQ-48 PASS under enforced limits, receipt EVD-AC-003. See HANDOVER.md for browser and model verification blockers.

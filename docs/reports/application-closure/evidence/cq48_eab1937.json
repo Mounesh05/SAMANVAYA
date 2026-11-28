@@ -1,0 +1,235 @@
+{
+  "check": "CQ-48",
+  "classification": "RUNTIME_LIMITS_ENFORCED",
+  "environment": {
+    "cpus": 12,
+    "mongod": "8.3.7",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "python": "3.12.10",
+    "snapshot_limits": {
+      "file_bytes": 200000,
+      "files": 100,
+      "payload_bytes": 4000000,
+      "total_bytes": 2000000
+    },
+    "source_head": "eab1937bc9fb2fec6addc2cf57b9e889963dd724",
+    "worker_images": {
+      "samanvaya-quality:recovery-cq48-eab1937": "sha256:36dd9b0814d3e102911dc2427f6207b579ce8822fa22aece670dd395662f2e32"
+    },
+    "worker_limits": {
+      "cpus": 1,
+      "memory": "768m",
+      "network": "none",
+      "pids": 64,
+      "timeout_s": 120
+    },
+    "worktree_dirty": false
+  },
+  "limitations": [
+    "Worker container memory is bounded at 768m but per-run peak is not sampled",
+    "Timings describe this host; process and container peak memory were not sampled",
+    "Storage-bound tier multiplies real analyzer findings to exceed the bound"
+  ],
+  "oracles_passed": true,
+  "over_limit": {
+    "files": 101,
+    "generator_sha256": "505d2f1f2fea0a664c57d0c92d824458536f3530dbf1f670ee3b8a3047c54e7c",
+    "reason": "A pinned server-resolved repository snapshot is required",
+    "rejected": true
+  },
+  "repeats": 3,
+  "seed": 4848,
+  "storage_bound": {
+    "api_detected_total": 1860,
+    "api_truncated": true,
+    "findings_count": 500,
+    "findings_detected": 1860,
+    "findings_truncated": true,
+    "high_or_critical_input": 30,
+    "input_findings": 1860,
+    "limit": 500,
+    "paged_total": 500,
+    "retained_highest_priority": true,
+    "severities_stored": [
+      "high",
+      "low"
+    ]
+  },
+  "tiers": [
+    {
+      "analysis_ms": [
+        4622.9,
+        4117.6,
+        3713.6
+      ],
+      "analysis_ms_median": 4117.6,
+      "files": 10,
+      "files_analyzed": 10,
+      "findings_detected": 62,
+      "findings_stored": 62,
+      "findings_truncated": false,
+      "folder_filter": {
+        "expected": 6,
+        "folder": "src/pkg3",
+        "order_matches_oracle": true,
+        "total": 6
+      },
+      "generator_sha256": "49dcc1b94df5038af400af2a5acb3036d99c695e6ed4c59bce52f5fa56c3f326",
+      "oracle": {
+        "all_repeat_checks": [
+          true,
+          true,
+          true
+        ],
+        "expected_b105_files": 1,
+        "expected_f401": 60,
+        "observed_f401": 60
+      },
+      "pagination": {
+        "all_ids_unique": true,
+        "covers_all_stored": true,
+        "detected_total": 62,
+        "order_matches_oracle": true,
+        "page_ms_max": 144.22,
+        "page_ms_median": 83.28,
+        "page_size": 50,
+        "pages": 2,
+        "retained_highest_priority": true,
+        "stable_across_repeat": true,
+        "total": 62,
+        "truncated_flag": false
+      },
+      "payload_bytes": 3794,
+      "source_bytes": 1821,
+      "store_ms": 20.4,
+      "tier": "t010",
+      "tools_executed": [
+        "bandit",
+        "lizard",
+        "mypy",
+        "radon",
+        "ruff"
+      ],
+      "worker_images": {
+        "samanvaya-quality:recovery-cq48-eab1937": "sha256:36dd9b0814d3e102911dc2427f6207b579ce8822fa22aece670dd395662f2e32"
+      }
+    },
+    {
+      "analysis_ms": [
+        3852.9,
+        3730.9,
+        4352.9
+      ],
+      "analysis_ms_median": 3852.9,
+      "files": 50,
+      "files_analyzed": 50,
+      "findings_detected": 310,
+      "findings_stored": 310,
+      "findings_truncated": false,
+      "folder_filter": {
+        "expected": 44,
+        "folder": "src/pkg3",
+        "order_matches_oracle": true,
+        "total": 44
+      },
+      "generator_sha256": "44c0a12320824568dd2ff206e6084949ac5725d90b13e16c516f5a55acdfddaf",
+      "oracle": {
+        "all_repeat_checks": [
+          true,
+          true,
+          true
+        ],
+        "expected_b105_files": 5,
+        "expected_f401": 300,
+        "observed_f401": 300
+      },
+      "pagination": {
+        "all_ids_unique": true,
+        "covers_all_stored": true,
+        "detected_total": 310,
+        "order_matches_oracle": true,
+        "page_ms_max": 53.62,
+        "page_ms_median": 21.13,
+        "page_size": 50,
+        "pages": 7,
+        "retained_highest_priority": true,
+        "stable_across_repeat": true,
+        "total": 310,
+        "truncated_flag": false
+      },
+      "payload_bytes": 17389,
+      "source_bytes": 9240,
+      "store_ms": 16.6,
+      "tier": "t050",
+      "tools_executed": [
+        "bandit",
+        "lizard",
+        "mypy",
+        "radon",
+        "ruff"
+      ],
+      "worker_images": {
+        "samanvaya-quality:recovery-cq48-eab1937": "sha256:36dd9b0814d3e102911dc2427f6207b579ce8822fa22aece670dd395662f2e32"
+      }
+    },
+    {
+      "analysis_ms": [
+        5516.0,
+        5445.1,
+        3998.7
+      ],
+      "analysis_ms_median": 5445.1,
+      "files": 100,
+      "files_analyzed": 100,
+      "findings_detected": 620,
+      "findings_stored": 500,
+      "findings_truncated": true,
+      "folder_filter": {
+        "expected": 88,
+        "folder": "src/pkg3",
+        "order_matches_oracle": true,
+        "total": 88
+      },
+      "generator_sha256": "8a3776c1871abdd2da76ebd3f49c3a808becf380482bd3d6cbf7f1f55ddc5793",
+      "oracle": {
+        "all_repeat_checks": [
+          true,
+          true,
+          true
+        ],
+        "expected_b105_files": 10,
+        "expected_f401": 600,
+        "observed_f401": 600
+      },
+      "pagination": {
+        "all_ids_unique": true,
+        "covers_all_stored": true,
+        "detected_total": 620,
+        "order_matches_oracle": true,
+        "page_ms_max": 21.89,
+        "page_ms_median": 9.57,
+        "page_size": 50,
+        "pages": 10,
+        "retained_highest_priority": true,
+        "stable_across_repeat": true,
+        "total": 500,
+        "truncated_flag": true
+      },
+      "payload_bytes": 34372,
+      "source_bytes": 18503,
+      "store_ms": 5.6,
+      "tier": "t100",
+      "tools_executed": [
+        "bandit",
+        "lizard",
+        "mypy",
+        "radon",
+        "ruff"
+      ],
+      "worker_images": {
+        "samanvaya-quality:recovery-cq48-eab1937": "sha256:36dd9b0814d3e102911dc2427f6207b579ce8822fa22aece670dd395662f2e32"
+      }
+    }
+  ],
+  "wall_seconds": 43.2
+}

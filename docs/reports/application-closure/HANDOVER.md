@@ -29,3 +29,30 @@ Run the focused PR and Windows regression from candidate/backend:
 $env:DEBUG='false'
 & 'M:\Samanvaya\backend\.venv\Scripts\python.exe' -m pytest -q --tb=line tests/test_intel_v4_python_noise.py tests/test_pr_multi_agent.py tests/test_pr_multi_agent_evaluation.py
 ```
+
+## Frozen source verification
+
+Source revision eab1937bc9fb2fec6addc2cf57b9e889963dd724. Verification logs reside next to the candidate directory.
+
+- Backend full suite (backend-frozen.log): 4427 passed, 123 skipped, 233 warnings. The skips require a final acceptance assessment.
+- Semantic fixtures, static cost, PR and discovery (semantic-frozen.log): 178 passed. This covers 54 PY/JS/TS golden cases plus held-out and pipeline cases.
+- Docker benchmark and behavioral validation (docker-benchmarks.log): 31 passed with the opt-in worker flag and existing fixed images.
+- Actual MongoDB (mongo-frozen.log): 5 passed, including restart, deduplication and durable workflow fencing.
+- CQ-48 repeated from the clean source SHA and rebuilt isolated image. The independent oracle passed. See evidence/cq48_eab1937.json.
+- Browser smoke: candidate started on ports 18080 and 15173, disposable MongoDB schema initialized and synthetic account creation returned HTTP 201. Browser automation could not connect to its native pipe (Windows error 2). Local smoke processes were stopped.
+- Paired Ollama remained blocked. Recheck gave 1103 of 16025 MiB free, below the required 25%. No live inference result was recorded.
+- Specialist applicability beyond the existing Code and QA graph, architectural closure, live release evidence, and many acceptance checks remain open. No remote publication took place.
+
+PowerShell from candidate/backend:
+
+```powershell
+$env:DEBUG='false'
+$py='M:\Samanvaya\backend\.venv\Scripts\python.exe'
+& $py -m pytest -q --tb=line tests
+& $py -m pytest -q --tb=line tests/test_semantic_algorithm_goldens.py tests/test_static_algorithm_analysis.py tests/test_pr_algorithm_intelligence.py tests/test_function_discovery.py
+$env:SAMANVAYA_DOCKER_BENCHMARK_TESTS='1'
+& $py -m pytest -q --tb=line tests/test_pr_algorithm_docker.py tests/test_behavioral_compatibility_docker.py
+$env:SAMANVAYA_MONGO_TESTS='1'
+$env:SAMANVAYA_TEST_MONGOD='C:\Program Files\MongoDB\Server\8.3\bin\mongod.exe'
+& $py -m pytest -q --tb=line tests/test_pr_algorithm_mongo.py tests/test_pr_workflow_durability_mongo.py
+```
