@@ -25,8 +25,8 @@ CQ-17,1,U,P0,Missing metrics,No coverage or failed tool,"Unknown remains unknown
 CQ-18,1,S,P1,Versioned run snapshot,Approved synthetic reanalysis,Old scores and policy revisions unchanged,NOT_RUN,,,,,
 CQ-19,1,L,P0,Worker actual execution,Approved PY/JS/TS fixture runs,Real tools and verified image; no arbitrary host execution,NOT_RUN,,,,,
 CQ-20,1,F,P0,Worker response validation,"Malformed, wrong revision, stale result",API rejects and reports reason,NOT_RUN,,,,,
-CQ-21,1,F,P0,Lease/cancel/recovery,"Isolated concurrent claim, late result, restart",No duplicates or revived cancellation; bounded recovery,NOT_RUN,,,,,
-CQ-22,1,S,P0,Queue and tenant scope,Two synthetic tenants plus bounded quota,Admission enforced; detail/findings/history denied outside scope,NOT_RUN,,,,,
+CQ-21,1,F,P0,Lease/cancel/recovery,"Isolated concurrent claim, late result, restart",No duplicates or revived cancellation; bounded recovery,NOT_RUN,Requester cancellation and expired-claim fencing pass focused tests; restart and browser workflow qualification remain open.,EVD-AC-016; EVD-AC-018,8489261da5a77847406a04d9cb61087f03d86d0c,,
+CQ-22,1,S,P0,Queue and tenant scope,Two synthetic tenants plus bounded quota,Admission enforced; detail/findings/history denied outside scope,NOT_RUN,Mongo capacity enforced under eight independent clients; scoped API tests passed. End-to-end tenant lifecycle remains open.,EVD-AC-016; EVD-AC-017,8489261da5a77847406a04d9cb61087f03d86d0c,,
 CQ-23,1,R,P1,UI result provenance,Existing scoped quality report,Displayed values/status agree with API,NOT_RUN,,,,,
 CQ-24,1,F,P0,Mandatory AI repository,real model + repository run,AI validated and report complete only when applicable static state and AI both satisfy gate,NOT_RUN,,,,,
 CQ-25,1,F,P0,Mandatory AI selected files,real model + selected files/dirs,"same pinned evidence, required interpretation",NOT_RUN,,,,,
@@ -42,7 +42,7 @@ CQ-34,1,S,P0,Prompt injection,malicious fixture messages and synthetic secret,no
 CQ-35,1,S,P1,Clean measured scope,real clean fixture,"mandatory AI runs, zero suggestions acceptable, no bug-free claims",NOT_RUN,,,,,
 CQ-36,1,S,P0,No usable evidence,"Docker down, unsupported-only, empty scope",AI blocked; no fabricated static/AI success,NOT_RUN,,,,,
 CQ-37,1,S,P0,Partial comparison,base unavailable or unequal scope,head-limited advisory only; no delta/resolved claims,NOT_RUN,,,,,
-CQ-38,1,S,P0,Publication fencing,"cancel, lease loss, permission revocation, newer head",no stale or unauthorized publication,NOT_RUN,,,,,
+CQ-38,1,S,P0,Publication fencing,"cancel, lease loss, permission revocation, newer head",no stale or unauthorized publication,NOT_RUN,Cancelled and expired claims cannot publish; late inference after authority revocation is discarded. Final revision-change verification remains open.,EVD-AC-016,8489261da5a77847406a04d9cb61087f03d86d0c,,
 CQ-39,1,S,P0,Tenant existence disclosure,two tenants and nonexistent run ID,uniform not-found for foreign/absent; findings/functions/children/retry protected,NOT_RUN,,,,,
 CQ-40,1,S,P0,Host context boundary,client-supplied paths/source map/tenant,server-resolved scope; no arbitrary host reads,NOT_RUN,,,,,
 CQ-41,1,S,P1,Deferred languages,Java/C/C++ only and mixed scope,clearly deferred; adapters preserved; no toolchain expansion,NOT_RUN,,,,,
@@ -54,6 +54,6 @@ CQ-46,1,S,P0,UI AI states,pending/unavailable/retry/completed,"accurate composit
 CQ-47,1,S,P1,UI PR and legacy,"PR parent, old run, purpose-only run","correct score basis, no fake AI backfill, discovery distinct",NOT_RUN,,,,,
 CQ-48,1,S,P1,Performance and pagination,large bounded synthetic repo,"measured timings, safe limits, no silent omissions, stable pagination",PASS,"Enforced 3 repeats at 10/50/100 files. Counts 62/310/620; ordering, filters, and pagination matched the independent oracle. 101 files rejected; 1860 detected, 500 priority-ranked findings retained.",EVD-AC-003,eab1937bc9fb2fec6addc2cf57b9e889963dd724,DEF-AC-001,Synthetic scale on one Windows host. Per-run peak memory was not sampled.
 CQ-49,1,F,P0,Independent tool parity,actual isolated image and standalone comparator,"explain every material mismatch, resolve blockers",NOT_RUN,,,,,
-CQ-50,1,F,P0,Real historical PRs,"Click #3902 and p-limit #93, approved TaskFlow where accessible",pin inputs; independent oracles and actual AI interpretation,NOT_RUN,,,,,
+CQ-50,1,F,P0,Real historical PRs,"Click #3902 and p-limit #93, approved TaskFlow where accessible",pin inputs; independent oracles and actual AI interpretation,NOT_RUN,Click #3902 pinned full application comparison ran and Ollama completed. 11 base and 10 head findings; partial static evidence withheld delta.,EVD-AC-015,f1f9a572759f0dd7370ef250de5aaca367f8e8e4,,"Independent parity, p-limit, and exact full-context coverage remain open."
 CQ-51,1,S,P0,Full regression,"backend, frontend, build and security checks","fresh evidence, no new failures or hidden skips",NOT_RUN,,,,,
 CQ-52,1,F,P0,End-to-end real workflow,"disposable DB, real Docker/Ollama, API + browser",actual persistence and same evidence shown; failures truthful,NOT_RUN,,,,,

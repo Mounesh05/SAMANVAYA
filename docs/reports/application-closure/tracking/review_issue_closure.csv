@@ -11,7 +11,7 @@ I-09,Contracts,Purpose inference is not correctness verification,NOT_RUN,,,,,
 I-10,Benchmarking,Discovery does not automatically make functions benchmarkable,NOT_RUN,,,,,
 I-11,Repository scale,Fixed file/source/function/report bounds can truncate context,NOT_RUN,,,,,
 I-12,Languages,No sufficiently enforced common semantic representation,NOT_RUN,,,,,
-I-13,Frontend CI,Vitest exit 1; JSDOM navigation error logged,NOT_RUN,,,,,
+I-13,Frontend CI,Vitest exit 1; JSDOM navigation error logged,NOT_RUN,The CSV test now asserts the browser download request instead of invoking the JSDOM anchor navigation path.,,EVD-AC-014,f1f9a572759f0dd7370ef250de5aaca367f8e8e4,The historical full-suite BugsPage failures did not reproduce. Historical CI cause is not established.
 I-14,Serialization,confidence='none' emitted where tests expect absent field,NOT_RUN,Mounted PR history API maps legacy none confidence to JSON null while preserving stored evidence and recognized confidence values.,SEM-09; AL-10,EVD-AC-011,7c1fc861db2318e7ee05c1b0d63947e221ef1664,Historical CI reproduction and additional consumer audit remain open.
 I-15,Diagnostics,JUnit report uploads returned HTTP 404,NOT_RUN,,,,,
 I-16,Security,Source extraction must never execute untrusted code,NOT_RUN,,,,,

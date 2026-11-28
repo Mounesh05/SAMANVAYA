@@ -1,0 +1,172 @@
+{
+  "result": {
+    "ai_status": "completed",
+    "quality_analysis_status": "partial",
+    "status": "completed",
+    "risk_score": 27,
+    "run_id": "PRQ-02814DE7A08D4AF8200BAE00",
+    "quality_comparison": {
+      "base_score": 96,
+      "head_score": 96,
+      "delta": null,
+      "delta_withheld_reason": "partial_evidence",
+      "base_status": "partial",
+      "head_status": "partial"
+    },
+    "quality_score": 96
+  },
+  "children": [
+    {
+      "side": "base",
+      "commit_sha": "8abb77a8432e03ed14a95f972b44f905279415a7",
+      "status": "completed",
+      "quality_analysis_status": "partial",
+      "quality_score": 96,
+      "findings_detected": 11,
+      "tools_executed": [
+        "ruff",
+        "mypy",
+        "bandit",
+        "lizard",
+        "radon",
+        "ast-test-discovery"
+      ],
+      "execution_provenance": {
+        "method": "quality-snapshot-v1",
+        "project_id": "closure-click-3902",
+        "repository": "pallets/click",
+        "organization_id": "closure-history",
+        "revision": "8abb77a8432e03ed14a95f972b44f905279415a7",
+        "source_hashes": {
+          "src/click/_textwrap.py": "ed9d0ded59a7fbae933524d4c29e8e5c96dc5174666044fd87d736b9c0fca104",
+          "src/click/formatting.py": "f125b628692f8dfcfd43535b7a88cc1ee64137471f9d0243b389aa0cfea85e6b",
+          "tests/test_compat.py": "6f697f0112a67a62d2d6daf038f9a4934210bd583881fba773ed83fdbdb10c19",
+          "tests/test_formatting.py": "1b1acb19eefa7ca692d6af10d8f39e690d410adc633360111f37310312304012",
+          "src/click/testing.py": "e95823823bf2aa65739c2b064778c2893608eaec46080fcd7b7787adf9489b37",
+          "tests/conftest.py": "192be82444d6048fd222e2d73cd5c3bec768d65c6e10c0ffc230f307f363590b",
+          "tests/test_abort_interrupt.py": "4c3028bc1853a51590d632a068491485df8aab8fce373a99d3407dd2ad1fd8a2",
+          "tests/test_arguments.py": "aa8cae4b0d04d2b797a7959ef25df2e1ec03e8e9072f7e0286b8bf20bcbf1afb",
+          "tests/test_basic.py": "426d272517757ff8f202ffba9d1964645ca3e553a80d162bc82bacdd430392f0",
+          "tests/test_chain.py": "32247d8a208c84e571a89e87cbce389cc9aac08e98ece741c7d53fca0c63d881",
+          "tests/test_command_decorators.py": "234ede359da2839923af2436056680bab68bdba622bf596452bbfbe1e1cfd6fa",
+          "tests/test_commands.py": "96e2be17eb2b8275c0feb022ab8351f6d2c80e5ac44a1e07796b3e2f086638f8",
+          "tests/test_context.py": "4d381781fe658fc99f3f04e083a01b51868171cb5b99436e1235281e0b518736",
+          "tests/test_custom_classes.py": "9d403c3b960ca927170645dcb144db33eb42c705208b6fa3b235c54889eee8e0",
+          "tests/test_defaults.py": "c02b88eefe0730b57738348be673db3623158807836b9c2454a7eb79d302e9d0",
+          "tests/test_deprecations.py": "52430feeebac1765487495068d96fcfab451633cd94e56f5b7532c0c644211a0",
+          "tests/test_exceptions/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "tests/test_exceptions/test_FileError.py": "e7f41a4a972295091744c34d6a8696bf5418d328b9577f0ccc6aee73d4bb1864",
+          "tests/test_imports.py": "77357638cb04fda1e89abd7c4d3caf54194982270938fed8ca9029965ed5477b",
+          "tests/test_info_dict.py": "11cf88b0a4e6989dab1e1c1101266ba48f281f56f1062a6e38189b47e1fa1b21",
+          "tests/test_normalization.py": "5619fb315c33b79976693893dde41e84cd5e806e0c3e5bea15346f0fafa934e0",
+          "tests/test_options.py": "231b855f97ab46fcff8f88a7bf73a7fd2ea98b2b11d6e794e111ecc51aa49d57",
+          "tests/test_parser.py": "9e3a95fb896166e23bb8070de55a7d81a72a95c0b4909da659e54274b1615069",
+          "tests/test_shell_completion.py": "d45f0b1b42850463a3a07273989518d477f8b19c4ca0d8ef74dc29c309276bd8",
+          "tests/test_stream_lifecycle.py": "c36fbe184f4bff7e6c1ce2fdd10f750a1eb2e5c1f5287084c04cf4a8d2d4b935",
+          "tests/test_termui.py": "2e16ea25e8c98d4dc1b99d31f80dc927212949d6d5bea811bcd26287f7ee7a09"
+        },
+        "docker_version": "29.9.3",
+        "images": {
+          "samanvaya-quality:recovery-cq48-eab1937": "sha256:36dd9b0814d3e102911dc2427f6207b579ce8822fa22aece670dd395662f2e32"
+        },
+        "network": "none",
+        "host_source_execution": false,
+        "limitations": [
+          "Static tools do not establish correctness or test execution",
+          "Dependency advisory access is unavailable in the offline worker"
+        ]
+      },
+      "quality_unavailable_reason": "Tool 'dependency-advisories-offline' not available in isolated worker; 'coverage' not available; 'snapshot-context-incomplete' not available"
+    },
+    {
+      "side": "head",
+      "commit_sha": "7996a89c5a4ce1c451e2e1c9c5a00eb0c844d4ce",
+      "status": "completed",
+      "quality_analysis_status": "partial",
+      "quality_score": 96,
+      "findings_detected": 10,
+      "tools_executed": [
+        "ruff",
+        "mypy",
+        "bandit",
+        "lizard",
+        "radon",
+        "ast-test-discovery"
+      ],
+      "execution_provenance": {
+        "method": "quality-snapshot-v1",
+        "project_id": "closure-click-3902",
+        "repository": "pallets/click",
+        "organization_id": "closure-history",
+        "revision": "7996a89c5a4ce1c451e2e1c9c5a00eb0c844d4ce",
+        "source_hashes": {
+          "src/click/_textwrap.py": "c526ca64bbe24d08f054b164fb2b37f6f65c62ca4e05848d51bc68d8e00e86d9",
+          "src/click/formatting.py": "421994c476e0108d521f7c20da7a407a28425dd81afbfe8298bf59d3faf6580f",
+          "tests/test_compat.py": "3ea55084e914970c85abb9306e7bed9374e7c4ec27a382fc00c1a0b6191fbced",
+          "tests/test_formatting.py": "0cf8ac7d2d3d8b4e6949f41baf2d09cb380a1292624b47ca0a9285e925ab5fe7",
+          "src/click/testing.py": "e95823823bf2aa65739c2b064778c2893608eaec46080fcd7b7787adf9489b37",
+          "tests/conftest.py": "192be82444d6048fd222e2d73cd5c3bec768d65c6e10c0ffc230f307f363590b",
+          "tests/test_abort_interrupt.py": "4c3028bc1853a51590d632a068491485df8aab8fce373a99d3407dd2ad1fd8a2",
+          "tests/test_arguments.py": "aa8cae4b0d04d2b797a7959ef25df2e1ec03e8e9072f7e0286b8bf20bcbf1afb",
+          "tests/test_basic.py": "426d272517757ff8f202ffba9d1964645ca3e553a80d162bc82bacdd430392f0",
+          "tests/test_chain.py": "32247d8a208c84e571a89e87cbce389cc9aac08e98ece741c7d53fca0c63d881",
+          "tests/test_command_decorators.py": "234ede359da2839923af2436056680bab68bdba622bf596452bbfbe1e1cfd6fa",
+          "tests/test_commands.py": "96e2be17eb2b8275c0feb022ab8351f6d2c80e5ac44a1e07796b3e2f086638f8",
+          "tests/test_context.py": "4d381781fe658fc99f3f04e083a01b51868171cb5b99436e1235281e0b518736",
+          "tests/test_custom_classes.py": "9d403c3b960ca927170645dcb144db33eb42c705208b6fa3b235c54889eee8e0",
+          "tests/test_defaults.py": "c02b88eefe0730b57738348be673db3623158807836b9c2454a7eb79d302e9d0",
+          "tests/test_deprecations.py": "52430feeebac1765487495068d96fcfab451633cd94e56f5b7532c0c644211a0",
+          "tests/test_exceptions/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "tests/test_exceptions/test_FileError.py": "e7f41a4a972295091744c34d6a8696bf5418d328b9577f0ccc6aee73d4bb1864",
+          "tests/test_imports.py": "77357638cb04fda1e89abd7c4d3caf54194982270938fed8ca9029965ed5477b",
+          "tests/test_info_dict.py": "11cf88b0a4e6989dab1e1c1101266ba48f281f56f1062a6e38189b47e1fa1b21",
+          "tests/test_normalization.py": "5619fb315c33b79976693893dde41e84cd5e806e0c3e5bea15346f0fafa934e0",
+          "tests/test_options.py": "231b855f97ab46fcff8f88a7bf73a7fd2ea98b2b11d6e794e111ecc51aa49d57",
+          "tests/test_parser.py": "9e3a95fb896166e23bb8070de55a7d81a72a95c0b4909da659e54274b1615069",
+          "tests/test_shell_completion.py": "d45f0b1b42850463a3a07273989518d477f8b19c4ca0d8ef74dc29c309276bd8",
+          "tests/test_stream_lifecycle.py": "c36fbe184f4bff7e6c1ce2fdd10f750a1eb2e5c1f5287084c04cf4a8d2d4b935",
+          "tests/test_termui.py": "2e16ea25e8c98d4dc1b99d31f80dc927212949d6d5bea811bcd26287f7ee7a09",
+          "tests/test_testing.py": "f1e00dc38fb3b3f7e1c0e50eac7fb65287592cbfb328431f311b3ee3c191d789",
+          "tests/test_types/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "docker_version": "29.9.3",
+        "images": {
+          "samanvaya-quality:recovery-cq48-eab1937": "sha256:36dd9b0814d3e102911dc2427f6207b579ce8822fa22aece670dd395662f2e32"
+        },
+        "network": "none",
+        "host_source_execution": false,
+        "limitations": [
+          "Static tools do not establish correctness or test execution",
+          "Dependency advisory access is unavailable in the offline worker"
+        ]
+      },
+      "quality_unavailable_reason": "Tool 'dependency-advisories-offline' not available in isolated worker; 'coverage' not available; 'snapshot-context-incomplete' not available"
+    }
+  ],
+  "changed_files": 6,
+  "returned_fields": [
+    "ai_analysis",
+    "ai_attempts",
+    "ai_authorization_scope",
+    "ai_provenance",
+    "ai_request",
+    "ai_required",
+    "ai_status",
+    "child_run_ids",
+    "completed_at",
+    "dependency_audit",
+    "finding_changes",
+    "language",
+    "quality_analysis_status",
+    "quality_comparison",
+    "quality_grade",
+    "quality_score",
+    "report_incomplete_reasons",
+    "report_status",
+    "risk_level",
+    "risk_score",
+    "run_id",
+    "score_basis",
+    "status"
+  ]
+}
