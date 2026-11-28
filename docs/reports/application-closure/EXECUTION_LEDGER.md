@@ -102,6 +102,15 @@ Nothing here is a PASS unless the row's own evidence says so. Historical results
 - **Finding:** the quality worker reports `function_discovery: not_analyzed` in every run, old and new. It copies the discovery package but does not run it. W1 analysis runs in the API process (`static_findings`), so this rebuild cannot verify W1 behaviour live.
 - **Live W1 verification needs an API-driven run on a real PR:** blocked by EXT-02 (read-only GitHub token). The disposable stack (`samanvaya-intel-mongo`, `algo-e2e-*`) is stopped since the Docker restart and has not been restarted.
 
+### Checkpoint W1-k, `83935bd`
+- **Scope (SEM-05, I-07):** independent cost derivation.
+  - **Term provenance:** the derivation names the lines of every non-constant top-level term (`Lines 5-6 contribute O(n)`), and every parameter that introduces no dimension (`Excluded dimension: parameter 'n' ...`) (DEF-W1-34).
+  - **Space:** `heapq.heappush` is now a growth site, so a heap of m tasks is O(m) rather than O(1) (DEF-W1-32). Growth of unknown size by `extend`/`update` is unknown, not constant (DEF-W1-33).
+  - **Required cases 1-10** of the semantic architecture pass, including test 5 (copy and slice share the source dimension), which the earlier I-07 note left open.
+- **Tests:** `tests/test_w1_term_provenance.py` (13 cases).
+- **Backend suite at `83935bd`:** 4629 passed, 0 failed, 123 skipped (RCPT-W1-21). Goldens, held-out and names output byte-identical (RCPT-W1-22).
+- **Rows moved to PASS (mode U):** SEM-05, I-07.
+
 ### Independent golden run (`evidence/w1_goldens/`)
 
 Sources are written per language for this check. Verdicts compare exponent maps, not strings.
@@ -134,7 +143,7 @@ Remaining abstentions:
 
 ### Open in W1 (next actions, in order)
 1. **Live W1 verification:** rebuild the API image from the candidate and run Algorithm Intelligence on a real PR in the disposable stack. Blocked by EXT-02 (and EXT-04 for the AI path).
-2. **Remaining W1 rows:** SEM-05, SEM-07, SEM-09..SEM-12, and the AL/AL2 golden rows.
+2. **Remaining W1 rows:** SEM-07, SEM-09..SEM-12, and the AL/AL2 golden rows.
 
 ## Not started in this checkpoint
 - G1: Phase 1 blockers. BASE-06 and CQ-27 need the owner (EXT-01). CQ-50 needs a read-only token on the machine (EXT-02). CQ-48 is local work, still to do.
