@@ -1960,6 +1960,10 @@ def _opaque_callee(current, ctx):
             return None
         if receiver in ctx.parameters or receiver in ctx.shadowed:
             return f"{receiver}.{func.attr}"
+    elif isinstance(func, ast.Attribute):
+        # A method on a literal or computed value ('sep'.join, f(x).items) has no
+        # established collection kind or allocation model.
+        return ast.unparse(func)
     return None
 
 

@@ -99,3 +99,9 @@ def test_resolution_is_limited_to_single_plain_top_level_definitions():
                      "@dec\ndef d(): pass\n\nasync def e(): pass\n\ndef g():\n    global a\n")
     assert set(complexity.resolvable_functions(tree)) == {"g"}
     assert complexity.resolvable_functions(ast.parse("def a(): pass\nexec('a = 1')\n")) == {}
+
+
+def test_a_method_on_a_literal_or_computed_receiver_has_unknown_space():
+    # Held-out H13: str.join allocates the joined string; there is no string-length model.
+    record = cost('def f(parts):\n    return "".join(parts)\n')
+    assert record["space_complexity"] is None
