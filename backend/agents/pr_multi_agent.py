@@ -118,7 +118,7 @@ def reconcile(snapshot, outcomes):
             if draft.evidence_refs and all(ref in references for ref in draft.evidence_refs):
                 observation = observations.get(draft.observation_id)
                 if draft.kind == "INTERPRETATION":
-                    if draft.observation_id is None or observation is not None:
+                    if draft.observation_id is None or (observation is not None and observation.evidence_id in draft.evidence_refs):
                         status, reason = "PROPOSED", "INTERPRETATION_REQUIRES_INDEPENDENT_VALIDATION"
                 elif observation is not None and observation.evidence_id in draft.evidence_refs and draft.asserted_value is not None:
                     if type(draft.asserted_value) is type(observation.value) and draft.asserted_value == observation.value:

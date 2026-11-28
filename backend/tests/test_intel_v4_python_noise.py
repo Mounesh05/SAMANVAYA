@@ -7,6 +7,7 @@ for tests). B101 elsewhere is kept, and import diagnostics are INFO.
 """
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -37,8 +38,8 @@ async def test_b101_is_dropped_in_test_files_but_kept_in_source(tmp_path, monkey
     monkeypatch.setattr(analyzer, "_tool_available", lambda binary: True)
     evidence = CodeQualityEvidence(repository_id="R", primary_language="python")
     findings = await analyzer._security([], str(tmp_path), evidence)
-    kept = sorted((f.rule_id, f.file_path.replace(str(tmp_path), "")) for f in findings)
-    assert kept == [("BANDIT-B101", "/src/core.py"), ("BANDIT-B602", "/tests/test_core.py")]
+    kept = sorted((f.rule_id, Path(f.file_path).relative_to(tmp_path).as_posix()) for f in findings)
+    assert kept == [("BANDIT-B101", "src/core.py"), ("BANDIT-B602", "tests/test_core.py")]
     assert "bandit" in evidence.tools_executed
 
 

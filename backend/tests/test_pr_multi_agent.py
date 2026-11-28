@@ -204,6 +204,23 @@ async def test_typed_opposite_positions_are_conflicts_without_a_model_winner(set
     assert report.status == "PARTIAL_COLLABORATIVE_ADVISORY"
 
 
+async def test_interpretation_requires_the_reference_owning_its_observation(setup):
+    db, _, service, _ = setup
+    await add_qa(db)
+
+    async def mismatched(view):
+        ci = next(row for row in view.observations if row.metric == "ci_reported_failed_tests")
+        code = view.prior_outcomes[0].claims[0]
+        response = reply(view, interpretation=True, refs=[code.evidence_refs[0]])
+        claim = response.claims[0].model_copy(update={"observation_id": ci.observation_id})
+        return response.model_copy(update={"claims": (claim,)})
+
+    service.qa_specialist = mismatched
+    report = await run(service)
+    assert report.claims[1].assertion_status == "UNSUPPORTED"
+    assert report.status == "PARTIAL_COLLABORATIVE_ADVISORY"
+
+
 async def test_wrong_structured_claim_conflicts_with_observed_ci_counts(setup):
     db, _, service, _ = setup
     await add_qa(db)
