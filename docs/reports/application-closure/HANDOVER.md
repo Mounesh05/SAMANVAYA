@@ -56,3 +56,13 @@ $env:SAMANVAYA_MONGO_TESTS='1'
 $env:SAMANVAYA_TEST_MONGOD='C:\Program Files\MongoDB\Server\8.3\bin\mongod.exe'
 & $py -m pytest -q --tb=line tests/test_pr_algorithm_mongo.py tests/test_pr_workflow_durability_mongo.py
 ```
+
+## Continuation checkpoint
+
+Source revision c3f2fead73e90bb18601fafef36321247738daff adds the CI/CD specialist to durable PR analysis. It uses the shared artifact provenance validator and requires organization, PR head, run and attempt linkage. The status API and report disclose the applicable stage and the reason it is absent. The specialist receives CI observations and scoped QA claims. The deterministic release gate remains authoritative.
+
+The exact-source targeted backend run returned 68 passed and 1 skipped. The two-file frontend run returned 20 passed with four workers. The original four-worker full-suite instability remains unexplained. EVD-AC-004 and EVD-AC-005 record commands and log hashes.
+
+EXT-04 is now authorized under the updated owner policy. The local model qwen2.5-coder:3b responded twice to a synthetic prompt in 19.3 and 5.0 seconds. Both responses used 670 prompt tokens and generated 151 and 120 tokens respectively. EVD-AC-006 measures an actual endpoint, while paired quality, resource and latency acceptance remains open.
+
+The diff from eab1937b to the starting checkpoint 85102fd8 contains reports only. Existing evidence remains applicable to its recorded source. Rerun affected workflows when qualifying the release candidate. Outstanding work includes verified Algorithm and DevOps handoffs, full CI/CD applicability and live model evaluation, architecture closure, full cross-subsystem browser journeys, and the final release qualification. EXT-01 and live rehearsal under EXT-03 remain restricted.
