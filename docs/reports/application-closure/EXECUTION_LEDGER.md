@@ -51,6 +51,15 @@ Nothing here is a PASS unless the row's own evidence says so. Historical results
 - **Tests:** `tests/test_w1_call_summaries.py` has 20 cases; the regression file has 7 more.
 - **Backend suite at `76fd180`:** 4466 passed, 0 failed, 123 skipped (RCPT-W1-03).
 
+### Checkpoint W1-e, `4b61a24`, `9916a0f`, `0c0160d`
+- **Scope:**
+  - **Local sizes are derived, never input dimensions (DEF-W1-19).** A local's bound is its initial value plus every growth site times the trips around it. An alias, a rebinding, an undocumented method, an unknown call, a nested scope or a self-dependent worklist leaves it unknown.
+  - **Custom classes (D-W1-07).** A local instance of a plain module class is rewritten into per-attribute locals and method functions. Costs come only from method bodies: a deceptive `take`, `push` or `sort` gets what its body does, and heapq works under arbitrary names. The state is charged to the caller's space.
+- **Tests:** `tests/test_w1_local_sizes.py` (11 cases) and `tests/test_w1_class_summaries.py` (15 cases).
+- **Backend suite at `9916a0f`:** 4490 passed, 0 failed, 123 skipped (RCPT-W1-06). `0c0160d` adds two test cases only.
+- **SEM-04 is only partly met.** An instance passed into a wrapper function, inheritance, constructor arguments and method-to-method calls stay unknown.
+- **Observation for I-06:** `in` is costed at the container's size for every kind, while `dict.get` is O(1). The worst-case and expected hashing models need one stated rule.
+
 ### Independent golden run (`evidence/w1_goldens/`)
 
 Sources are written per language for this check. Verdicts compare exponent maps, not strings.
@@ -74,15 +83,15 @@ The runner judges time bounds against the labels. Space was audited by reading e
 |---|---|---|---|
 | d1f50be (first run) | 12 correct, 5 abstained (H01, H02, H03, H06, H21), 2 correct abstentions, 1 claimed on UNKNOWN_OK (H22) | 2 correct, 2 abstained, 1 correct abstention | Time: 0. Space: H04 reported O(m + n) for O(m·n) (DEF-W1-12). H01 and H02 claimed O(1) over a callee with no summary (DEF-W1-17) |
 | 25a7abb | 15 correct, 2 abstained (H03, H06), 2 correct abstentions, 1 adjudicated (H22, D-W1-06) | 2 correct, 2 abstained (J04, J05), 1 correct abstention | Time: 0. Space: H13 claimed O(1) for `"".join` (DEF-W1-18) |
-| 76fd180 | **15 correct**, same verdicts as 25a7abb; H13 space now unknown | same as above | **0 time, 0 space** |
+| 76fd180 | 15 correct, same verdicts as 25a7abb; H13 space now unknown | same as above | 0 time, 0 space |
+| 9916a0f | **16 correct**: H03 is now O(n²) \| O(n). 1 abstained (H06), 2 correct abstentions, 1 adjudicated (H22). No other record changed | same as above | **0 time, 0 space** |
 
 Remaining abstentions:
-- **H03:** custom class methods (I-05 / SEM-04).
-- **H06:** iterating a copy while appending to the original; the space is unknown.
+- **H06:** iterating a copy while appending to the original. The parameter's growth isn't modelled, so the space is unknown.
 - **J04, J05:** methods on an untyped JavaScript parameter. They're kept deliberately, because the receiver's type isn't established.
 
 ### Open in W1 (next actions, in order)
-1. **Custom class method summaries (I-05 / SEM-04):** resolve the receiver to a class defined in the module, and summarise `__init__` state and method bodies. Held-out H03 is the case to meet.
+1. **SEM-04 remainder:** instances passed to wrapper functions, then inheritance and constructor arguments.
 2. **Call-resolution states (I-04 / SEM-06):** add RESOLVED_STATIC, POSSIBLE_TARGETS, UNRESOLVED and EXTERNAL to records, plus imports, aliases, closures and inheritance.
 3. **CFG and reaching definitions (I-12 / SEM-02, SEM-03):** these are still per-language (`control_flow.py`, `control_flow.cjs`). Bring them onto the shared IR, or record why not.
 4. **SEM-01:** run the production diff and the novel and deceptive-name check for registry retirement (I-01).
