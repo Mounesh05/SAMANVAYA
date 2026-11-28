@@ -6,6 +6,7 @@ No source code executes here. Natural language and model output cannot grant aut
 import copy
 
 from domain.schemas.decision_policy import DecisionPolicy
+from domain.schemas.requirement_discovery import canonical_threshold
 from intelligence.algorithms.decision import fingerprint
 
 METHOD = "requirement-discovery-v1"
@@ -133,8 +134,10 @@ def prepare_policy(policy, report, previous_report=None):
             result["required_dataset_ids"] = list(dict.fromkeys([*result.get("required_dataset_ids", []), *ids]))
         if row["type"] not in {"MAX_LATENCY", "MAX_MEMORY"}:
             continue
+        # The requirement keeps its declared value and unit; the policy is canonical.
+        threshold, unit = canonical_threshold(row["type"], row["value"], row["unit"])
         result["constraints"].append({"id": "discovered-" + row["id"], "type": row["type"], "classification": "MANDATORY",
-            "threshold": row["value"], "metric": row["metric"], "unit": row["unit"],
+            "threshold": threshold, "metric": row["metric"], "unit": unit,
             "dataset_ids": row["scope"].get("dataset_ids", []),
             "source_reference": row["source_reference"], "applicability": row["applicability_status"],
             "evaluation_policy": "MAX_OBSERVED_INVOCATION" if row["type"] == "MAX_LATENCY" else "OBSERVED_PEAK"})

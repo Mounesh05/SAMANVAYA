@@ -250,6 +250,42 @@ def evaluate_constraints(request, evidence, policy, run_id="evidence"):
     return candidate_rows
 
 
+def _above(value, limit):
+    return value > limit and not math.isclose(value, limit, rel_tol=1e-12, abs_tol=1e-15)
+
+
+def _non_dominated(eligible, policy):
+    """Eligible options no other option beats on both stable time and tracked peak.
+
+    Assessed only when every eligible candidate shares a methodology and has stable
+    timing (minimum samples, variability within policy) and a tracked-allocation
+    peak. A time difference at or below the practical threshold is a tie. This
+    describes the trade-off; it never selects a winner.
+    """
+    timing = policy["timing"]
+    fingerprints = {c["methodology_fingerprint"] for c, _ in eligible}
+    if None in fingerprints or len(fingerprints) != 1:
+        return None, "Compatible measurement methodology is absent or differs; dominance is not assessed."
+    for _, d in eligible:
+        t, m = d["timing"], d["memory"]
+        if (t["status"] != "AVAILABLE" or t["count"] < timing["minimum_samples"] or t["variability_ratio"] is None
+                or _above(t["variability_ratio"], timing["maximum_variability_ratio"])):
+            return None, "Stable timing with the minimum sample count is required for every eligible candidate; dominance is not assessed."
+        if m["status"] != "AVAILABLE" or m["metric"] != PEAK_TRACKED:
+            return None, "A tracked-allocation peak is required for every eligible candidate; dominance is not assessed."
+
+    def faster(a, b):
+        return b > 0 if a <= 0 else _above((b - a) / a, timing["practical_difference_ratio"])
+
+    def dominates(x, y):
+        tx, ty, mx, my = x["timing"]["median"], y["timing"]["median"], x["memory"]["bytes"], y["memory"]["bytes"]
+        return not faster(ty, tx) and mx <= my and (faster(tx, ty) or mx < my)
+
+    kept = [c["candidate"] for c, d in eligible if not any(dominates(e, d) for _, e in eligible if e is not d)]
+    return kept, ("Non-dominated over stable median time (differences at or below the practical threshold are ties) "
+                  "and tracked-allocation peak; no objective selects a winner.")
+
+
 def compare_workloads(candidates, policy):
     """Compare only eligible same-run candidates on each exact tested dataset."""
     objective = policy.get("objective") or "TRADEOFF_ONLY"
@@ -274,6 +310,7 @@ def compare_workloads(candidates, policy):
                      "Eligibility established for one candidate; comparative superiority is not established.")
         elif objective == "TRADEOFF_ONLY":
             conclude("MULTIPLE_ELIGIBLE", "Tradeoffs only: no optimization objective selects a winner.")
+            result["non_dominated_candidates"], result["tradeoff_basis"] = _non_dominated(eligible, policy)
         elif any(c["methodology_fingerprint"] is None for c, _ in eligible) or len({c["methodology_fingerprint"] for c, _ in eligible}) != 1:
             conclude("INCOMPARABLE_IMPLEMENTATIONS", "Compatible measurement methodology/environment provenance is absent or differs.")
         elif objective == "MINIMIZE_TIME":

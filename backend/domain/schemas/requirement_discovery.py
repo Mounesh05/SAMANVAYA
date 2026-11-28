@@ -1,11 +1,38 @@
 """Bounded source references and explicit requirements; approval is server owned."""
 
+from decimal import Decimal
 from typing import Literal
 import json
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
 from domain.schemas.decision_policy import Constraint
+
+
+# Declared units a requirement may use and their exact factor to the canonical
+# measurement unit. Decision policies and evaluation are canonical only (seconds,
+# integer bytes); conversion happens once, here, with exact decimal arithmetic.
+UNIT_FACTORS = {
+    "MAX_LATENCY": {"seconds": Decimal(1), "milliseconds": Decimal("0.001")},
+    "MAX_MEMORY": {"bytes": Decimal(1), "KiB": Decimal(1024), "MiB": Decimal(1024 ** 2)},
+}
+CANONICAL_UNIT = {"MAX_LATENCY": "seconds", "MAX_MEMORY": "bytes"}
+
+
+def canonical_threshold(requirement_type, value, unit):
+    """Return (threshold, unit) in the canonical unit, or raise for an unknown or mismatched unit."""
+    factors = UNIT_FACTORS[requirement_type]
+    if unit not in factors:
+        raise ValueError(f"{requirement_type} cannot be declared in {unit!r}; use one of {sorted(factors)}")
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError("Performance thresholds must be numbers")
+    scaled = Decimal(str(value)) * factors[unit]
+    if requirement_type == "MAX_MEMORY":
+        # Integer declared values only, in every unit: 100.0 bytes stays ambiguous.
+        if type(value) is not int:
+            raise ValueError("Memory thresholds must be declared as integers")
+        return int(scaled), CANONICAL_UNIT[requirement_type]
+    return (int(scaled) if isinstance(value, int) and unit == "seconds" else float(scaled)), CANONICAL_UNIT[requirement_type]
 
 
 class StrictModel(BaseModel):
@@ -25,7 +52,7 @@ class RequirementDeclaration(StrictModel):
     type: Literal["MAX_LATENCY", "MAX_MEMORY", "INPUT_SCHEMA", "OUTPUT_BEHAVIOR", "WORKLOAD"]
     key: str = Field(min_length=1, max_length=100)
     value: JsonValue
-    unit: Literal["seconds", "bytes"] | None = None
+    unit: Literal["seconds", "milliseconds", "bytes", "KiB", "MiB"] | None = None
     metric: Literal["elapsed_invocation_seconds", "memray_peak_tracked_allocations_bytes", "rss_peak_bytes"] | None = None
     scope: RequirementScope = Field(default_factory=RequirementScope)
     description: str = Field(min_length=1, max_length=1000)
@@ -34,7 +61,8 @@ class RequirementDeclaration(StrictModel):
     @model_validator(mode="after")
     def supported(self):
         if self.type in {"MAX_LATENCY", "MAX_MEMORY"}:
-            Constraint(id=self.id, type=self.type, threshold=self.value, unit=self.unit, metric=self.metric,
+            threshold, unit = canonical_threshold(self.type, self.value, self.unit)
+            Constraint(id=self.id, type=self.type, threshold=threshold, unit=unit, metric=self.metric,
                        evaluation_policy="MAX_OBSERVED_INVOCATION" if self.type == "MAX_LATENCY" else "OBSERVED_PEAK",
                        source_reference="proposal")
         elif self.unit is not None or self.metric is not None:
