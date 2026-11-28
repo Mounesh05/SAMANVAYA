@@ -43,6 +43,11 @@ def test_ruff_syntax_error_becomes_a_critical_syntax_finding():
 def test_syntax_error_is_kept_alongside_ordinary_lint_findings():
     findings = PythonAnalyzer._parse_ruff(json.dumps(RUFF_SYNTAX_ERROR + RUFF_UNUSED_IMPORT), [])
     assert [f.rule_id for f in findings] == ["RUFF-SYNTAX-ERROR", "RUFF-F401"]
+    unused = findings[1]
+    assert (unused.severity, unused.category) == (SeverityEnum.LOW, "maintainability")
+    assert (unused.source_tool, unused.line_number, unused.message) == (
+        "ruff", 1, RUFF_UNUSED_IMPORT[0]["message"],
+    )
 
 
 def test_unparseable_file_does_not_score_as_clean():

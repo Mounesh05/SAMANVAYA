@@ -37,6 +37,20 @@ if not hasattr(AnalysisQuality, "penalties"):
     )
 
 
+def _lint_finding(tool: str, code: str, path: str, line: Optional[int], message: str) -> Finding:
+    category = "syntax" if code.startswith(("E", "F", "W")) else "maintainability"
+    if code == "F401":
+        category, severity = "maintainability", SeverityEnum.LOW
+    elif code.startswith(("E", "F")) or (tool == "ruff" and code.startswith("S")):
+        severity = SeverityEnum.HIGH
+    elif tool == "flake8" or code.startswith("W"):
+        severity = SeverityEnum.MEDIUM
+    else:
+        severity = SeverityEnum.LOW
+    return Finding(file_path=path, line_number=line, rule_id=f"{tool.upper()}-{code}",
+                   category=category, severity=severity, source_tool=tool, message=message)
+
+
 async def _run(cmd: List[str], cwd: Optional[str] = None, require_success: bool = False) -> Optional[str]:
     proc = None
     try:
@@ -635,8 +649,6 @@ class PythonAnalyzer(BaseAnalyzer):
             items = json.loads(output)
         except (json.JSONDecodeError, ValueError):
             return []
-        sev_map = {"E": SeverityEnum.HIGH, "W": SeverityEnum.MEDIUM,
-                   "F": SeverityEnum.HIGH, "S": SeverityEnum.HIGH, "C": SeverityEnum.LOW}
         findings = []
         for item in items:
             code = item.get("code", "E000")
@@ -653,14 +665,9 @@ class PythonAnalyzer(BaseAnalyzer):
                     message=item.get("message", ""),
                 ))
                 continue
-            findings.append(Finding(
-                file_path=item.get("filename", ""),
-                line_number=item.get("location", {}).get("row"),
-                rule_id=f"RUFF-{code}",
-                category="syntax" if code.startswith(("E", "W", "F")) else "maintainability",
-                severity=sev_map.get(code[0], SeverityEnum.LOW),
-                source_tool="ruff",
-                message=item.get("message", ""),
+            findings.append(_lint_finding(
+                "ruff", code, item.get("filename", ""), item.get("location", {}).get("row"),
+                item.get("message", ""),
             ))
         return findings
 
@@ -708,18 +715,10 @@ class PythonAnalyzer(BaseAnalyzer):
                         for issue in issues:
                             if not isinstance(issue, dict):
                                 continue
-                            code = str(issue.get("code") or "E000").strip()
+                            code = str(issue.get("code") or "").strip() or "E000"
                             line_no = int(issue.get("line_number") or issue.get("line") or 1)
                             text = str(issue.get("text") or issue.get("message") or "").strip()
-                            findings.append(Finding(
-                                file_path=file_path,
-                                line_number=line_no,
-                                rule_id=f"FLAKE8-{code}",
-                                category="syntax" if code[0] in ("E", "F", "W") else "maintainability",
-                                severity=SeverityEnum.HIGH if code[0] in ("E", "F") else SeverityEnum.MEDIUM,
-                                source_tool="flake8",
-                                message=text,
-                            ))
+                            findings.append(_lint_finding("flake8", code, file_path, line_no, text))
                     return findings
                 elif isinstance(data, list):
                     # Format: [{"filename": "src/app.py", "code": "E501", "line_number": 42, "text": "..."}]
@@ -727,18 +726,10 @@ class PythonAnalyzer(BaseAnalyzer):
                         if not isinstance(issue, dict):
                             continue
                         file_path = str(issue.get("filename") or issue.get("file") or issue.get("file_path") or "").strip()
-                        code = str(issue.get("code") or "E000").strip()
+                        code = str(issue.get("code") or "").strip() or "E000"
                         line_no = int(issue.get("line_number") or issue.get("line") or 1)
                         text = str(issue.get("text") or issue.get("message") or "").strip()
-                        findings.append(Finding(
-                            file_path=file_path,
-                            line_number=line_no,
-                            rule_id=f"FLAKE8-{code}",
-                            category="syntax" if code[0] in ("E", "F", "W") else "maintainability",
-                            severity=SeverityEnum.HIGH if code[0] in ("E", "F") else SeverityEnum.MEDIUM,
-                            source_tool="flake8",
-                            message=text,
-                        ))
+                        findings.append(_lint_finding("flake8", code, file_path, line_no, text))
                     return findings
             except (json.JSONDecodeError, ValueError, TypeError):
                 pass
@@ -758,15 +749,7 @@ class PythonAnalyzer(BaseAnalyzer):
                 line_no = int(m.group(2))
                 code = m.group(4).strip()
                 msg = m.group(5).strip()
-                findings.append(Finding(
-                    file_path=file_path,
-                    line_number=line_no,
-                    rule_id=f"FLAKE8-{code}",
-                    category="syntax" if code[0] in ("E", "F", "W") else "maintainability",
-                    severity=SeverityEnum.HIGH if code[0] in ("E", "F") else SeverityEnum.MEDIUM,
-                    source_tool="flake8",
-                    message=msg,
-                ))
+                findings.append(_lint_finding("flake8", code, file_path, line_no, msg))
         return findings
 
     @staticmethod

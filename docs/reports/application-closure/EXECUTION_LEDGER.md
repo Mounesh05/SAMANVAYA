@@ -43,3 +43,7 @@ Specification: `SAMANVAYA_Complete_Application_Closure.zip` (tracking copied to 
 - Next: run the suite with the benchmark-runner tests on a capable host (EXT-05), or run the remaining files here excluding only those blocked by EXT-05, listing every exclusion.
 
 - **Next exact action:** then revalidate the remaining Phase 1 rows that can run here (real Ollama is now available for the CQ-28/29/30 AI rows), then begin G2 by reading `definitive_phase2/` in full.
+
+## Windows recovery and severity calibration
+
+Restored original checkpoint, compared export by blob, verified all specification manifests, fixed DEC-AC-002, and independently ran the MongoDB restart and findings regressions. See HANDOVER.md and evidence/recovery.md.

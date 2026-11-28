@@ -1,10 +1,10 @@
 test_id,phase,mode,priority,test,input_or_precondition,expected_acceptance,status,actual,evidence_ref,commit,defect_id,limitations
-BASE-01,0,R,P0,Baseline identity,Actual repo HEAD and worktree,Exact SHA/diff/ancestry and unrelated work preserved,PASS,"origin/testing=b37dead; 8b56018,c5ed702,b37dead ancestors (exit 0); testing/feature/fix trees all 55c7b4b4; no prior closure branch; feature/application-closure created from origin/testing",EVD-AC-001,b37dead (baseline audit),,Re-confirm at final candidate
+BASE-01,0,R,P0,Baseline identity,Actual repo HEAD and worktree,Exact SHA/diff/ancestry and unrelated work preserved,PASS,Clean testing checkout; restored exact bundle; origin/testing has zero unique commits versus checkpoint.,evidence/recovery.md,48d5655126c75ab3a38a49e78cdf8d6085f80af3,,Re-confirm at final candidate
 BASE-02,0,R,P1,Capability inventory,"Runtime effective config, route and dependency inventory",Actual flags/toolchain/model and unsupported capabilities distinguished,NOT_RUN,,,,,
 BASE-03,0,R,P0,Isolation manifest,Inspect test config/setup/teardown and disposable environment,No shared DB/credentials; safe resources and cleanup established before S/L/F,NOT_RUN,,,,,
 BASE-04,0,S,P0,Tenant/auth preflight,"Two disposable tenants, missing org, revoked session",Scoped reads and writes fail closed; no cross-tenant existence leak,NOT_RUN,,,,,
 BASE-05,0,F,P0,Worker safety boundary,Disposable worker and synthetic path/arg/network/resource tests,Unauthorized or unsafe operations rejected; API no Docker privilege; no ambient secrets,NOT_RUN,,,,,
-BASE-06,0,R,P0,Credential readiness,Inspect configuration without secret values; confirm pilot secret rotation status privately,"No secrets disclosed; unresolved exposure blocks live pilot, not fabricated rotation",NOT_RUN,,,,,
+BASE-06,0,R,P0,Credential readiness,Inspect configuration without secret values; confirm pilot secret rotation status privately,"No secrets disclosed; unresolved exposure blocks live pilot, not fabricated rotation",BLOCKED,Owner has not confirmed rotation or authorized live replay.,EXT-01,,,
 CQ-01,1,R,P1,Language capability truth,"Compare registry, languages endpoint and worker manifest",Supported vs detectable vs unavailable distinguished,NOT_RUN,,,,,
 CQ-02,1,U,P1,Python clean and positive cases,"A-PY01,A-PY02",Expected unused import detected only in positive control,NOT_RUN,,,,,
 CQ-03,1,U,P0,Python broken syntax,A-PY03,Syntax diagnostic correct path/line; no clean score,NOT_RUN,,,,,
@@ -31,7 +31,7 @@ CQ-23,1,R,P1,UI result provenance,Existing scoped quality report,Displayed value
 CQ-24,1,F,P0,Mandatory AI repository,real model + repository run,AI validated and report complete only when applicable static state and AI both satisfy gate,NOT_RUN,,,,,
 CQ-25,1,F,P0,Mandatory AI selected files,real model + selected files/dirs,"same pinned evidence, required interpretation",NOT_RUN,,,,,
 CQ-26,1,F,P0,Mandatory AI manual PR,real base/head PR,"parent scoped interpretation, no child duplication or early return bypass",NOT_RUN,,,,,
-CQ-27,1,F,P0,Automatic PR quality,approved replay/live read-only pilot,automatic report cannot bypass required AI; dedupe delivery,NOT_RUN,,,,,
+CQ-27,1,F,P0,Automatic PR quality,approved replay/live read-only pilot,automatic report cannot bypass required AI; dedupe delivery,BLOCKED,Owner has not confirmed rotation or authorized live replay.,EXT-01,,,
 CQ-28,1,S,P0,Quick and legacy false,quick/standard/deep plus use_ai=false,no normal fully completed AI-free report; false rejected or documented normalization,NOT_RUN,,,,,
 CQ-29,1,F,P0,Model outage,Ollama stopped/unavailable,static facts retained; AI unavailable; report partial,NOT_RUN,,,,,
 CQ-30,1,F,P0,AI retry,same pinned evidence after outage,"bounded authorized retry, no duplicate static run, validates output",NOT_RUN,,,,,

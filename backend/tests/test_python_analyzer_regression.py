@@ -448,8 +448,8 @@ class TestFeature16Flake8Compatibility:
         assert findings[0].file_path == "src/app.py"
         assert findings[0].line_number == 15
         assert findings[0].rule_id == "FLAKE8-F401"
-        assert findings[0].severity == SeverityEnum.HIGH
-        assert findings[0].category == "syntax"
+        assert findings[0].severity == SeverityEnum.LOW
+        assert findings[0].category == "maintainability"
 
     def test_modern_multi_letter_plugin_codes_parsed(self):
         raw_output = (
@@ -532,7 +532,7 @@ class TestFeature16Flake8Compatibility:
     def test_severity_mapping_error_vs_warning(self):
         output = (
             "app.py:1:1: E501 error msg\n"
-            "app.py:2:1: F401 error msg\n"
+            "app.py:2:1: F821 undefined name\n"
             "app.py:3:1: W503 warning msg\n"
             "app.py:4:1: C901 complex msg\n"
         )

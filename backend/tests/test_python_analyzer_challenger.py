@@ -344,19 +344,17 @@ class TestFeature16AdversarialFlake8Parsing:
             "FLAKE8-F401",
         ]
 
-        # Check severity mappings: E and F are HIGH, others are MEDIUM
         assert findings[6].severity == SeverityEnum.HIGH  # E999
-        assert findings[7].severity == SeverityEnum.HIGH  # F401
+        assert findings[7].severity == SeverityEnum.LOW  # F401
         assert findings[0].severity == SeverityEnum.MEDIUM  # BLK100
         assert findings[1].severity == SeverityEnum.MEDIUM  # ASYNC101
         assert findings[2].severity == SeverityEnum.MEDIUM  # TRY001
         assert findings[4].severity == SeverityEnum.MEDIUM  # B950
         assert findings[5].severity == SeverityEnum.MEDIUM  # W503
 
-        # Check category mappings: E, F, W are syntax; others are maintainability
         assert findings[5].category == "syntax"  # W503
         assert findings[6].category == "syntax"  # E999
-        assert findings[7].category == "syntax"  # F401
+        assert findings[7].category == "maintainability"  # F401
         assert findings[0].category == "maintainability"  # BLK100
         assert findings[1].category == "maintainability"  # ASYNC101
 
@@ -415,17 +413,9 @@ class TestFeature16AdversarialFlake8Parsing:
         assert findings_no_code[0].rule_id == "FLAKE8-E000"
 
     def test_flake8_json_whitespace_code_adversarial_edge_case(self):
-        """
-        Adversarial Edge Case Finding:
-        When code is whitespace-only (e.g. '   '), str('   ' or 'E000').strip() produces ''
-        causing code[0] to raise IndexError because IndexError is not in the handled exceptions.
-        This test documents the empirical reproduction of this boundary behavior.
-        """
-        with pytest.raises(IndexError):
-            PythonAnalyzer._parse_flake8('{"src/app.py": [{"code": "   "}]}', [])
-
-        with pytest.raises(IndexError):
-            PythonAnalyzer._parse_flake8('[{"code": "   "}]', [])
+        for payload in ('{"src/app.py": [{"code": "   "}]}', '[{"code": "   "}]'):
+            findings = PythonAnalyzer._parse_flake8(payload, [])
+            assert [finding.rule_id for finding in findings] == ["FLAKE8-E000"]
 
     def test_flake8_clean_stdout_produces_zero_findings_no_quality_degradation(self):
         """Clean Flake8 output ("") must produce 0 findings and NOT degrade quality."""
