@@ -23,14 +23,49 @@ _LIMITATIONS = (
     "The worst case is reported, with one stated exception: operations on a value established as a set or dict "
     "(membership, get, setdefault, keyed access, add, discard, remove, keyed pop) use the expected constant cost of "
     "hashing, and every bound that relies on it lists that assumption. Membership on a sequence or a value of "
-    "unestablished type is a scan bounded by its size. Amortized cases are not inferred from syntax.",
+    "unestablished type is a scan bounded by its size. List appends are amortized constant time, also stated "
+    "on the bound; repeated string concatenation has no claimed bound. Other amortized cases are not inferred.",
     "A bound derived from structural guards assumes the observed guard holds on every inspected path.",
 )
 
 _REMOVING_METHODS = frozenset({"pop", "popleft", "remove", "popitem"})
 _HASHED_KINDS = frozenset({"set", "mapping"})
 HASHING_ASSUMPTION = ("Hashing model: set and dict membership and keyed operations take expected constant time (uniform hashing of "
-                      "constant-size keys); their worst case is linear in the container size.")
+                      "constant-size keys; inserts are amortized over table resizes); their worst case is linear in the "
+                      "container size.")
+APPEND_ASSUMPTION = ("Growth model: appending to a list takes amortized constant time per element; a single append "
+                     "that resizes the array copies the current contents.")
+STRING_CONCATENATION = ("Repeated string concatenation copies the accumulated string; its cost depends on the element "
+                        "lengths and on interpreter-specific in-place reuse, so no bound is claimed.")
+
+
+def _concatenation_target(statement):
+    """The name extended by ``s += x`` or ``s = s + x``, else None."""
+    if isinstance(statement, ast.AugAssign) and isinstance(statement.op, ast.Add) and isinstance(statement.target, ast.Name):
+        return statement.target.id
+    if (isinstance(statement, ast.Assign) and len(statement.targets) == 1 and isinstance(statement.targets[0], ast.Name)
+            and isinstance(statement.value, ast.BinOp) and isinstance(statement.value.op, ast.Add)
+            and isinstance(statement.value.left, ast.Name) and statement.value.left.id == statement.targets[0].id):
+        return statement.targets[0].id
+    return None
+
+
+def _string_accumulators(node):
+    """Locals initialised only from strings and extended by concatenation inside a loop."""
+    strings, other, grown = set(), set(), set()
+    for item in ast.walk(node):
+        if isinstance(item, ast.Assign) and _concatenation_target(item) is None:
+            for target in item.targets:
+                if isinstance(target, ast.Name):
+                    is_string = (isinstance(item.value, ast.Constant) and isinstance(item.value.value, str)
+                                 or isinstance(item.value, ast.JoinedStr))
+                    (strings if is_string else other).add(target.id)
+        if isinstance(item, (ast.For, ast.AsyncFor, ast.While)):
+            for inner in ast.walk(item):
+                name = _concatenation_target(inner)
+                if name:
+                    grown.add(name)
+    return (strings - other) & grown
 
 
 def _hashed(expr, ctx):
@@ -282,6 +317,7 @@ class Context:
     active_calls: tuple = ()
     heap_module: bool = True
     kinds: dict = field(default_factory=dict)           # name -> collection kind
+    string_accumulators: set = field(default_factory=set)
     dims: dict = field(default_factory=dict)            # name -> canonical dimension term
     elements: dict = field(default_factory=dict)        # loop scalars -> source collections
     bindings: dict = field(default_factory=dict)        # canonical letter -> source label
@@ -1109,6 +1145,8 @@ def _operation_cost(node, ctx, depth=0):
     if tail in _GROWING_METHODS and receiver is not None:
         if tail == "insert":
             return collection_size(receiver, ctx)
+        if tail in ("append", "extend") and isinstance(receiver, ast.Name) and ctx.kinds.get(receiver.id) == "sequence":
+            ctx.assume(APPEND_ASSUMPTION)
         if tail in ("extend", "update"):
             argument = node.args[0] if node.args else None
             return collection_size(argument, ctx) if argument is not None else C(1)
@@ -1444,9 +1482,14 @@ def statement_cost(statement, ctx, depth=0):
     if isinstance(statement, (ast.With, ast.AsyncWith)):
         return ADD(*(expression_cost(item.context_expr, ctx, depth=depth + 1) for item in statement.items),
                    block_cost(statement.body, ctx, depth + 1))
+    if _concatenation_target(statement) in ctx.string_accumulators:
+        return UNK(STRING_CONCATENATION)
     if isinstance(statement, (ast.Assign, ast.AnnAssign, ast.NamedExpr)):
         value = statement.value
         _alias_size(statement, ctx)
+        targets = getattr(statement, "targets", None) or [getattr(statement, "target", None)]
+        if any(isinstance(t, ast.Subscript) and _hashed(t.value, ctx) for t in targets):
+            ctx.assume(HASHING_ASSUMPTION)
         return expression_cost(value, ctx, depth=depth + 1) if value is not None else C(1)
     if isinstance(statement, ast.AugAssign):
         return ADD(expression_cost(statement.value, ctx, depth=depth + 1),
@@ -2299,6 +2342,7 @@ def estimate(node, name, facts=(), parameter_annotations=None, language="python"
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             _bind_local_kinds(node, context)
             _bind_copied_sizes(node, context)
+            context.string_accumulators = _string_accumulators(node)
         local_time = (expression_cost(node.body, context) if isinstance(node, ast.Lambda)
                       else block_cost(node.body, context))
         local_space, space_notes = _space(node, context)
@@ -2442,6 +2486,10 @@ def _space(node, ctx):
             if isinstance(current, ast.Match):
                 for case in current.cases:
                     stack.extend((child, loops) for child in reversed(case.body))
+            continue
+        if loops and _concatenation_target(current) in ctx.string_accumulators:
+            terms.append(UNK(STRING_CONCATENATION))
+            notes.append(f"String accumulation at line {current.lineno}: {STRING_CONCATENATION}")
             continue
         growth = _growth_term(current, ctx)
         if growth is not None and id(current) not in seen:
