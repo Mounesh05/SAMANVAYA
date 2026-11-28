@@ -407,6 +407,11 @@ async def pr_intelligence_history(project_id: str | None = None, pr_id: str | No
         pr = await col("pull_requests").find_one({"id": row["pr_id"], "project_id": row["project_id"]})
         row["historical_only"] = bool(row.get("authority_review_required")) or row["status"] == "superseded" or not pr or pr.get("status") != "open" or pr.get("head_sha") != row["head_sha"] or pr.get("algorithm_intelligence_run_id") != row["run_id"]
         for function in row.get("functions", []):
+            # Normalize the legacy sentinel only in the public projection.
+            for container in (function, function.get("static"), function.get("static_previous")):
+                cost = (container or {}).get("complexity")
+                if isinstance(cost, dict) and cost.get("confidence") == "none":
+                    cost["confidence"] = None
             if not function.get("benchmark_run_id") or function.get("mode") == "A":
                 continue
             benchmark = await col("algorithm_benchmark_runs").find_one({"run_id": function["benchmark_run_id"], "project_id": row["project_id"]},

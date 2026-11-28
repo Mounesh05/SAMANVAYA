@@ -52,7 +52,7 @@ def status_projection(row):
     outcomes = row["checkpoint"]["outcomes"]
     progress = []
     names: tuple[Specialist, ...] = ("code_analysis", "qa_analysis")
-    if any(item["metric"] == "ci_verified_artifact" for item in row["snapshot"]["observations"]):
+    if any(item["metric"] == "ci_verified_artifact" for item in row["snapshot"].get("observations", ())):
         names += ("cicd_analysis",)
     first_missing = next((name for name in names if name not in outcomes), None)
     for name in names:

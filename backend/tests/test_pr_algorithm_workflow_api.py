@@ -84,6 +84,11 @@ async def test_exact_mapping_does_not_match_a_repository_name_substring(mock_db,
 
 async def test_mapped_algorithm_history_needs_no_manual_project_id_and_stays_tenant_scoped(workflow, monkeypatch):
     result = await run(workflow)
+    await workflow.db.code_quality_runs.update_one({"run_id": result["run_id"]}, {"$set": {
+        "functions.0.complexity.confidence": "none",
+        "functions.0.static.complexity.confidence": "medium",
+        "functions.0.static_previous.complexity.confidence": "none",
+    }})
     function_id = result["functions"][0]["current"]["function_id"]
     explanation_path = f"/pr-intelligence/{result['run_id']}/functions/{function_id}/explanation"
     select_facts = AsyncMock(return_value={"status": "generated", "explanation": "Static evidence"})
@@ -97,6 +102,12 @@ async def test_mapped_algorithm_history_needs_no_manual_project_id_and_stays_ten
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
         response = await client.get("/pr-intelligence")
         assert response.status_code == 200 and len(response.json()["analyses"]) == 1
+        function = response.json()["analyses"][0]["functions"][0]
+        assert function["complexity"]["confidence"] is None
+        assert function["static"]["complexity"]["confidence"] == "medium"
+        assert function["static_previous"]["complexity"]["confidence"] is None
+        stored = await workflow.db.code_quality_runs.find_one({"run_id": result["run_id"]})
+        assert stored["functions"][0]["complexity"]["confidence"] == "none"
         response = await client.get("/pr-intelligence", params={"pr_id": "PR1"})
         assert response.status_code == 200 and not response.json()["analyses"][0]["historical_only"]
         response = await client.post(explanation_path)
