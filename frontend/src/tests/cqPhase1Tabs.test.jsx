@@ -54,6 +54,19 @@ it('opens on an overview with the top findings and AI advice before any detail',
   expect(screen.queryByRole('checkbox')).not.toBeInTheDocument(); // no AI opt-out
 });
 
+it('discloses when stored findings were bounded below the detected total (DEF-AC-001)', async () => {
+  codeQualityApi.getRun.mockResolvedValue({ ...RUN, findings_detected: 1240, findings_count: 500, findings_truncated: true });
+  show();
+  expect(await screen.findByRole('note')).toHaveTextContent('This run detected 1240 findings. Only the 500 highest-priority findings were stored');
+});
+
+it('shows no truncation notice for a complete run', async () => {
+  codeQualityApi.getRun.mockResolvedValue({ ...RUN, findings_detected: 60, findings_count: 60, findings_truncated: false });
+  show();
+  await screen.findByText(/unused 1$/);
+  expect(screen.queryByText(/highest-priority findings were stored/)).not.toBeInTheDocument();
+});
+
 it('moves between tabs with the arrow keys', async () => {
   codeQualityApi.getRun.mockResolvedValue(RUN);
   show();

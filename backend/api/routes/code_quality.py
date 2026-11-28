@@ -341,7 +341,8 @@ async def get_run_findings(
     # First verify user has access to this run
     runs_collection = col(RUNS_COLLECTION)
     run = await runs_collection.find_one({"run_id": run_id, **code_quality_tenant_filter(user)},
-                                         {"repository_id": 1, "org_id": 1, "organization_id": 1})
+                                         {"repository_id": 1, "org_id": 1, "organization_id": 1,
+                                          "findings_detected": 1, "findings_truncated": 1})
     if not run:
         raise HTTPException(status_code=404, detail="Run not found")
     
@@ -383,6 +384,10 @@ async def get_run_findings(
         "findings": findings,
         "total": total,
         "returned": len(findings),
+        # DEF-AC-001: ``total`` counts stored, pageable findings; a run that detected
+        # more than the storage bound says so instead of presenting a partial list as complete.
+        "detected_total": run.get("findings_detected"),
+        "truncated": bool(run.get("findings_truncated")),
     }
 
 
@@ -906,7 +911,8 @@ async def _execute_analysis(run_id, body, actor_id, pinned_revision, expected_or
         # Persist findings to their own collection
         if not await jobs.renew(collection, run_id):
             return  # CQ-05: claim lost (recovered elsewhere); store nothing
-        await store_findings(findings_col, run_id, body.repository_id, context["organization_id"], findings)
+        stored_findings = await store_findings(findings_col, run_id, body.repository_id,
+                                               context["organization_id"], findings)
 
         # Update baseline with this run's metrics
         if baseline is not None and result["quality_score"] is not None and not scope_details.get("is_truncated"):
@@ -933,7 +939,7 @@ async def _execute_analysis(run_id, body, actor_id, pinned_revision, expected_or
                 "$set": {
                     **result,
                     "completed_at": now,
-                    "findings_count": min(500, len(findings)),
+                    **stored_findings,
                     **_ai_fields(ai_analysis, authority, static_reasons_for_run(result, truncated=bool(scope_details.get("is_truncated"))),
                                  ai_request, ai_latency),
                 }

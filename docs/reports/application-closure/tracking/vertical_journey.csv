@@ -1,0 +1,1 @@
+stage,organization_id,project_id,actor_role,task_id,pr_id,base_sha,head_sha,analysis_run,ci_run_attempt,artifact_digest,release_revision,expected,actual,evidence,status

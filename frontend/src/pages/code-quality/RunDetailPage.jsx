@@ -290,6 +290,9 @@ export function RunDetailPage() {
         badge={<span style={{ color: TONE_COLOR[qualityTone(run)] || 'var(--text-secondary)', fontWeight: 600 }}>{qualityStatus(run)}</span>}
       />
       <ReportStatusNotice run={run} />
+      {run?.findings_truncated && <p role="note" style={{ marginTop: 0 }}>
+        {`This run detected ${run.findings_detected} findings. Only the ${run.findings_count} highest-priority findings were stored, so lists and filters below cover those ${run.findings_count}. Scores use every detected finding.`}
+      </p>}
     </>
   );
 

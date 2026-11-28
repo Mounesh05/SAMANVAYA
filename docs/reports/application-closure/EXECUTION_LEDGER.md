@@ -1,0 +1,39 @@
+# Persistent execution ledger — SAMANVAYA application closure
+
+Expected baseline: `b37deadf6364d4b72e400aaedcdc414726d7567c`
+Actual baseline: `b37deadf6364d4b72e400aaedcdc414726d7567c` (origin/testing at audit)
+Branch / worktree: `feature/application-closure`, local only, created from audited origin/testing. Not pushed.
+Specification: `SAMANVAYA_Complete_Application_Closure.zip` (tracking copied to `tracking/` here; originals unchanged).
+
+## Isolation manifest (current session)
+| Component | Identity |
+|---|---|
+| Docker | 29.10.1 (sandbox dockerd, vfs storage) |
+| MongoDB | `mongo:7`, mongod v7.0.48, image `sha256:41e8195b2791692695e1dc9bd21cd51d0a3af05fff8ace9304a5c1acf94f1ae1`, disposable DBs `samanvaya_cq48*` dropped after each run |
+| Ollama | 0.40.19, image `sha256:7e8c7ba387b11b09dcce1eff1118b1ab433564ed263434a7730c209f2ee346f4`; model `llama3.2:latest` id `a80c4f17acd5` (2.0 GB) = configured `OLLAMA_MODEL` |
+| Quality worker | `samanvaya-quality:3` rebuilt from `backend/quality_worker/Dockerfile` at b37dead: `sha256:c8a37e1c937584a435b17b7155191f2a7d0ea8992eb146d042a136406bec54fd`. Historical report prefix `af82a219f1d4…` differs; the build is not bit-reproducible (layer timestamps), so tool pins in `requirements.txt`/Dockerfile are the identity of record |
+| Python | 3.12.15, venv from `backend/requirements.txt` |
+| Node | frontend `npm ci` from lockfile |
+| GitHub | anonymous public HTTPS reads only; no token; no remote writes |
+| Feature flags | repository defaults; no production flag touched |
+
+## Gate table
+| Gate | Work | Implementation | Verification | Exact SHA/evidence | Next action |
+|---|---|---|---|---|---|
+| G0 | Baseline inventory | Done | BASE-01 PASS (audit) | EVD-AC-001 | Re-confirm at final candidate |
+| G1 | Phase 1 closure | DEF-AC-001 fixed (CQ-48 root cause) | CQ-48 BLOCKED (EXT-05); BASE-06, CQ-27 BLOCKED (EXT-01); CQ-50 BLOCKED (EXT-02); other 54 rows NOT_RUN at new candidate | EVD-AC-002 | Revalidate the 54 rows at candidate; held-out analyzer cases; ESLint parity |
+| G2/W0–W7 | Phase 2 closure | Not started this session | NOT_RUN | | Read definitive_phase2 spec; audit against 133 rows + 16 issues |
+| G3/M0–M4 | Phase 3 | Not started | NOT_RUN | | |
+| G4/A0–A7 | Application-wide | Not started | NOT_RUN | | |
+| G5 | Final gate | Pending | NOT_RUN | | |
+
+## Checkpoint 1 — G0 + G1 package 1 (2026-11-28)
+- **Baseline (G0):** `git fetch --unshallow`; `origin/testing`=`b37dead`; `feature/algorithm-intelligence-v2`=`d4fca22`; `fix/algorithm-v2-tests`=`b37dead`. `merge-base --is-ancestor` exit 0 for `b37dead`, `8b56018` and `c5ed702`. All three trees are `55c7b4b4ef82285948777e8d2bbedde461d8e8c4`. No remote closure branch exists (`feature/algorithm-intelligence-closure` absent), so there is no competing work to resume.
+- **DEF-AC-001 (CQ-48), independently reproduced:** `store_findings` sliced `findings[:500]` in analyzer order, and both callers wrote `findings_count=min(500,n)`. A 100-file synthetic repository at the approved snapshot maximum produced 620 real findings; 120 would have been dropped silently, criticals included if they came late, and the API/UI showed 500 as the total. **Fix:** the shared helper now sorts by the same priority the findings API pages in, stores at most `FINDINGS_STORAGE_LIMIT` (500, unchanged resource bound), and returns `findings_detected/findings_count/findings_truncated`. The run, `GET /runs/{id}/findings` (`detected_total`, `truncated`) and the run page (`role="note"`) all disclose truncation. Scores still use every detected finding.
+- **Tests:** red then green, `tests/test_ac_findings_completeness.py` (5 new). Code-quality backend subset: 144 passed. Frontend full: 515 passed / 70 files (historical 513, plus 2 new truncation tests). Full backend suite: see checkpoint 1b.
+- **CQ-48 measurement:** `scripts/cq48_scale_benchmark.py`, seed 4848, 3 repeats, tiers of 10/50/100 files, using the real worker image, real MongoDB and the real findings route, compared with an independent oracle from the generator manifest. All oracle and pagination checks hold (see EVD-AC-002). **Blocked:** this host cannot apply worker cgroup limits (`cannot enter cgroupv2 "/sys/fs/cgroup/docker" … threaded mode`; enabling `+memory` returns `Operation not supported`). The receipt was produced in a labelled supplementary mode that strips only the 4 cgroup flags in the benchmark script. Product isolation is unchanged (DEC-AC-001). CQ-48 stays BLOCKED, not PASS.
+- **Observation (DEC-AC-002, owner):** Ruff `F*` codes, including F401, map to HIGH severity. This is an existing scoring-affecting policy and was left unchanged.
+- **Observation:** a snapshot over 100 files is rejected with the generic message "A pinned server-resolved repository snapshot is required". Public routes reject earlier with explicit messages (422 for more than 100 paths, `is_truncated` for repository scope), so this is internal only. To be reviewed in the APP error-surface rows.
+- **Owner actions required:** EXT-01 (credential rotation confirmation and replay authorization), EXT-02 (read-only GitHub token for Click #3902), EXT-05 (a host with a delegated cgroup v2 memory controller), plus the existing EXT-03 and EXT-04.
+- **Invalidation:** none of the prior historical receipts are reused as current evidence. All 54 historical Phase 1 passes must be re-run at the final candidate.
+- **Next exact action:** commit package 1, then revalidate the remaining Phase 1 rows that can run here (real Ollama is now available for the CQ-28/29/30 AI rows), then begin G2 by reading `definitive_phase2/` in full.

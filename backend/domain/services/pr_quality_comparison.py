@@ -226,12 +226,12 @@ async def compare_revisions(api, project_id, owner, repo, pr, files, triggered_b
                 evidence = await service.analyze_pr(paths, context)
             record = await measure_quality(evidence, paths)
             findings = quality_findings(evidence)
-            await store_findings(col("code_quality_findings"), run_id, project_id, org, findings)
+            stored_findings = await store_findings(col("code_quality_findings"), run_id, project_id, org, findings)
             if side == "head":
                 record["analyzer_evidence"] = evidence.model_dump(mode="json", exclude={
                     "function_discovery": True, "static_findings": {"__all__": {"code_snippet"}},
                     "security": {"findings": {"__all__": {"code_snippet"}}}})
-            record["findings_count"] = min(500, len(findings))
+            record.update(stored_findings)
         except Exception:
             logger.exception("Quality snapshot failed for %s", run_id)
             evidence, findings = None, []

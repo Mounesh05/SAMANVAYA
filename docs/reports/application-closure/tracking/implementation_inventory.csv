@@ -1,0 +1,2 @@
+component,requirement_ids,source_paths,implementation_status,gap,fix_sha,verification_status,evidence,next_action
+Code Quality finding persistence,CQ-48,backend/domain/services/quality_run_results.py; backend/api/routes/code_quality.py; backend/domain/services/pr_quality_comparison.py; frontend/src/pages/code-quality/RunDetailPage.jsx,IMPLEMENTED,DEF-AC-001 closed in source,PENDING_COMMIT,BLOCKED,EVD-AC-002,Run limits-enforced benchmark on capable host

@@ -92,10 +92,29 @@ def quality_findings(evidence):
     return list({f.id: f for f in [*evidence.static_findings, *evidence.security.findings]}.values())
 
 
+FINDINGS_STORAGE_LIMIT = 500  # Resource bound on stored rows per run, not an evidence threshold.
+_SEVERITY_ORDER = ("critical", "high", "medium", "low", "info")
+
+
+def _storage_priority(finding):
+    severity = getattr(finding.severity, "value", finding.severity)
+    rank = _SEVERITY_ORDER.index(severity) if severity in _SEVERITY_ORDER else len(_SEVERITY_ORDER)
+    return rank, finding.file_path, finding.line_number or 0, finding.rule_id, finding.id
+
+
 async def store_findings(collection, run_id, project_id, org_id, findings):
-    if findings:
+    """Persist at most FINDINGS_STORAGE_LIMIT findings, highest priority first.
+
+    DEF-AC-001 / CQ-48: a positional cut dropped findings in analyzer order, so
+    criticals could be lost, and the run reported the cut count as the total.
+    Returns the run fields that disclose the detected total and any truncation.
+    """
+    kept = sorted(findings, key=_storage_priority)[:FINDINGS_STORAGE_LIMIT]
+    if kept:
         await collection.insert_many([
             {**f.model_dump(mode="json", exclude={"code_snippet"}), "run_id": run_id,
              "scope": "project_context" if snapshot_context_diagnostic(f.source_tool, f.rule_id) else "source",
-             "repository_id": project_id, **({"org_id": org_id} if org_id else {})} for f in findings[:500]
+             "repository_id": project_id, **({"org_id": org_id} if org_id else {})} for f in kept
         ])
+    return {"findings_detected": len(findings), "findings_count": len(kept),
+            "findings_truncated": len(findings) > len(kept)}
