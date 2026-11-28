@@ -87,6 +87,15 @@ Nothing here is a PASS unless the row's own evidence says so. Historical results
 - **Backend suite at `086d25e`:** 4588 passed, 0 failed, 123 skipped (RCPT-W1-15). Names check RCPT-W1-16; goldens and held-out byte-identical to `31855c9` (RCPT-W1-17).
 - **Rows moved to PASS (mode U):** SEM-01, I-01. Limitation: legacy rules stay as display-only annotations; test detection uses naming conventions.
 
+### Checkpoint W1-i, `46c6a21` and `2ba8fa2`
+- **Scope (I-06, SEM-08, D-W1-10):** one stated cost model.
+  - **Hashing (`46c6a21`):** every operation on a value established as a set or dict (membership, get/setdefault, keyed access and store, add, discard, remove, keyed pop, keys-view membership) costs expected O(1) and lists the hashing assumption. Membership on a sequence or an untyped value is a scan bounded by its size (DEF-W1-28, DEF-W1-29). JS/TS `Set.has` and `Map` lookups follow the same rule through the shared lowering.
+  - **Growth (`2ba8fa2`):** list append/extend states the amortized model; keyed stores state the hashing model (DEF-W1-31). Repeated string concatenation in a loop (`s += x`, `s = s + x`) now claims no time or space bound instead of O(n)/O(1) (DEF-W1-30).
+  - **Re-derived expectation:** the ordered-unique comprehension over a set in `test_w1_local_sizes.py` is O(n log n), not O(n²): n expected-O(1) set tests, then the sort dominates.
+- **Tests:** `tests/test_w1_hashing_model.py` (15 cases), `tests/test_w1_cost_models.py` (13 cases).
+- **Backend suite:** 4603 passed at `46c6a21`; 4616 passed, 0 failed, 123 skipped at `2ba8fa2` (RCPT-W1-18). Goldens, held-out and name-independence output are byte-identical (RCPT-W1-19).
+- **Rows moved to PASS (mode U):** SEM-08, I-06.
+
 ### Independent golden run (`evidence/w1_goldens/`)
 
 Sources are written per language for this check. Verdicts compare exponent maps, not strings.
@@ -118,8 +127,8 @@ Remaining abstentions:
 - **J04, J05:** methods on an untyped JavaScript parameter. They're kept deliberately, because the receiver's type isn't established.
 
 ### Open in W1 (next actions, in order)
-1. **I-06:** state one hashing model rule (`in` on sets and dicts versus `dict.get`).
-2. **Live re-verification:** rebuild `samanvaya-quality` after the W1 changes, then re-verify on live runs.
+1. **Live re-verification:** rebuild `samanvaya-quality` after the W1 changes, then re-verify on live runs.
+2. **Remaining W1 rows:** SEM-05, SEM-07, SEM-09..SEM-12, and the AL/AL2 golden rows.
 
 ## Not started in this checkpoint
 - G1: Phase 1 blockers. BASE-06 and CQ-27 need the owner (EXT-01). CQ-50 needs a read-only token on the machine (EXT-02). CQ-48 is local work, still to do.
