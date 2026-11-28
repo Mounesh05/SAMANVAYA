@@ -69,6 +69,15 @@ Nothing here is a PASS unless the row's own evidence says so. Historical results
 - **Backend suite at `1bb6b55`:** 4522 passed, 0 failed, 123 skipped (RCPT-W1-09). Goldens and held-out output are byte-identical to `9916a0f` (RCPT-W1-10, RCPT-W1-11).
 - **Rows moved to PASS (mode U):** SEM-04, SEM-06, I-04, I-05. Their limitations are recorded in the rows.
 
+### Checkpoint W1-g, `31855c9`
+- **Scope (D-W1-09):** one versioned flow IR (`samanvaya-flow-ir-v2`) for Python, JavaScript and TypeScript, emitted by the per-language front ends and analysed once in `control_flow.py`.
+  - **CFG:** short-circuit conditions become test blocks with true/false edges (DEF-W1-24). JS counting loops, nested blocks and arrow bodies are supported (DEF-W1-25). Unsupported statements stay in the graph with conservative facts and an edge to the exit.
+  - **Contract:** the IR is validated before a graph is built, and graph invariants are checked on every analysis (DEF-W1-26). Operation ids are tree paths, so they are stable when unrelated code moves.
+  - **Data flow:** reaching definitions with conditional writes and possibly-uninitialised reads; flow-sensitive may points-to that attributes mutation through aliases, containers and element loops (DEF-W1-27). Effects without a documented contract are listed as unknown.
+- **Tests:** `tests/test_w1_flow_ir.py` (56 cases), including Python/JS/TS conformance on equal observations.
+- **Backend suite at `31855c9`:** 4578 passed, 0 failed, 123 skipped (RCPT-W1-12). Goldens and held-out output are byte-identical to `1bb6b55` (RCPT-W1-13, RCPT-W1-14).
+- **Rows moved to PASS (mode U):** SEM-02, SEM-03, I-12.
+
 ### Independent golden run (`evidence/w1_goldens/`)
 
 Sources are written per language for this check. Verdicts compare exponent maps, not strings.
@@ -100,10 +109,9 @@ Remaining abstentions:
 - **J04, J05:** methods on an untyped JavaScript parameter. They're kept deliberately, because the receiver's type isn't established.
 
 ### Open in W1 (next actions, in order)
-1. **CFG and reaching definitions (I-12 / SEM-02, SEM-03):** these are still per-language (`control_flow.py`, `control_flow.cjs`). Bring them onto the shared IR, or record why not.
-2. **SEM-01:** run the production diff and the novel and deceptive-name check for registry retirement (I-01).
-3. **I-06:** state one hashing model rule (`in` on sets and dicts versus `dict.get`).
-4. **Live re-verification:** rebuild `samanvaya-quality` after the W1 changes, then re-verify on live runs.
+1. **SEM-01:** run the production diff and the novel and deceptive-name check for registry retirement (I-01).
+2. **I-06:** state one hashing model rule (`in` on sets and dicts versus `dict.get`).
+3. **Live re-verification:** rebuild `samanvaya-quality` after the W1 changes, then re-verify on live runs.
 
 ## Not started in this checkpoint
 - G1: Phase 1 blockers. BASE-06 and CQ-27 need the owner (EXT-01). CQ-50 needs a read-only token on the machine (EXT-02). CQ-48 is local work, still to do.

@@ -10,7 +10,7 @@ I-08,Recursion,Potentially overconfident decrease classification,NOT_RUN,,,,,
 I-09,Contracts,Purpose inference is not correctness verification,NOT_RUN,,,,,
 I-10,Benchmarking,Discovery does not automatically make functions benchmarkable,NOT_RUN,,,,,
 I-11,Repository scale,Fixed file/source/function/report bounds can truncate context,NOT_RUN,,,,,
-I-12,Languages,No sufficiently enforced common semantic representation,NOT_RUN,JS/TS lowered into the shared IR and costed by the same engine (DEF-W1-08),AL-10; SEM,docs/reports/application-closure/evidence/w1_goldens,d04db40,CFG/reaching-definition modules (control_flow.py / control_flow.cjs) are still per-language; lowering covers a documented subset
+I-12,Languages,No sufficiently enforced common semantic representation,PASS,"Versioned language-neutral flow IR with one validator and one CFG/data-flow analysis for all languages, plus the versioned cost lowering; cross-language conformance suite (D-W1-09)",AL-10; SEM-02; SEM-03,backend/tests/test_w1_flow_ir.py; docs/reports/application-closure/evidence/w1_goldens,31855c9,Cost lowering covers a documented JS/TS subset (others abstain); no exception edges
 I-13,Frontend CI,Vitest exit 1; JSDOM navigation error logged,NOT_RUN,,,,,
 I-14,Serialization,confidence='none' emitted where tests expect absent field,PASS,"Decision D-W1-02; discovery omits confidence, report records use 'none' for unknown",I-14,tests/test_function_discovery.py:75 (backend suite 4416 passed at d04db40),d04db40,
 I-15,Diagnostics,JUnit report uploads returned HTTP 404,NOT_RUN,,,,,
