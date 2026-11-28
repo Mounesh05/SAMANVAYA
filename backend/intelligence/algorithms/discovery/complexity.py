@@ -225,8 +225,18 @@ def render(term, precedence=0):
         exponent = term[2]
         return base + (_SUPERS.get(exponent, f"^{exponent}") if term[1][0] == "dim" else f"^{exponent}")
     if kind == "mul":
-        left, right = term[1], term[2]
-        body = render(left, 2) + ("·" if left[0] == "dim" and right[0] == "dim" else " ") + render(right, 2)
+        factors = []
+        pending = [term]
+        while pending:
+            current = pending.pop(0)
+            if current[0] == "mul":
+                pending[:0] = [current[1], current[2]]
+            else:
+                factors.append(current)
+        polynomial = [f for f in factors if f[0] == "dim" or f[0] == "pow" and f[1][0] == "dim"]
+        others = [f for f in factors if f not in polynomial]
+        parts = (["·".join(render(f, 3) for f in polynomial)] if polynomial else []) + [render(f, 2) for f in others]
+        body = " ".join(parts)
         return f"({body})" if precedence > 2 else body
     body = " + ".join(render(child, 1) for child in term[1])
     return f"({body})" if precedence > 1 else body
@@ -1086,7 +1096,13 @@ def _initial_assignments(loop):
             for target in statement.targets:
                 if isinstance(target, ast.Name):
                     out[target.id] = statement.value
-        for name in _written_names(statement) - {t.id for t in getattr(statement, "targets", []) if isinstance(t, ast.Name)}:
+                elif (isinstance(target, ast.Tuple) and isinstance(statement.value, ast.Tuple)
+                      and len(target.elts) == len(statement.value.elts)
+                      and all(isinstance(t, ast.Name) for t in target.elts)):
+                    for name, value in zip(target.elts, statement.value.elts):
+                        out[name.id] = value
+        assigned = {n.id for t in getattr(statement, "targets", []) for n in ast.walk(t) if isinstance(n, ast.Name)}             if isinstance(statement, ast.Assign) else set()
+        for name in _written_names(statement) - assigned:
             out.pop(name, None)
     return out
 
@@ -1732,11 +1748,22 @@ def _space(node, ctx):
             terms.append(allocation)
         if isinstance(current, (ast.List, ast.Set, ast.Dict, ast.ListComp, ast.SetComp, ast.DictComp)):
             parent = getattr(current, "_parent", None)
-            if isinstance(parent, (ast.Assign, ast.AnnAssign, ast.NamedExpr)):
-                continue  # already counted through its comprehension trips
-            if isinstance(parent, ast.Call) and isinstance(parent.func, ast.Attribute):
-                continue
-            terms.append(C(1))
+            # An assigned or argument literal is already counted through its trips.
+            if not (isinstance(parent, (ast.Assign, ast.AnnAssign, ast.NamedExpr))
+                    or isinstance(parent, ast.Call) and isinstance(parent.func, ast.Attribute)):
+                terms.append(C(1))
+        if isinstance(current, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+            # Allocations inside the element run once per generated tuple.
+            cardinality = C(1)
+            for generator in current.generators:
+                cardinality = MUL(cardinality, iteration_trips(generator.iter, ctx))
+            inner = loops + (cardinality,)
+            elements = [current.key, current.value] if isinstance(current, ast.DictComp) else [current.elt]
+            stack.extend((child, inner) for child in reversed(elements))
+            for generator in reversed(current.generators):
+                stack.append((generator.iter, loops))
+                stack.extend((condition, inner) for condition in generator.ifs)
+            continue
         stack.extend((child, loops) for child in reversed(list(ast.iter_child_nodes(current)))
                      if not isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)))
     if not terms:

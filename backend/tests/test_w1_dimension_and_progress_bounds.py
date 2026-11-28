@@ -325,3 +325,26 @@ def test_an_unproven_relation_keeps_two_dimensions():
     record = estimate("def f(xs, make):\n    ys = make(xs)\n    t = 0\n    for y in ys:\n        t += y\n"
                       "    for x in xs:\n        t += x\n    return t\n")
     assert record["time_complexity"] is None or "m" in record["time_complexity"]
+
+
+def test_nested_comprehensions_allocate_one_inner_list_per_outer_element():
+    # Held-out H04: n lists of m products each (counterexample REC-02D for space).
+    record = estimate("def f(xs, ys):\n    return [[a * b for b in ys] for a in xs]\n")
+    assert (record["time_complexity"], record["space_complexity"]) == ("O(m·n)", "O(m·n)")
+
+
+def test_an_assigned_comprehension_still_counts_its_inner_allocations():
+    record = estimate("def f(xs, ys):\n    grid = [[a for b in ys] for a in xs]\n    return grid\n")
+    assert record["space_complexity"] == "O(n·m)"
+
+
+def test_interval_ends_initialised_by_tuple_assignment():
+    # Held-out H21: lower-bound search with `hi = mid` under a strict test.
+    record = estimate("def f(xs):\n    lo, hi = 0, len(xs)\n    while lo < hi:\n        mid = (lo + hi) // 2\n"
+                      "        if xs[mid] < 0:\n            lo = mid + 1\n        else:\n            hi = mid\n    return lo\n")
+    assert record["time_complexity"] == "O(log n)"
+
+
+def test_products_join_dimensions_before_logarithms():
+    n, m = complexity.D("n"), complexity.D("m")
+    assert complexity.render(complexity.MUL(n, complexity.MUL(m, complexity.LOG(m)))) == "n·m log m"
