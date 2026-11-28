@@ -149,6 +149,16 @@ Nothing here is a PASS unless the row's own evidence says so. Historical results
 - **Backend suite at `e6d5ed4`:** 4681 passed, 0 failed, 123 skipped. Ruff runtime checks are clean. Goldens, held-out and name-independence outputs are unchanged (RCPT-W1-28).
 - **Status:** SEM-07 and I-11 **PASS** (mode U). The cache is in-process only; live PR verification stays blocked by EXT-02.
 
+### Checkpoint W1-p, `5be2cfb`
+- **Scope:** the six review issues still open (I-02, I-03, I-08, I-09, I-10, I-16) and SEM-12.
+  - **I-02 (DEF-W1-44, D-W1-12):** facts named after a method (`.sort`, `.add`, `.pop`, `push`, `filter`...) were recorded for any receiver, so `report.sort()` on an arbitrary object gave an ordering purpose. They now count only when the flow analysis established the receiver's kind and that kind documents the method; otherwise they stay as marked observations. Two tests that encoded name-only inference now use receivers of an established kind, and their original sources are kept as negative cases.
+  - **I-03:** CFG, reaching definitions and aliasing were delivered under SEM-02/SEM-03; mapped, with their limits.
+  - **I-08:** no change needed. New tests pin that recurrences are derived only from a guarded strict decrease and that ten adversarial shapes (growing, zero or fractional step, another argument, wrong or foreign guard, alias, unshrunk slice, call under a branch, length guard 0) are unknown, in Python and JavaScript.
+  - **I-09, I-10:** intent, test evidence and contracts were already separate fields and gates; one new test pins the separation, and the existing contract-gate tests are mapped.
+  - **I-16 (DEF-W1-45):** sentinel sources (module bodies, decorators, defaults, annotations, metaclasses, static blocks, IIFEs, dynamic import) never execute through discovery, flow or complexity. The parser subprocess no longer inherits the server's environment.
+- **SEM-12:** `evidence/w1_review/issue_evidence_map.md` maps all 16 issues (15 PASS, 1 BLOCKED) with corpus denominators. SEM-12 is **BLOCKED**: the held-out labels came from the implementing agent, so an independent labeller is needed (EXT-03).
+- **Backend suite at `5be2cfb`:** 4708 passed, 0 failed, 123 skipped. Ruff runtime checks are clean. Goldens, held-out and name-independence outputs are unchanged (RCPT-W1-29).
+
 ### Independent golden run (`evidence/w1_goldens/`)
 
 Sources are written per language for this check. Verdicts compare exponent maps, not strings.
@@ -181,7 +191,7 @@ Remaining abstentions:
 
 ### Open in W1 (next actions, in order)
 1. **Live W1 verification:** rebuild the API image from the candidate and run Algorithm Intelligence on a real PR in the disposable stack. Blocked by EXT-02 (and EXT-04 for the AI path).
-2. **Remaining W1 rows:** SEM-12 and the AL/AL2 golden rows. SEM-11 awaits a real CI run (EXT-03).
+2. **Remaining W1 rows:** the AL/AL2 golden rows. SEM-11 and SEM-12 await EXT-03 (a real CI run; an independent labeller).
 
 ## Not started in this checkpoint
 - G1: Phase 1 blockers. BASE-06 and CQ-27 need the owner (EXT-01). CQ-50 needs a read-only token on the machine (EXT-02). CQ-48 is local work, still to do.
