@@ -598,13 +598,13 @@ class Analyzer:
     def for_each(self, stmt):
         line = stmt.get("line", 0)
         iter_cost, trips, element, tight = self.iteration(stmt.get("iter"), line)
+        mutated = self.mutates_iterated(stmt)
+        if mutated:
+            return add(iter_cost, self.unknown(f"collection '{mutated}' changes size while it is iterated", line))
         target = stmt.get("target")
         if stmt.get("keys_only"):
             element = Val("str")
         self.bind(target, element, line)
-        mutated = self.mutates_iterated(stmt)
-        if mutated:
-            return add(iter_cost, self.unknown(f"collection '{mutated}' changes size while it is iterated", line))
         self.frame["growth"].append({})
         self.frame["loop_sizes"].append(self.changing_collections(stmt.get("body")))
         body = self.block(stmt.get("body"))
@@ -634,19 +634,44 @@ class Analyzer:
         name = iter_expr.get("name") if iter_expr.get("k") == "name" else None
         if not name:
             return None
-        val = self.frame["env"].get(name)
-        found = []
+        env = self.frame["env"]
+        val = env.get(name)
+        if val is None:
+            return None
+        aliases = {key for key, binding in env.items() if binding is val}
+        edges = []
+        calls = []
+        augmented = []
 
         def visit(node):
+            if node.get("s") == "assign":
+                targets = [target.get("name") for target in node.get("targets", ()) if target.get("k") == "name"]
+                if node.get("op"):
+                    augmented.extend(targets)
+                elif (node.get("value") or {}).get("k") == "name":
+                    edges.extend((node["value"]["name"], target) for target in targets)
             if node.get("k") == "call":
                 callee = node.get("callee") or {}
-                if callee.get("k") == "attr" and (callee.get("object") or {}).get("name") == name and val is not None:
-                    model = library.method_model(self.language, val.kind, callee.get("attr"))
-                    if model and (model.get("grows") or model.get("shrinks")):
-                        found.append(name)
+                receiver = callee.get("object") or {}
+                if callee.get("k") == "attr" and receiver.get("k") == "name":
+                    calls.append((receiver["name"], callee["attr"]))
+
         from .ir import walk
         walk(stmt.get("body"), visit)
-        return found[0] if found else None
+        # A loop-local binding can alias the iterated object in a later statement or iteration.
+        while True:
+            discovered = {target for source, target in edges if source in aliases} - aliases
+            if not discovered:
+                break
+            aliases.update(discovered)
+        if self.language == "python" and val.kind == "list" and aliases.intersection(augmented):
+            return name
+        for receiver, method in calls:
+            if receiver in aliases:
+                model = library.method_model(self.language, val.kind, method)
+                if model and (model.get("grows") or model.get("shrinks")):
+                    return name
+        return None
 
     def has_exit(self, statements):
         found = []
