@@ -27,6 +27,7 @@ async def attach_imported_coverage(evidence, paths, context):
     from core.config import settings
     from core.database import col
     from intelligence.algorithms.discovery.service import QUALITY_CONTEXT_MANIFESTS
+    from repositories.pr_repository import PRRepository
 
     project, org, revision = (context.get(key) for key in ("project_id", "organization_id", "commit_sha"))
     repository = context["source_provenance"]["repository"]
@@ -36,14 +37,28 @@ async def attach_imported_coverage(evidence, paths, context):
              "source": "github_actions"}
     workflow = {"path": settings.RELEASE_TRUSTED_WORKFLOW_PATH, "sha256": settings.RELEASE_TRUSTED_WORKFLOW_SHA256,
                 "branch": settings.RELEASE_TRUSTED_BUILD_REF}
+    newer_attempts = {}
 
-    def verified(report):
+    async def verified(report):
         provenance = report.get("artifact_provenance") or {}
-        return (provenance.get("repository") == repository and provenance.get("commit_sha") == revision
+        run, attempt = provenance.get("workflow_run_id"), provenance.get("run_attempt")
+        repository_id = provenance.get("repository_id")
+        if not (provenance.get("repository") == repository and provenance.get("commit_sha") == revision
                 and provenance.get("verification_scope") == "GITHUB_ARTIFACT_BYTES_AT_RUN"
                 and provenance.get("trusted_workflow") == workflow
                 and re.fullmatch(r"[a-f0-9]{64}", str(provenance.get("artifact_sha256")))
-                and re.fullmatch(r"[a-f0-9]{64}", str(report.get("report_sha256"))))
+                and re.fullmatch(r"[a-f0-9]{64}", str(report.get("report_sha256")))
+                and all(type(v) is int and v > 0 for v in (repository_id, run, attempt))):
+            return False
+        key = (repository_id, run, attempt)
+        if key not in newer_attempts:
+            newer_attempts[key] = await col("webhook_events").find_one({
+                **PRRepository._project_scope([project], org),
+                "source": "github", "event_type": "workflow_run", "payload.repository.id": repository_id,
+                "payload.workflow_run.head_sha": revision, "payload.workflow_run.id": run,
+                "payload.workflow_run.run_attempt": {"$gt": attempt},
+            }, {"_id": 1}) is not None
+        return not newer_attempts[key]
 
     required = {name.strip() for name in settings.RELEASE_REQUIRED_TEST_SUITES.split(",") if name.strip()}
     if 0 < len(required) <= 20:
@@ -65,7 +80,7 @@ async def attach_imported_coverage(evidence, paths, context):
     for row in rows:
         report = row.get("reported_coverage") or {}
         provenance = report.get("artifact_provenance") or {}
-        if not verified(report) or provenance.get("workflow_conclusion") != "success":
+        if not await verified(report) or provenance.get("workflow_conclusion") != "success":
             continue
         files = {entry["path"]: (entry["covered"], entry["statements"]) for entry in row["quality_coverage_files"]}
         if not files.keys() >= set(paths):
@@ -97,7 +112,7 @@ async def attach_imported_test_counts(evidence, collection, scope, required, ver
     attempts = {}
     count_fields = ("tests_run", "tests_passed", "tests_failed", "tests_skipped")
     for row in rows:
-        if not verified(row):
+        if not await verified(row):
             continue
         p = row["artifact_provenance"]
         run, attempt = p.get("workflow_run_id"), p.get("run_attempt")
@@ -139,7 +154,7 @@ async def attach_imported_advisories(evidence, collection, scope, manifests, ver
     reports = {}
     for row in rows:
         report = row["quality_dependency_report"]
-        if verified(report) and report.get("manifests") == manifests:
+        if report.get("manifests") == manifests and await verified(report):
             p = report["artifact_provenance"]
             if p.get("workflow_conclusion") == "success":
                 reports[(p["artifact_sha256"], report["report_sha256"])] = report

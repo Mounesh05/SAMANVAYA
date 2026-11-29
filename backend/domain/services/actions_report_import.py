@@ -113,9 +113,9 @@ class ActionsReportImporter:
                 try:
                     repository_id = run["repository"]["id"]
                     verified, workflow_digest = await verify_trusted_run(
-                        self.client, owner, repo, repository_id, head, run_id,
+                        self.client, owner, repo, repository_id, head, run_id, required_conclusion=None,
                     )
-                    if verified["run_attempt"] == attempt:
+                    if verified["run_attempt"] == attempt and verified["conclusion"] == run["conclusion"]:
                         trusted = {item["id"]: (item["digest"], workflow_digest) for item in await artifact_inventory(
                             self.client, owner, repo, repository_id, head, verified,
                         )}
@@ -146,6 +146,7 @@ class ActionsReportImporter:
                     'limitations': ['Repository-controlled published reports are not independent test execution proof']}
                 trusted_digest, workflow_digest = trusted.get(item["id"], (None, None))
                 if trusted_digest == digest[7:]:
+                    provenance["repository_id"] = repository_id
                     provenance["trusted_workflow"] = {"path": run["path"], "sha256": workflow_digest,
                                                       "branch": run["head_branch"]}
                     advisories.extend({**report, "artifact_provenance": provenance} for report in dependency_reports)
