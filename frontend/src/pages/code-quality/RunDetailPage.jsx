@@ -203,6 +203,10 @@ function RevisionComparison({ run, navigate }) {
 }
 
 function AnalysisScope({ run, discoveryOnly }) {
+  const tests = run?.testing;
+  const counts = tests?.test_count_provenance;
+  const advisoryCount = run?.dependency_advisory_provenance && Array.isArray(run.dependency_advisories)
+    ? run.dependency_advisories.length : null;
   return (
     <Card title="Analysis scope" style={{ marginBottom: 24 }}>
       <p>Source scope: {fileScopeLabel(run)}</p>
@@ -212,10 +216,18 @@ function AnalysisScope({ run, discoveryOnly }) {
       <p>Tools executed: {run?.tools_executed?.join(', ') || 'None recorded'}</p>
       <p>Tools skipped or unavailable: {run?.tools_skipped?.join(', ') || 'None recorded'}</p>
       <p>Test coverage: {run?.testing?.coverage_percentage != null ? `${run.testing.coverage_percentage}%` : 'Not measured'}</p>
+      {counts?.scope === 'required_published_ci_suites' && <p>
+        Published CI suites: {tests.total_tests} tests, {tests.passed_tests} passed, {tests.failed_tests} failed, {tests.skipped_tests} skipped.
+        {' '}Workflow run {counts.workflow_run_id}, attempt {counts.run_attempt}.
+      </p>}
       {run?.testing?.coverage_percentage == null && run?.execution_provenance?.method === 'quality-snapshot-v1' &&
         <p>The static worker does not run repository tests. Measuring coverage requires a coverage report for this revision.</p>}
       {run?.tools_skipped?.includes('dependency-advisories-offline') &&
         <p>Dependency vulnerabilities were not checked because the isolated worker cannot reach advisory databases.</p>}
+      {advisoryCount != null && <p>
+        Imported dependency advisories: {advisoryCount} for the pinned manifests. Workflow run{' '}
+        {run.dependency_advisory_provenance.workflow_run_id}, attempt {run.dependency_advisory_provenance.run_attempt}.
+      </p>}
       {run?.is_truncated && <p>Analysis was limited to {run.changed_files?.length ?? 0} of {run.source_selection_count} selected files.</p>}
     </Card>
   );

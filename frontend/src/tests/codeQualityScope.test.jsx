@@ -110,6 +110,22 @@ it('limits a numeric comparison to the scope both partial revisions measured', a
   expect(screen.getByText(/only the tools and metrics measured on both revisions/)).toBeInTheDocument();
 });
 
+it('shows imported tests and advisory results with their workflow attempt', async () => {
+  codeQualityApi.getRun.mockResolvedValue({
+    run_id: 'fixture', status: 'completed', quality_analysis_status: 'available', quality_score: 95,
+    testing: { total_tests: 3, passed_tests: 2, failed_tests: 0, skipped_tests: 1,
+      test_count_provenance: { scope: 'required_published_ci_suites', workflow_run_id: 45, run_attempt: 2 } },
+    dependency_advisory_provenance: { workflow_run_id: 45, run_attempt: 2 },
+    dependency_advisories: [],
+  });
+  show();
+  fireEvent.click(await screen.findByRole('tab', { name: /evidence/i }));
+  expect(screen.getByText(/Published CI suites: 3 tests, 2 passed, 0 failed, 1 skipped. Workflow run 45, attempt 2/))
+    .toBeInTheDocument();
+  expect(screen.getByText(/Imported dependency advisories: 0 for the pinned manifests. Workflow run 45, attempt 2/))
+    .toBeInTheDocument();
+});
+
 it('does not present discovery-only snapshots as clean quality analysis', async () => {
   codeQualityApi.getRun.mockResolvedValue({ run_id: 'fixture', status: 'completed', analysis_level: 'purpose_discovery', language: 'python' });
   show();
