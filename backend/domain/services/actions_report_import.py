@@ -8,11 +8,13 @@ from fastapi import HTTPException
 from pymongo.errors import DuplicateKeyError
 
 from core.database import col
+from core.config import settings
 from core.permissions import Permission, get_user_permissions
 from core.authorization import verify_project_access
 from domain.services.ai_evidence_service import _repository
 from domain.services.auth_service import AuthService
 from domain.services.pr_multi_agent_evidence import pr_revisions
+from domain.services.release_discovery import artifact_inventory, verify_trusted_run
 from integrations.github.client import GitHubClient
 from integrations.github.test_artifacts import MAX_ARCHIVE_BYTES, parse_archive
 from repositories.project_repository import ProjectRepository
@@ -105,6 +107,19 @@ class ActionsReportImporter:
                 raise HTTPException(409, 'Complete bounded artifact listing required')
             pending = []
             coverages = []
+            trusted = {}
+            if settings.RELEASE_TRUSTED_WORKFLOW_PATH and run.get("path") == settings.RELEASE_TRUSTED_WORKFLOW_PATH:
+                try:
+                    repository_id = run["repository"]["id"]
+                    verified, workflow_digest = await verify_trusted_run(
+                        self.client, owner, repo, repository_id, head, run_id,
+                    )
+                    if verified["run_attempt"] == attempt:
+                        trusted = {item["id"]: (item["digest"], workflow_digest) for item in await artifact_inventory(
+                            self.client, owner, repo, repository_id, head, verified,
+                        )}
+                except (ValueError, KeyError, TypeError, httpx.HTTPError):
+                    pass
             for item in artifacts:
                 # Only explicitly named test/coverage reports; no logs or arbitrary attachments.
                 name = item.get('name', '')
@@ -127,6 +142,10 @@ class ActionsReportImporter:
                     'source_reference': f'https://api.github.com/repos/{repository}/actions/artifacts/{item["id"]}',
                     'verification_scope': 'GITHUB_ARTIFACT_BYTES_AT_RUN',
                     'limitations': ['Repository-controlled published reports are not independent test execution proof']}
+                trusted_digest, workflow_digest = trusted.get(item["id"], (None, None))
+                if trusted_digest == digest[7:]:
+                    provenance["trusted_workflow"] = {"path": run["path"], "sha256": workflow_digest,
+                                                      "branch": run["head_branch"]}
                 for report in reports:
                     identity = f'{project_id}|{repository}|{run_id}|{attempt}|{item["id"]}|{report["report_path"]}|{report["report_sha256"]}'
                     pending.append({**report, 'id': hashlib.sha256(identity.encode()).hexdigest(),
@@ -161,20 +180,24 @@ class ActionsReportImporter:
                 {'$set': {'enabled': True, 'artifact_import_source': 'github_actions'},
                  '$setOnInsert': {'org_id': org, 'artifact_import_registered_by': actor['employee_id']}},
                 upsert=True)
-            by_suite = {c['artifact_provenance']['artifact_id']: public_coverage(c) for c in coverages}
+            by_suite = {c['artifact_provenance']['artifact_id']: c for c in coverages}
             for row in pending:
                 row.update(created_at=now, received_at=now)
                 own = by_suite.get(row['artifact_provenance']['artifact_id'])
                 if own or len(coverages) == 1:
-                    row['reported_coverage'] = own or public_coverage(coverages[0])
+                    coverage = own or coverages[0]
+                    row['reported_coverage'] = public_coverage(coverage)
+                    row['quality_coverage_files'] = coverage['_file_counts']
                 # A later verified import may supply provenance missing from a
                 # historical report. Keep the original observation time on retry.
                 provenance = row.pop('artifact_provenance')
+                coverage_fields = {key: row.pop(key) for key in ('reported_coverage', 'quality_coverage_files') if key in row}
                 # CI-01: only a receipt of this project and tenant may be refreshed. A same-id
                 # row elsewhere makes the upsert hit the unique id index instead of being rewritten.
                 try:
                     await col('test_runs').update_one({'id': row['id'], 'project_id': project_id, **_tenant_match(org)},
-                        {'$set': {'artifact_provenance': provenance}, '$setOnInsert': row}, upsert=True)
+                        {'$set': {'artifact_provenance': provenance, **coverage_fields},
+                         '$setOnInsert': row}, upsert=True)
                 except DuplicateKeyError:
                     raise HTTPException(409, 'Test report receipt belongs to a different project or organization') from None
             return {'project_id': project_id, 'repository': repository, 'pr_number': pr_number, 'commit_sha': head,

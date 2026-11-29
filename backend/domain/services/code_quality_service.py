@@ -21,6 +21,57 @@ from intelligence.analyzers.registry import get_analyzers_for_profile
 from domain.models.project_code_config import ProjectCodeConfig
 
 
+async def attach_imported_coverage(evidence, paths, context):
+    """Use one unambiguous verified Actions report measuring every selected path."""
+    import re
+    from core.config import settings
+    from core.database import col
+
+    project, org, revision = (context.get(key) for key in ("project_id", "organization_id", "commit_sha"))
+    repository = context["source_provenance"]["repository"]
+    if not org or "coverage" not in evidence.tools_skipped or not paths or not settings.RELEASE_TRUSTED_WORKFLOW_SHA256:
+        return
+    rows = await col("test_runs").find(
+        {"project_id": project, "organization_id": org, "repository": repository, "commit_sha": revision,
+         "source": "github_actions", "quality_coverage_files": {"$exists": True}},
+        {"_id": 0, "reported_coverage": 1, "quality_coverage_files": 1},
+    ).limit(51).to_list(51)
+    if len(rows) > 50:
+        return
+    candidates = {}
+    for row in rows:
+        report = row.get("reported_coverage") or {}
+        provenance = report.get("artifact_provenance") or {}
+        if (provenance.get("repository") != repository or provenance.get("commit_sha") != revision
+                or provenance.get("verification_scope") != "GITHUB_ARTIFACT_BYTES_AT_RUN"
+                or provenance.get("workflow_conclusion") != "success"
+                or provenance.get("trusted_workflow") != {
+                    "path": settings.RELEASE_TRUSTED_WORKFLOW_PATH, "sha256": settings.RELEASE_TRUSTED_WORKFLOW_SHA256,
+                    "branch": settings.RELEASE_TRUSTED_BUILD_REF,
+                }
+                or not re.fullmatch(r"[a-f0-9]{64}", str(provenance.get("artifact_sha256")))
+                or not re.fullmatch(r"[a-f0-9]{64}", str(report.get("report_sha256")))):
+            continue
+        files = {entry["path"]: (entry["covered"], entry["statements"]) for entry in row["quality_coverage_files"]}
+        if not files.keys() >= set(paths):
+            continue
+        covered, total = map(sum, zip(*(files[path] for path in paths)))
+        if total > 0:
+            key = (provenance["artifact_sha256"], report["report_sha256"])
+            candidates[key] = (covered, total, {
+                **provenance, "report_sha256": report["report_sha256"], "report_path": report["report_path"],
+                "scope": "selected_files", "paths": paths,
+            })
+    if len(candidates) == 1:
+        covered, total, provenance = next(iter(candidates.values()))
+        evidence.testing.coverage_percentage = 100 * covered / total
+        evidence.testing.coverage_status = "reported"
+        evidence.testing.coverage_unavailable_reason = None
+        evidence.testing.coverage_provenance = {**provenance, "covered_lines": covered, "statement_lines": total}
+        evidence.tools_skipped.remove("coverage")
+        evidence.tools_executed.append("coverage:github-actions")
+
+
 class CodeQualityService:
     """
     Orchestrates multi-language code quality analysis using the unified
@@ -111,7 +162,6 @@ class CodeQualityService:
                         if pr_context.get("source_diagnostics"):
                             isolated.tools_skipped.append("snapshot-context-incomplete")
                             isolated.analysis_quality.degrade("source", "snapshot-context-incomplete")
-                        return isolated
                     except Exception as error:
                         logger.warning("Isolated quality tools unavailable (%s)", type(error).__name__)
                         return CodeQualityEvidence(repository_id=repo_id, pr_number=pr_context.get("pr_number"),
@@ -119,6 +169,11 @@ class CodeQualityService:
                             tools_skipped=["quality-worker:unavailable"],
                             analysis_quality=AnalysisQuality(level=AnalysisLevelEnum.INFERRED_ONLY, confidence=0.1,
                                 reason="Isolated quality analysis could not complete. Build samanvaya-quality:3 from backend/quality_worker/Dockerfile; check Docker and pinned source availability."))
+                    try:
+                        await attach_imported_coverage(isolated, selected, pr_context)
+                    except Exception as error:
+                        logger.warning("Imported coverage unavailable (%s)", type(error).__name__)
+                    return isolated
                 return CodeQualityEvidence(
                     repository_id=repo_id, pr_number=pr_context.get("pr_number"),
                     commit_sha=pr_context.get("commit_sha"), primary_language=profile.primary_language,

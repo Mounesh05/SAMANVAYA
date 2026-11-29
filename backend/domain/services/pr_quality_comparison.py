@@ -18,8 +18,8 @@ logger = logging.getLogger(__name__)
 
 
 # Skips the isolated static worker reports on every snapshot by design (no tests,
-# no network, no project config). They are the same on both revisions, so they do
-# not make a comparison partial. Any other skip (a tool that failed) still does.
+# no network, no project config). When identical, these permit a measured-scope
+# delta. Both revisions and the composite report still remain partial.
 ENVIRONMENT_SKIPS = frozenset({"dependency-advisories-offline", "pytest", "coverage",
                                "tsc:configuration-unavailable", "npm-audit:package-manifest-unavailable"})
 

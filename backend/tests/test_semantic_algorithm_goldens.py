@@ -100,3 +100,49 @@ def test_mutation_through_an_alias_invalidates_iteration_bound(language, path, s
     assert result["time_complexity"] is None
     assert result["space_complexity"] is None and result["output_space"] is None
     assert any("changes size while it is iterated" in reason for reason in result["unknown_reasons"])
+
+
+@pytest.mark.parametrize("first,second,expected", [("n", "1", "O(n)"), ("1", "n", "O(n)"),
+                                                   ("n", "m", "O(n + m)"), ("m", "n", "O(n + m)")])
+def test_branch_magnitudes_are_joined(first, second, expected):
+    source = f"""def visit(n: int, m: int, flag: bool):
+    if flag:
+        k = {first}
+    else:
+        k = {second}
+    for i in range(k):
+        pass
+"""
+    result = semantic.analyze(semantic.lower(source, "input.py", "python"), "visit")
+    assert result["time_complexity"] == expected
+
+
+@pytest.mark.parametrize("language,path,source", [
+    ("python", "input.py", "def visit():\n a=[1]\n box=[a]\n for x in a: box[0].append(x)\n return a"),
+    ("python", "input.py", "def grow(a: list): a.append(1)\ndef visit():\n a=[1]\n for x in a: grow(a)\n return a"),
+    ("javascript", "input.js", "function visit(){const a=[1], box=[a]; for(const x of a) box[0].push(x); return a;}"),
+    ("typescript", "input.ts", "function grow(a:number[]){a.push(1)} function visit(){const a=[1]; for(const x of a) grow(a); return a;}"),
+    ("python", "input.py", "def grow(a): a.pop()\ndef relay(x): grow(x)\ndef visit():\n a=[1]\n for x in a: relay(a)"),
+    ("javascript", "input.js", "function visit(i){const a=[1], box=[[], a]; for(const x of a) box[i].push(x);}"),
+    ("python", "input.py", "def visit():\n a=[1]\n box=[[]]\n box[0]=a\n for x in a: box[0].append(x)"),
+])
+def test_indirect_iteration_mutation_invalidates_bounds(language, path, source):
+    result = semantic.analyze(semantic.lower(source, path, language), "visit")
+    assert result["time_complexity"] is None
+    assert result["space_complexity"] is None and result["output_space"] is None
+    assert any("changes size while it is iterated" in reason for reason in result["unknown_reasons"])
+
+
+@pytest.mark.parametrize("language,source", [
+    ("javascript", "function visit(n,m,f){let k; if(f){k=n;}else{k=m;} for(let i=0;i<k;i++){}}"),
+    ("typescript", "function visit(n:number,m:number,f:boolean){let k=f?n:m; for(let i=0;i<k;i++){}}"),
+])
+def test_js_scalar_control_flow_keeps_both_dimensions(language, source):
+    result = semantic.analyze(semantic.lower(source, "input.ts", language), "visit")
+    assert result["time_complexity"] == "O(n + m)"
+
+
+def test_resolved_call_mutating_separate_collection_does_not_block_iteration():
+    source = "def grow(a): a.append(1)\ndef visit():\n a=[1]\n b=[]\n for x in a: grow(b)"
+    result = semantic.analyze(semantic.lower(source, "input.py", "python"), "visit")
+    assert result["time_complexity"] == "O(1)"

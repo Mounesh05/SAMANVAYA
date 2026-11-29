@@ -136,12 +136,7 @@ async def test_cicd_specialist_requires_exact_artifact_and_persists_its_handoff(
         assert len(row["step_results"]) == 2
 
 
-async def test_algorithm_stage_requires_current_approved_child_for_exact_pr(durable):
-    db, api, manual, _, _, _, _ = durable
-    api.client.get_pull_request.return_value["state"] = "open"
-    snapshot = await manual.resolver.resolve(
-        {"employee_id": "A"}, workflow_tests.ManualPRRequest(project_id="P1", pr_number=7))
-    scope = snapshot.scope
+async def seed_algorithm_evidence(db, scope, org):
     binding = {"contract_id": "F", "payload_fingerprint": "c" * 64}
     await db.algorithm_function_contracts.insert_one({
         **binding, "project_id": "P1", "organization_id": "O1", "status": "APPROVED",
@@ -165,8 +160,18 @@ async def test_algorithm_stage_requires_current_approved_child_for_exact_pr(dura
             "phase1_eligible": True, "status": "COMPATIBLE_WITHIN_TESTED_CONTRACT",
             "contract_resolution": {"status": "APPROVED", "contract_ids": ["F"], "fingerprint": binding["payload_fingerprint"]},
         },
-        "decision": {"revision_id": revision, "provenance": {"organization_id": "O2"}},
+        "decision": {"revision_id": revision, "provenance": {"organization_id": org}},
     })
+    return revision, child
+
+
+async def test_algorithm_stage_requires_current_approved_child_for_exact_pr(durable):
+    db, api, manual, _, _, _, _ = durable
+    api.client.get_pull_request.return_value["state"] = "open"
+    snapshot = await manual.resolver.resolve(
+        {"employee_id": "A"}, workflow_tests.ManualPRRequest(project_id="P1", pr_number=7))
+    scope = snapshot.scope
+    revision, child = await seed_algorithm_evidence(db, scope, "O2")
     assert await manual.resolver.algorithm_facts(scope) is None
     await child.update_one({"run_id": "ALG-test"}, {"$set": {"decision.provenance.organization_id": "O1"}})
     _, facts = await manual.resolver.algorithm_facts(scope)

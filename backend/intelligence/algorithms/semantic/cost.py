@@ -49,6 +49,7 @@ class Val:
     adj_of: tuple | None = None         # value is mid±1 for (lo, hi)
     module: str | None = None
     possible_values: tuple["Val", ...] = ()
+    contents: tuple["Val", ...] = ()
     exact: bool = False                 # magnitude is Θ (not only an upper bound)
 
 
@@ -61,6 +62,10 @@ class Result:
 
 
 class _Abort(Exception):
+    pass
+
+
+class _IterationMutation(_Abort):
     pass
 
 
@@ -221,6 +226,9 @@ class Analyzer:
     def mag_of(self, val, line=0):
         if val is None:
             return None
+        if val.possible_values:
+            bounds = [self.mag_of(item, line) for item in val.possible_values]
+            return max_(*bounds).loose() if all(bound is not None for bound in bounds) else None
         if val.mag is not None:
             return val.mag
         if isinstance(val.const, (int, float)) and not isinstance(val.const, bool):
@@ -239,9 +247,25 @@ class Analyzer:
             return val.mag
         return None
 
+    def join_values(self, left, right):
+        if left is right:
+            return left
+        values = tuple(dict.fromkeys((
+            *(left.possible_values or (left,)), *(right.possible_values or (right,)),
+        )))
+        return Val(kind=left.kind if left.kind == right.kind else "unknown",
+                   possible_values=values, local=all(item.local for item in values))
+
     def element_of(self, val):
         if val is None:
             return Val()
+        if val.possible_values or val.contents:
+            alternatives = ([self.element_of(item) for item in val.possible_values]
+                            if val.possible_values else val.contents)
+            result = alternatives[0]
+            for item in alternatives[1:]:
+                result = self.join_values(result, item)
+            return result
         if val.kind == "range":
             return val.elem or Val("int", mag=val.size)
         if val.elem is None:
@@ -311,7 +335,8 @@ class Analyzer:
         frame = {"qualified": qualified, "function": function, "env": env,
                  "locals": set(function.get("locals") or []) | {p["name"] for p in params},
                  "rec_calls": [], "growth": [], "loop_sizes": [], "returns": [], "temps": [], "amortize": None,
-                 "amortized": [], "ignore_growth": set(), "params": [p["name"] for p in params]}
+                 "amortized": [], "ignore_growth": set(), "iterating": [],
+                 "params": [p["name"] for p in params]}
         self.frames.append(frame)
         self.stack.append(qualified)
         try:
@@ -421,15 +446,8 @@ class Analyzer:
             self.frame["env"].clear()
             self.frame["env"].update(saved)
             other = self.block(stmt.get("else"))
-            for name, val in then_env.items():
-                alternative = env.setdefault(name, val)
-                if val is alternative:
-                    continue
-                possibilities = tuple(dict.fromkeys((
-                    *(val.possible_values or (val,)), *(alternative.possible_values or (alternative,)),
-                )))
-                if any(item.kind in COLLECTIONS for item in possibilities):
-                    env[name] = replace(alternative, possible_values=possibilities)
+            for name in sorted(then_env.keys() | env.keys()):
+                env[name] = self.join_values(then_env.get(name, Val()), env.get(name, Val()))
             return add(test, max_(then, other))
         if s == "for_each":
             return self.for_each(stmt)
@@ -470,6 +488,8 @@ class Analyzer:
             icost, _ = self.expr(target.get("index"))
             if owner is not None and owner.kind in ("dict", "object", "map"):
                 self.grow(owner, Sym.one(), line)
+            if owner is not None and owner.kind in {"list", "array"} and val is not None:
+                owner.contents = (*owner.contents, val) if val not in owner.contents else owner.contents
             return add(cost, icost)
         if k == "attr":
             cost, owner = self.expr(target.get("object"))
@@ -479,9 +499,17 @@ class Analyzer:
         return Sym.one()
 
     # ------------------------------------------------------------ growth
+    def guard_iteration_mutation(self, val, line):
+        candidates = set(val.possible_values or (val,)) if val is not None else set()
+        for frame in self.frames:
+            for active, name in frame["iterating"]:
+                if candidates.intersection(active):
+                    raise _IterationMutation(f"Line {line}: collection '{name}' changes size while it is iterated.")
+
     def grow(self, val, amount, line):
         if val is None:
             return
+        self.guard_iteration_mutation(val, line)
         if val.possible_values:
             raise _Abort(f"Line {line}: mutation target depends on a branch and its effects cannot be bounded.")
         if val.kind not in COLLECTIONS or not val.local:
@@ -614,14 +642,22 @@ class Analyzer:
         iter_cost, trips, element, tight = self.iteration(stmt.get("iter"), line)
         mutated = self.mutates_iterated(stmt)
         if mutated:
-            raise _Abort(f"Line {line}: collection '{mutated}' changes size while it is iterated.")
+            raise _IterationMutation(f"Line {line}: collection '{mutated}' changes size while it is iterated.")
+        iterator = stmt.get("iter") or {}
+        active = self.expr(iterator)[1] if iterator.get("k") in {"name", "index", "attr"} else None
         target = stmt.get("target")
         if stmt.get("keys_only"):
             element = Val("str")
         self.bind(target, element, line)
         self.frame["growth"].append({})
         self.frame["loop_sizes"].append(self.changing_collections(stmt.get("body")))
-        body = self.block(stmt.get("body"))
+        if active is not None:
+            self.frame["iterating"].append((active.possible_values or (active,), _label(iterator)))
+        try:
+            body = self.block(stmt.get("body"))
+        finally:
+            if active is not None:
+                self.frame["iterating"].pop()
         self.frame["loop_sizes"].pop()
         growth = self.frame["growth"].pop()
         if trips == "amortized":
@@ -1218,7 +1254,7 @@ class Analyzer:
             tc, _ = self.expr(node.get("test"))
             ac, av = self.expr(node.get("then"))
             bc, bv = self.expr(node.get("else"))
-            return add(tc, max_(ac, bc)), av or bv
+            return add(tc, max_(ac, bc)), self.join_values(av or Val(), bv or Val())
         if k == "call":
             return self.call(node)
         if k == "new":
@@ -1289,7 +1325,9 @@ class Analyzer:
             elem = next((v for v in items if v is not None), None)
             if elem is not None and len([1 for i in node.get("items") or [] if i.get("k") == "spread"]):
                 elem = elem.elem
-            return add(*costs), Val(kind, size=size, local=True, elem=elem)
+            contents = tuple(v or Val() for v in items) if kind in {"list", "tuple", "array"} and not any(
+                item.get("k") == "spread" for item in node.get("items") or []) else ()
+            return add(*costs), Val(kind, size=size, local=True, elem=elem, contents=contents)
         if k == "comprehension":
             return self.comprehension(node)
         if k == "lambda":
@@ -1571,6 +1609,8 @@ class Analyzer:
     def summarize(self, qualified, args, line, receiver=None):
         try:
             return self.analyze_function(qualified, args=args, receiver=receiver, line=line)
+        except _IterationMutation:
+            raise
         except _Abort as error:
             self.unknown(str(error), line)
             return None
@@ -1606,6 +1646,10 @@ class Analyzer:
     def apply_model(self, model, label, receiver, args, arg_nodes, base, line):
         size = lambda val: self.size_of(val, line)
         a0 = args[0] if args else None
+        if model.get("shrinks"):
+            self.guard_iteration_mutation(receiver, line)
+        if model.get("shrinks0"):
+            self.guard_iteration_mutation(a0, line)
         cost_kind = model.get("cost", "1")
         identifier = self.ev("library", line, f"{label}: {cost_kind}")
         if cost_kind == "1":

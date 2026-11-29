@@ -21,11 +21,6 @@ import re
 SCHEMA_VERSION = "code-quality-advisory-v1"
 MAX_SUMMARY, MAX_SUGGESTIONS, MAX_WHY, MAX_ACTION = 300, 3, 180, 240
 MAX_LIMITATIONS, MAX_LIMITATION = 3, 160
-# Skips that are expected in the isolated worker and disclosed separately; they do
-# not by themselves make the static evidence partial (documented decision).
-DISCLOSED_ENVIRONMENT_SKIPS = frozenset({"dependency-advisories-offline", "pytest", "coverage",
-                                         "tsc:configuration-unavailable",
-                                         "npm-audit:package-manifest-unavailable"})
 
 _UNMEASURED_CLAIMS = re.compile(
     r"\b(tests?\s+(?:all\s+)?pass(?:ed|es)?|fully\s+tested|100\s*%\s*coverage|bug[- ]free|no\s+vulnerabilit)",
@@ -174,8 +169,10 @@ def static_reasons_for_run(result, truncated=False):
     state = result.get("quality_analysis_status")
     if state in ("failed", "unsupported") or result.get("quality_score") is None:
         return None  # static evidence unavailable: the report failed
-    skipped = sorted(set(result.get("tools_skipped") or []) - DISCLOSED_ENVIRONMENT_SKIPS)
+    skipped = sorted(set(result.get("tools_skipped") or []))
     reasons = ["static_tools_skipped:" + ",".join(skipped)] if skipped else []
+    if state != "available" and not reasons:
+        reasons.append("revision_partially_measured")
     return reasons + ["scope_truncated"] if truncated else reasons
 
 

@@ -14,7 +14,8 @@ from repositories.pr_repository import PRRepository
 
 def _evidence(status, reason, runs=(), coverage=None):
     return {"qa": {"status": status, "reason": reason, "runs": list(runs)},
-            "coverage_status": "reported" if coverage else "missing", "coverage": coverage}
+            "coverage_status": "reported" if coverage else "missing",
+            "coverage": {key: value for key, value in coverage.items() if not key.startswith("_")} if coverage else None}
 
 
 async def release_tests(manifest):

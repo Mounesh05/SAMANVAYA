@@ -162,3 +162,55 @@ async def test_actual_ollama_durable_graph_with_verified_ci(real, monkeypatch):
     assert row["report"]["collaboration"] == "MULTI_SPECIALIST"
     assert any(claim["specialist"] == "cicd_analysis" and claim["assertion_status"] == "SUPPORTED"
                for claim in row["report"]["claims"])
+
+
+@pytest.mark.skipif(not os.getenv("SAMANVAYA_PR_LIVE_MODEL"), reason="Opt-in live model with controlled evidence")
+async def test_actual_ollama_durable_graph_all_five(real, monkeypatch):
+    from time import perf_counter
+    from unittest.mock import AsyncMock
+
+    from agents.pr_multi_agent import code_specialist, qa_specialist
+    from api.routes import releases as release_routes
+    from core.config import settings
+    from domain.services import release_management
+    from test_pr_workflow_durability import seed_algorithm_evidence
+
+    db, manual, _, _, service, _ = real
+    manual.model_name = os.environ["SAMANVAYA_PR_LIVE_MODEL"]
+    monkeypatch.setattr(settings, "OLLAMA_MODEL", manual.model_name)
+    monkeypatch.setattr(settings, "RELEASE_MANAGEMENT_ENABLED", True)
+    manual.code_specialist = code_specialist
+    manual.qa_specialist = qa_specialist
+    request = workflow_tests.ManualPRRequest(project_id="P1", pr_number=7)
+    scope = (await manual.resolver.resolve({"employee_id": "A"}, request)).scope
+    _, _ = await seed_algorithm_evidence(db, scope, "O1")
+    await add_qa(db, organization_id="O1", artifact_provenance={
+        "repository": "owner/repo", "commit_sha": scope.head_sha, "revision_kind": "pr_head",
+        "workflow_run_id": 123, "run_attempt": 1, "artifact_id": 456, "artifact_sha256": "c" * 64,
+        "workflow_conclusion": "failure", "verification_scope": "GITHUB_ARTIFACT_BYTES_AT_RUN",
+    })
+    # Controlled release provider boundary. The mounted release lifecycle proves the approval separately.
+    monkeypatch.setattr(release_management, "authorize", AsyncMock(return_value="O1"))
+    monkeypatch.setattr(release_management, "environment", AsyncMock(return_value={"active_release": "RL-test"}))
+    monkeypatch.setattr(release_routes, "visible_candidate", AsyncMock(return_value=({}, {
+        "superseded": False, "manifest": {"project_id": "P1", "organization_id": "O1", "repository": "owner/repo",
+            "target_sha": "d" * 40, "pull_requests": [{"number": 7, "head_sha": scope.head_sha}]},
+    })))
+    monkeypatch.setattr(release_management, "detail", AsyncMock(return_value={
+        "id": "RL-test", "version": 1, "manifest_digest": "e" * 64, "evidence_digest": "f" * 64,
+        "state": "approved", "deployment": {"status": "unknown"}, "blockers": [],
+        "evidence": {"qa": {"status": "passed"}}, "qa_verification": {"is_current": True},
+        "release_decision": {"is_current": True},
+    }))
+    job = await start(service)
+    started = perf_counter()
+    await service.execute(job["job_id"])
+    row = await service.get(job["job_id"], {"employee_id": "A"})
+    print({"model": manual.model_name, "seconds": round(perf_counter() - started, 2),
+           "status": row["status"], "steps": row["step_results"], "analysis_status": row.get("analysis_status")})
+    assert row["status"] == "FINALIZED"
+    outcomes = row["report"]["outcomes"]
+    assert [item["specialist"] for item in outcomes] == [
+        "code_analysis", "algorithm_analysis", "qa_analysis", "cicd_analysis", "devops_analysis"]
+    assert all(item["status"] == "SUCCEEDED" for item in outcomes)
+    assert row["report"]["collaboration"] == "MULTI_SPECIALIST"

@@ -25,9 +25,10 @@ def _coverage(data):
         pairs.append((covered, statements))
     if len(pairs) != len(files) + 1 or pairs[0][1] == 0 or tuple(map(sum, zip(*pairs[1:]))) != pairs[0]:
         raise ValueError('Coverage totals conflict with files')
-    # '_paths' lets the importer detect overlapping reports; it is not persisted.
     return {'coverage_status': 'reported', 'coverage_percentage': 100 * pairs[0][0] / pairs[0][1],
-            'covered_lines': pairs[0][0], 'statement_lines': pairs[0][1], '_paths': frozenset(files)}
+            'covered_lines': pairs[0][0], 'statement_lines': pairs[0][1], '_paths': frozenset(files),
+            '_file_counts': [{'path': path, 'covered': covered, 'statements': statements}
+                             for path, (covered, statements) in zip(files, pairs[1:])]}
 
 
 def _junit(data):

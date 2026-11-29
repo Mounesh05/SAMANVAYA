@@ -161,13 +161,15 @@ def test_report_is_complete_only_with_full_static_evidence_and_validated_ai():
     assert report_state(None, completed()) == ("failed", ["static_evidence_unavailable"])
 
 
-def test_disclosed_environment_skips_do_not_make_static_evidence_partial():
+def test_environment_skips_are_partial_even_when_expected():
     base = {"quality_analysis_status": "partial", "quality_score": 90}
-    assert static_reasons_for_run({**base, "tools_skipped": ["dependency-advisories-offline", "coverage"]}) == []
-    assert static_reasons_for_run({**base, "tools_skipped": ["bandit", "coverage"]}) == ["static_tools_skipped:bandit"]
+    assert static_reasons_for_run({**base, "tools_skipped": ["dependency-advisories-offline", "coverage"]}) == [
+        "static_tools_skipped:coverage,dependency-advisories-offline"]
+    assert static_reasons_for_run({**base, "tools_skipped": ["bandit", "coverage"]}) == ["static_tools_skipped:bandit,coverage"]
+    assert static_reasons_for_run(base) == ["revision_partially_measured"]
     assert static_reasons_for_run({"quality_analysis_status": "failed", "quality_score": None}) is None
     # A selection cut at the file limit is partial even when every tool ran.
-    assert static_reasons_for_run({**base, "tools_skipped": []}, truncated=True) == ["scope_truncated"]
+    assert static_reasons_for_run({**base, "quality_analysis_status": "available"}, truncated=True) == ["scope_truncated"]
 
 
 def test_comparison_reasons():
