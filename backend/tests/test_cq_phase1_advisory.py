@@ -103,12 +103,15 @@ def test_trusted_dependency_advisories_ground_recommendations_without_static_fin
     request = package()
     assert "[dependency:1] example, observed versions ['1.2.3']" in _build_evidence_text(request, {})
     result = internal_agent_adapter.grounded_interpretation(completed(recommendations=[
-        "[dependency:9]", "[dependency:1] Upgrade to 9.9.9.", "[dependency:1]",
+        "[dependency:9]",
+        "[dependency:1] Also fix [dependency:9].",
+        "[dependency:1] Upgrade to 9.9.9.",
     ]), request)
     suggestion, = result["advisory"]["suggestions"]
     assert suggestion["kind"] == "dependency"
     assert "PYSEC-2026-123" in suggestion["why"]
     assert "9.9.9" not in suggestion["action"]
+    assert result["advisory"]["rejected_suggestions"] == 2
 
 
 def test_contextual_only_analysis_keeps_count_through_prompt_and_public_result():

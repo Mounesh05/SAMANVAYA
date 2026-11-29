@@ -138,8 +138,10 @@ def advisory_v1(interpretation, evidence):
     suggestions, used, rejected = [], set(), 0
     for text in [*(interpretation.get("critical_issues") or []), *(interpretation.get("recommendations") or [])]:
         text = str(text).strip()
-        if text in dependencies:
-            item = dependencies[text]
+        prefix, close, remainder = text.partition("]")
+        dependency_ref = prefix + close
+        if dependency_ref in dependencies and "[" not in remainder:
+            item = dependencies[dependency_ref]
             ref = item["ref"]
             if ref in used:
                 rejected += 1
