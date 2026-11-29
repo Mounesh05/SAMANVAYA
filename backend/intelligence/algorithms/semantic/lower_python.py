@@ -7,6 +7,7 @@ submitted source occurs (I-16).
 from __future__ import annotations
 
 import ast
+from collections import Counter
 
 from .ir import IR_VERSION, MAX_FUNCTIONS, source_hash
 
@@ -240,6 +241,29 @@ def _function(node, qualified, class_name, lowerer):
     }
 
 
+def _module_statement_bindings(statement):
+    """Possible module bindings, without descending into nested lexical scopes."""
+    names, pending = set(), [statement]
+    while pending:
+        node = pending.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(node.name)
+            continue
+        if isinstance(node, ast.Lambda):
+            continue
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            names.update((alias.asname or alias.name).split(".")[0] for alias in node.names)
+            continue
+        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            names.add(node.id)
+        if isinstance(node, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)) and node.name:
+            names.add(node.name)
+        if isinstance(node, ast.MatchMapping) and node.rest:
+            names.add(node.rest)
+        pending.extend(ast.iter_child_nodes(node))
+    return names
+
+
 def lower_module(source: str, path: str = "<memory>") -> dict:
     module = {"ir_version": IR_VERSION, "language": "python", "path": path,
               "source_sha256": source_hash(source), "truncated": False, "imports": {},
@@ -251,27 +275,35 @@ def lower_module(source: str, path: str = "<memory>") -> dict:
                                       "message": "Python parser reported invalid source."})
         return module
     lowerer = _Lowerer()
-    bindings = set()
+    bindings = Counter()
     for stmt in tree.body:
         if isinstance(stmt, ast.Import):
             for alias in stmt.names:
                 local = alias.asname or alias.name.split(".")[0]
+                bindings[local] += 1
                 module["imports"][local] = alias.name if alias.asname else alias.name.split(".")[0]
         elif isinstance(stmt, ast.ImportFrom):
             for alias in stmt.names:
-                module["imports"][alias.asname or alias.name] = f"{stmt.module or ''}.{alias.name}"
-        elif isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            bindings.add(stmt.name)
+                local = alias.asname or alias.name
+                bindings[local] += 1
+                module["imports"][local] = f"{stmt.module or ''}.{alias.name}"
         else:
-            for node in ast.walk(stmt):
-                if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
-                    bindings.add(node.id)
-    module["module_bindings"] = sorted(bindings | set(module["imports"]))
+            bindings.update(_module_statement_bindings(stmt))
+    module["module_bindings"] = sorted(bindings)
+    # Multiple reaching module declarations/assignments cannot be treated as
+    # one immutable callable identity. Retain the name as a module binding so
+    # the shared cost engine cannot fall back to a builtin or a stale import.
+    ambiguous = {name for name, count in bindings.items() if count > 1}
+    for name in ambiguous:
+        module["imports"].pop(name, None)
 
     stack = [(tree, "", None)]
     while stack:
         node, scope, class_name = stack.pop()
         for child in reversed(getattr(node, "body", [])):
+            if not scope and isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) \
+                    and child.name in ambiguous:
+                continue
             if isinstance(child, ast.ClassDef):
                 qualified = f"{scope}.{child.name}" if scope else child.name
                 module["classes"][qualified] = {

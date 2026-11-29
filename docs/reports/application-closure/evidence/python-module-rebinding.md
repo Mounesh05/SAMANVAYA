@@ -1,0 +1,7 @@
+# Python module-level callable rebinding
+
+Base: 7c8528052a7f473ca444c9300414e9f8b4194022.
+
+I-02 / I-04 / SEM-04: multiple module-level declarations or assignments can change a function or import binding. The previous lowering retained one declaration and allowed the cost engine to claim O(1) for calls to rebound functions and imports. Count module-level bindings without descending into nested lexical scopes, and do not publish a stale callable declaration or import as statically resolved when the module binding is ambiguous. Keep the module binding name so builtin fallback is disallowed. A single unambiguous local definition still resolves. This is conservative; it does not resolve arbitrary runtime global mutation, reflection, star imports, cross-module dispatch or all nested rebindings.
+
+Local qualification: restored 251be5f3a2b2bc9b19e32fb010fa55414e93826a with the earlier semantic fixes. The base Python lowerer blob matches the published base exactly. Four new counterexamples failed before the change; the positive control passed. After the change, 77 passed and one deselected using `pytest -q --noconftest tests/test_semantic_module_rebinding.py tests/test_semantic_ir_traversal.py tests/test_semantic_algorithm_goldens.py -k 'not cached_discovery'`. Python 3.13.5 / Node 22.16.0 / TypeScript 5.8.3. Full application and latest-candidate qualification deferred. No acceptance or architecture PASS changes claimed.
