@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from domain.models.pr_multi_agent import Contract, Digest, Label, Revision, ReportStatus, Specialist, Text
+from domain.models.pr_multi_agent import Contract, Digest, Label, Revision, ReportStatus, Specialist, Text, applicable_stages
 
 JobState = Literal["PENDING", "RUNNING", "RETRY_WAIT", "FAILED", "FINALIZED", "CANCELLED"]
 
@@ -51,9 +51,7 @@ class ManualWorkflowStatus(Contract):
 def status_projection(row):
     outcomes = row["checkpoint"]["outcomes"]
     progress = []
-    names: tuple[Specialist, ...] = ("code_analysis", "qa_analysis")
-    if any(item["metric"] == "ci_verified_artifact" for item in row["snapshot"].get("observations", ())):
-        names += ("cicd_analysis",)
+    names = applicable_stages({item["metric"] for item in row["snapshot"].get("observations", ())})
     first_missing = next((name for name in names if name not in outcomes), None)
     for name in names:
         saved = outcomes.get(name)

@@ -130,6 +130,32 @@ async def gate_client(client, row):
     return call
 
 
+async def test_devops_advisory_reads_exact_multi_pr_release_without_authority(mock_db, monkeypatch):
+    from domain.models.pr_multi_agent import PRScope
+    from domain.services.pr_multi_agent_evidence import PREvidenceResolver
+
+    client, actor, control = await pilot(mock_db, monkeypatch)
+    async with client:
+        _, row, _ = await approved(client, actor)
+        await mock_db.users.insert_one({**OPS, "employee_id": "Lead", "role": "LEAD"})
+        scope = PRScope(owner_id="Lead", organization_id=ORG, project_id=PROJECT,
+                        repository=REPO, pr_number=1, head_sha="c" * 40, base_sha=BASE)
+        reader = PREvidenceResolver(None)
+        subject, facts = await reader.release_facts(scope)
+        assert subject == f"{row['id']}/{row['version']}"
+        assert facts["release_review_state"] == "approved"
+        assert facts["release_observed_deployment"] == "unknown"
+        assert facts["release_evidence_digest"] == row["evidence_digest"]
+        assert await reader.release_facts(scope.model_copy(update={"head_sha": "d" * 40})) is None
+        gate = await gate_client(client, row)
+        assert (await gate()).json()["allowed"]
+        control["qa"] = "failed"
+        _, changed = await reader.release_facts(scope)
+        assert changed["release_review_state"] == "invalidated"
+        assert changed["release_evidence_digest"] != facts["release_evidence_digest"]
+        assert (await gate()).status_code == 409
+
+
 async def test_manifest_gate_denies_mismatch_scope_changes_and_late_failures(mock_db, monkeypatch):
     client, actor, control = await pilot(mock_db, monkeypatch)
     async with client:

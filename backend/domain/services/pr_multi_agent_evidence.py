@@ -153,9 +153,10 @@ class PREvidenceResolver:
                 observations.extend(excerpts)
             await self.quality_observations(scope, references, observations)
             await self.ci_observations(scope, references, observations, limitations)
+            await self.workflow_observations(scope, references, observations)
             if len(observations) > 64:
                 observations = sorted(observations, key=lambda row: row.metric not in {'source_excerpt', 'static_finding'}
-                                      and not row.metric.startswith('ci_'))[:64]
+                                      and not row.metric.startswith(('ci_', 'algorithm_', 'release_')))[:64]
                 limitations.append('OBSERVATION_SCOPE_BOUNDED')
             latest = await self.api.client.get_pull_request(owner, repo, request.pr_number)
             if pr_revisions(latest, repository, request.pr_number) != (head, base):
@@ -165,6 +166,105 @@ class PREvidenceResolver:
                     "observations": [row.model_dump() for row in observations], "limitations": unique_limits}
             return PRSnapshot(snapshot_id=canonical_digest(body), scope=scope, references=tuple(references),
                               observations=tuple(observations), limitations=unique_limits)
+
+    async def workflow_observations(self, scope, references, observations):
+        algorithm = await self.algorithm_facts(scope)
+        release = await self.release_facts(scope)
+        for kind, result in (("ALGORITHM_DECISION", algorithm), ("RELEASE_REVISION", release)):
+            if result is None:
+                continue
+            subject, facts = result
+            ref = self.reference(scope, kind, subject, canonical_digest(facts))
+            references.append(ref)
+            observations.extend(self.observation(ref, subject, metric, value) for metric, value in facts.items())
+
+    async def workflow_evidence_current(self, snapshot):
+        pinned = {ref for ref in snapshot.references if ref.kind in {"ALGORITHM_DECISION", "RELEASE_REVISION"}}
+        if not pinned:
+            return True
+        current, observations = [], []
+        await self.workflow_observations(snapshot.scope, current, observations)
+        return pinned.issubset(current)
+
+    async def algorithm_facts(self, scope):
+        from domain.services.pr_algorithm_intelligence_service import PRAlgorithmIntelligenceService
+
+        user = await self.current_actor({"employee_id": scope.owner_id})
+        if Permission.USE_ENGINEERING_INTELLIGENCE not in permissions(user):
+            return None
+        match = {"project_id": scope.project_id, "organization_id": scope.organization_id,
+                 "repository": scope.repository, "pr_number": scope.pr_number,
+                 "head_sha": scope.head_sha, "base_sha": scope.base_sha}
+        runs = await col("code_quality_runs").find({
+            **match, "kind": "pr_algorithm_intelligence", "status": "completed",
+            "authority_review_required": {"$ne": True}, "analysis_truncated": {"$ne": True},
+        }).sort("created_at", -1).limit(2).to_list(2)
+        workflow = PRAlgorithmIntelligenceService(self.api)
+        for run in runs:
+            approvals = run.get("approved_contracts") or []
+            if not approvals or not await workflow.fresh(run):
+                continue
+            for row in run.get("functions", [])[:64]:
+                child_id = row.get("benchmark_run_id")
+                if not child_id or row.get("comparison_status") != "completed":
+                    continue
+                child = await col("algorithm_benchmark_runs").find_one({
+                    "run_id": child_id, "project_id": scope.project_id, "status": "completed",
+                    "pr_automation.run_id": run["run_id"], "pr_automation.pr_id": run["pr_id"],
+                    "pr_automation.repository": scope.repository,
+                    "pr_automation.base_sha": scope.base_sha, "pr_automation.head_sha": scope.head_sha,
+                    "decision.provenance.organization_id": scope.organization_id,
+                })
+                if not child or not (child.get("behavioral_compatibility") or {}).get("phase1_eligible"):
+                    continue
+                decision = child.get("decision") or {}
+                revision = decision.get("revision_id")
+                if not isinstance(revision, str) or not re.fullmatch(r"DEC-[0-9a-f]{32}", revision):
+                    continue
+                facts = {"algorithm_verified_decision": revision, "algorithm_approval_manifest": canonical_digest(approvals),
+                         "algorithm_benchmark_digest": canonical_digest({"results": child.get("results", []),
+                             "compatibility": child["behavioral_compatibility"], "decision": decision})}
+                for metric, value in {
+                    "algorithm_task_suitability": decision.get("task_suitability"),
+                    "algorithm_time_estimate": (row.get("complexity") or {}).get("time_complexity"),
+                    "algorithm_space_estimate": (row.get("complexity") or {}).get("space_complexity"),
+                }.items():
+                    if isinstance(value, str) and value.strip() and len(value) <= MAX_TEXT_LENGTH:
+                        facts[metric] = value
+                return f"{run['run_id']}/{child_id}", facts
+        return None
+
+    async def release_facts(self, scope):
+        from api.routes.releases import visible_candidate
+        from core.config import settings
+        from domain.services import release_management as releases
+
+        if not settings.RELEASE_MANAGEMENT_ENABLED:
+            return None
+        try:
+            user = await self.current_actor({"employee_id": scope.owner_id})
+            if await releases.authorize(scope.project_id, user) != scope.organization_id:
+                return None
+            active = await releases.environment(scope.project_id, scope.organization_id)
+            if not active.get("active_release"):
+                return None
+            row, revision = await visible_candidate(scope.project_id, scope.organization_id, active["active_release"], user)
+        except HTTPException as exc:
+            if exc.status_code in {403, 404}:
+                return None
+            raise
+        manifest = revision["manifest"]
+        if (manifest.get("project_id") != scope.project_id or manifest.get("organization_id") != scope.organization_id
+                or manifest.get("repository") != scope.repository or revision["superseded"]
+                or not any(pr.get("number") == scope.pr_number and pr.get("head_sha") == scope.head_sha
+                           for pr in manifest.get("pull_requests", []))):
+            return None
+        view = await releases.detail(row, revision, include_history=False)
+        return f"{view['id']}/{view['version']}", {
+            "release_manifest_digest": view["manifest_digest"], "release_evidence_digest": view["evidence_digest"],
+            "release_review_state": view["state"], "release_observed_deployment": view["deployment"]["status"],
+            "release_target": manifest["target_sha"],
+        }
 
     async def quality_observations(self, scope, references, observations):
         run = await col('code_quality_runs').find_one({'repository_id': scope.project_id, 'commit_sha': scope.head_sha,
@@ -196,8 +296,11 @@ class PREvidenceResolver:
     def reference(scope, kind, source, digest):
         identity = canonical_digest([scope.model_dump(), kind, source, digest])
         return EvidenceReference(evidence_id=identity, scope=scope, kind=kind, source_reference=source, content_sha256=digest,
-            method="github-blob-and-static-discovery-v1" if kind == "STATIC_SOURCE" else "scoped-ci-submission-v1",
-            verification_scope="SOURCE_IDENTITY_AND_BYTES" if kind == "STATIC_SOURCE" else "LOCAL_RECORDED_SUBMISSION")
+            method={"STATIC_SOURCE": "github-blob-and-static-discovery-v1", "CI_SUBMISSION": "scoped-ci-submission-v1",
+                    "ALGORITHM_DECISION": "scoped-algorithm-decision-v1", "RELEASE_REVISION": "scoped-release-revision-v1"}[kind],
+            verification_scope={"STATIC_SOURCE": "SOURCE_IDENTITY_AND_BYTES", "CI_SUBMISSION": "LOCAL_RECORDED_SUBMISSION",
+                                "ALGORITHM_DECISION": "APPROVED_CONTRACT_BENCHMARK",
+                                "RELEASE_REVISION": "VERIFIED_RELEASE_MANIFEST"}[kind])
 
     @staticmethod
     def observation(reference, subject, metric, value):

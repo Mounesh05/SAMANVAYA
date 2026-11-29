@@ -8,7 +8,7 @@ import { Input } from '../common/Input';
 import { Select } from '../common/Select';
 import { Button } from '../common/Button';
 
-const names = { code_analysis: 'Code', qa_analysis: 'QA', cicd_analysis: 'CI/CD' };
+const names = { code_analysis: 'Code', qa_analysis: 'QA', cicd_analysis: 'CI/CD', algorithm_analysis: 'Algorithm', devops_analysis: 'DevOps' };
 const titles = {
   COLLABORATIVE_ADVISORY: 'Collaborative advisory report',
   PARTIAL_COLLABORATIVE_ADVISORY: 'Partial collaborative advisory',
@@ -22,6 +22,9 @@ const messages = {
   INVALID_MODEL_OUTPUT: 'The model response could not be validated.',
   AUTHORIZATION_OR_SCOPE_REVOKED: 'Project access or permissions changed.',
   REGISTERED_QA_SOURCE_UNAVAILABLE: 'A registered QA source was unavailable.',
+  VERIFIED_ALGORITHM_DECISION_UNAVAILABLE: 'No approved, current algorithm benchmark decision was available.',
+  VERIFIED_RELEASE_REVISION_UNAVAILABLE: 'No authorized active release included this PR revision.',
+  SPECIALIST_EVIDENCE_CHANGED: 'Algorithm or release evidence changed during analysis.',
   VERIFIED_PR_HEAD_CI_ARTIFACT_UNAVAILABLE: 'CI/CD review requires a verified artifact for this PR head.',
   CI_COUNTS_ARE_RECORDED_SUBMISSIONS_NOT_INDEPENDENT_EXECUTION_PROOF: 'CI counts are recorded submissions; execution was not independently verified.',
   STRUCTURAL_FACTS_DO_NOT_PROVE_CORRECTNESS: 'Structural observations do not establish correctness.',

@@ -12,7 +12,7 @@ from core import model_metrics
 from core.config import settings
 from domain.models.pr_multi_agent import (
     AgentOutcome, AssessedClaim, ManualPRRequest, PRSnapshot, PRAdvisoryReport, SpecialistReply, SpecialistView,
-    AssertionStatus, ReportStatus, Collaboration,
+    AssertionStatus, ReportStatus, Collaboration, DURABLE_STAGES, OPTIONAL_STAGE_MARKERS,
 )
 
 # AI-01: configurable per deployment; slow (CPU-only) hosts need more time.
@@ -45,15 +45,21 @@ async def _model_reply(view: SpecialistView):
     from agents.llm_provider import get_ollama_llm
     source_rows = [row for row in view.observations if row.metric == "source_excerpt"]
     if view.specialist == "code_analysis":
-        selected = [row for row in view.observations if not row.metric.startswith("ci_")]
+        selected = [row for row in view.observations if not row.metric.startswith(("ci_", "algorithm_", "release_"))]
         responsibility = "Review concrete branches, return behavior and edge cases in source excerpts. Suggest only actionable code reviews grounded in those excerpts."
     elif view.specialist == "cicd_analysis":
         selected = sorted(view.observations, key=lambda row: row.metric != "ci_verified_artifact")
         responsibility = "Interpret the pinned GitHub Actions run and attempt, artifact identity, and reported test counts. Describe gaps in pipeline evidence. Do not approve release or claim deployment."
+    elif view.specialist in {"algorithm_analysis", "devops_analysis"}:
+        selected = list(view.observations)
+        responsibility = {
+            "algorithm_analysis": "Interpret the approved finite benchmark decision and measured bounds. Keep unknowns, the contract scope, and the distinction between static analysis and actual measurements.",
+            "devops_analysis": "Describe the verified release manifest, authoritative review state, and observed deployment status. You cannot approve a release, operate the gate, or deploy.",
+        }[view.specialist]
     else:
-        selected = [row for row in view.observations if row.metric.startswith("ci_") or row.metric == "source_excerpt" and
+        selected = [row for row in view.observations if row.metric.startswith(("ci_", "algorithm_")) or row.metric == "source_excerpt" and
                     any(part in row.subject.lower() for part in ("test", "spec"))]
-        responsibility = "Review actual test assertions and published CI observations. Identify specific untested behaviors. Do not repeat the Code review or claim execution beyond recorded CI reports."
+        responsibility = "Review actual test assertions, published CI observations, and applicable approved algorithm measurements. Identify specific untested behaviors. Do not repeat the Code review or claim execution beyond recorded CI reports."
     if view.specialist == 'code_analysis':
         selected.sort(key=lambda row: row.metric != 'static_finding')
         responsibility += ' A static diagnostic establishes that a tool reported it, not that a runtime failure was demonstrated.'
@@ -113,7 +119,6 @@ async def cicd_specialist(view: SpecialistView):
 
 def reconcile(snapshot, outcomes):
     """Support only exact structured facts. Free model wording remains advisory."""
-    references = {reference.evidence_id for reference in snapshot.references}
     observations = {row.observation_id: row for row in snapshot.observations}
     assessed = []
     for outcome in outcomes:
@@ -122,7 +127,13 @@ def reconcile(snapshot, outcomes):
         for index, draft in enumerate(outcome.claims):
             status: AssertionStatus = "UNSUPPORTED"
             reason, conclusion = "MISSING_OR_FOREIGN_SOURCE", None
-            allowed = snapshot.cicd_evidence_ids() if outcome.specialist == "cicd_analysis" else references
+            if outcome.specialist in OPTIONAL_STAGE_MARKERS:
+                allowed = snapshot.stage_evidence_ids(outcome.specialist)
+            else:
+                allowed = {ref.evidence_id for ref in snapshot.references if ref.kind in (
+                    {"STATIC_SOURCE", "CI_SUBMISSION", "ALGORITHM_DECISION"} if outcome.specialist == "qa_analysis"
+                    else {"STATIC_SOURCE", "CI_SUBMISSION"}
+                )}
             if draft.evidence_refs and all(ref in allowed for ref in draft.evidence_refs):
                 observation = observations.get(draft.observation_id)
                 if draft.kind == "INTERPRETATION":
@@ -167,13 +178,14 @@ class PRMultiAgentGraph:
         graph.add_node("finalize", self.finalize)
         graph.add_edge(START, "resolve_evidence")
         graph.add_edge("resolve_evidence", "code_analysis")
-        graph.add_edge("code_analysis", "qa_analysis")
         if durable:
+            graph.add_node("algorithm_analysis", self.algorithm)
             graph.add_node("cicd_analysis", self.cicd)
-            graph.add_conditional_edges("qa_analysis", self.after_qa,
-                                        {"cicd_analysis": "cicd_analysis", "reconcile": "reconcile"})
-            graph.add_edge("cicd_analysis", "reconcile")
+            graph.add_node("devops_analysis", self.devops)
+            for stage in DURABLE_STAGES:
+                graph.add_conditional_edges(stage, self.next_stage, [*DURABLE_STAGES, "reconcile"])
         else:
+            graph.add_edge("code_analysis", "qa_analysis")
             graph.add_edge("qa_analysis", "reconcile")
         graph.add_edge("reconcile", "finalize")
         graph.add_edge("finalize", END)
@@ -190,8 +202,14 @@ class PRMultiAgentGraph:
         return await self.specialist(state, "qa_analysis", "CI_SUBMISSION", self.service.qa_specialist)
 
     @staticmethod
-    def after_qa(state):
-        return "cicd_analysis" if state["snapshot"].cicd_evidence_ids() else "reconcile"
+    def next_stage(state):
+        return next((stage for stage in state["snapshot"].stages() if stage not in state["trace"]), "reconcile")
+
+    async def algorithm(self, state: PRWorkflowState):
+        return await self.specialist(state, "algorithm_analysis", "ALGORITHM_DECISION", _model_reply)
+
+    async def devops(self, state: PRWorkflowState):
+        return await self.specialist(state, "devops_analysis", "RELEASE_REVISION", _model_reply)
 
     async def cicd(self, state: PRWorkflowState):
         return await self.specialist(state, "cicd_analysis", "CI_SUBMISSION", self.service.cicd_specialist)
@@ -199,17 +217,24 @@ class PRMultiAgentGraph:
     async def specialist(self, state: PRWorkflowState, specialist, source_kind, runner):
         snapshot = state["snapshot"]
         evidence_ids = {ref.evidence_id for ref in snapshot.references if ref.kind == source_kind}
-        if specialist == "cicd_analysis":
-            evidence_ids &= snapshot.cicd_evidence_ids()
+        scoped = specialist in OPTIONAL_STAGE_MARKERS
+        if scoped:
+            evidence_ids &= snapshot.stage_evidence_ids(specialist)
+        if specialist == "qa_analysis":
+            evidence_ids |= snapshot.stage_evidence_ids("algorithm_analysis")
         eligible = any(row.evidence_id in evidence_ids for row in snapshot.observations)
         prior = tuple(state["outcomes"].values())
-        if specialist == "cicd_analysis":
+        if scoped:
             prior = tuple(row.model_copy(update={
                 "summary": None,
                 "claims": tuple(claim for claim in row.claims
                                 if claim.evidence_refs and set(claim.evidence_refs) <= evidence_ids),
                 "limitations": (),
-            }) for row in prior if row.specialist == "qa_analysis")
+            }) for row in prior if row.specialist in {
+                "algorithm_analysis": {"code_analysis"},
+                "cicd_analysis": {"qa_analysis"},
+                "devops_analysis": {"qa_analysis", "cicd_analysis"},
+            }[specialist])
         consumed = tuple(row.specialist for row in prior)
         if not eligible:
             result = AgentOutcome(specialist=specialist, status="SKIPPED",
@@ -218,11 +243,16 @@ class PRMultiAgentGraph:
             await self.service.authorize_snapshot(state)
             view = SpecialistView(specialist=specialist, snapshot_id=snapshot.snapshot_id, scope=snapshot.scope,
                 references=snapshot.references, observations=snapshot.observations, prior_outcomes=prior)
-            if specialist == "cicd_analysis":
-                view = view.model_copy(update={
-                    "references": tuple(ref for ref in snapshot.references if ref.evidence_id in evidence_ids),
-                    "observations": tuple(row for row in snapshot.observations if row.evidence_id in evidence_ids),
-                })
+            view_ids = evidence_ids if scoped else {
+                ref.evidence_id for ref in snapshot.references if ref.kind in (
+                    {"STATIC_SOURCE", "CI_SUBMISSION", "ALGORITHM_DECISION"} if specialist == "qa_analysis"
+                    else {"STATIC_SOURCE", "CI_SUBMISSION"}
+                )
+            }
+            view = view.model_copy(update={
+                "references": tuple(ref for ref in snapshot.references if ref.evidence_id in view_ids),
+                "observations": tuple(row for row in snapshot.observations if row.evidence_id in view_ids),
+            })
             try:
                 with model_metrics.measure("pr_agent_specialist"):
                     raw = await asyncio.wait_for(runner(view), SPECIALIST_TIMEOUT_SECONDS)
@@ -247,9 +277,9 @@ class PRMultiAgentGraph:
         outcomes = tuple(state["outcomes"].values())
         succeeded = [row for row in outcomes if row.status == "SUCCEEDED"]
         eligible = tuple(row.specialist for row in outcomes if row.status != "SKIPPED")
-        collaboration: Collaboration = "TWO_SPECIALIST" if len(succeeded) == 2 else "SINGLE_SPECIALIST" if succeeded else "NONE"
-        if len(succeeded) > 2:
-            collaboration = "MULTI_SPECIALIST"
+        collaboration: Collaboration = {
+            0: "NONE", 1: "SINGLE_SPECIALIST", 2: "TWO_SPECIALIST",
+        }.get(len(succeeded), "MULTI_SPECIALIST")
         incomplete = len(succeeded) < len(eligible) or any(
             row.assertion_status in {"UNSUPPORTED", "CONFLICTING"} for row in state["claims"])
         gaps = any(limit != "CI_COUNTS_ARE_RECORDED_SUBMISSIONS_NOT_INDEPENDENT_EXECUTION_PROOF" for limit in snapshot.limitations)

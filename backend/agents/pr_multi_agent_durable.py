@@ -2,6 +2,8 @@
 
 from datetime import datetime, timezone
 
+from fastapi import HTTPException
+
 from agents.pr_multi_agent import PRMultiAgentGraph
 from domain.models.pr_multi_agent import PRSnapshot
 from domain.models.pr_workflow_durable import WorkflowCheckpoint, DurablePRReport
@@ -21,6 +23,8 @@ class DurablePRGraph(PRMultiAgentGraph):
     async def resolve(self, state):
         row = await self.repository.read_owned(self.lease)
         snapshot = parse(PRSnapshot, row["snapshot"])
+        if not await self.service.resolver.workflow_evidence_current(snapshot):
+            raise HTTPException(409, "Verified specialist evidence changed before execution")
         checkpoint = parse(WorkflowCheckpoint, row["checkpoint"])
         return {"snapshot": snapshot, "outcomes": dict(checkpoint.outcomes), "trace": ("resolve_evidence",)}
 
@@ -45,9 +49,19 @@ class DurablePRGraph(PRMultiAgentGraph):
         data.update(schema_version="pr-multi-agent-report-v2", durable=True, job_id=self.lease.job_id,
                     generation=self.lease.generation, published_at=datetime.now(timezone.utc).isoformat())
         data["limitations"] = [item for item in data["limitations"] if item != "TASK2_INTERNAL_EPHEMERAL_EXECUTION_NO_DURABILITY"]
-        if not state["snapshot"].cicd_evidence_ids():
-            data["limitations"].append("VERIFIED_PR_HEAD_CI_ARTIFACT_UNAVAILABLE")
+        snapshot = state["snapshot"]
+        for stage, reason in {
+            "algorithm_analysis": "VERIFIED_ALGORITHM_DECISION_UNAVAILABLE",
+            "cicd_analysis": "VERIFIED_PR_HEAD_CI_ARTIFACT_UNAVAILABLE",
+            "devops_analysis": "VERIFIED_RELEASE_REVISION_UNAVAILABLE",
+        }.items():
+            if not snapshot.stage_evidence_ids(stage):
+                data["limitations"].append(reason)
+        if not await self.service.resolver.workflow_evidence_current(snapshot):
+            data["status"] = "STALE_ADVISORY"
+            data["limitations"].append("SPECIALIST_EVIDENCE_CHANGED")
+        if not await self.service.authorize_snapshot(state, check_revision=True):
+            data["status"] = "STALE_ADVISORY"
         report = parse(DurablePRReport, data)
-        await self.service.authorize_snapshot(state)
         await self.repository.publish(self.lease, report)
         return result

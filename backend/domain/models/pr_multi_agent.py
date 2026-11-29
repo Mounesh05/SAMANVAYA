@@ -10,7 +10,20 @@ Label = Annotated[str, StringConstraints(strict=True, min_length=1, max_length=1
 Digest = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
 Revision = Annotated[str, Field(pattern=r"^[a-f0-9]{40}$")]
 Value = Annotated[int, Field(strict=True, ge=0, le=1_000_000_000)] | Annotated[bool, Field(strict=True)] | Text
-Specialist = Literal["code_analysis", "qa_analysis", "cicd_analysis"]
+Specialist = Literal["code_analysis", "algorithm_analysis", "qa_analysis", "cicd_analysis", "devops_analysis"]
+DURABLE_STAGES: tuple[Specialist, ...] = (
+    "code_analysis", "algorithm_analysis", "qa_analysis", "cicd_analysis", "devops_analysis",
+)
+OPTIONAL_STAGE_MARKERS = {
+    "algorithm_analysis": "algorithm_verified_decision",
+    "cicd_analysis": "ci_verified_artifact",
+    "devops_analysis": "release_manifest_digest",
+}
+
+
+def applicable_stages(metrics):
+    return tuple(stage for stage in DURABLE_STAGES
+                 if stage not in OPTIONAL_STAGE_MARKERS or OPTIONAL_STAGE_MARKERS[stage] in metrics)
 AssertionStatus = Literal["SUPPORTED", "PROPOSED", "UNSUPPORTED", "CONFLICTING"]
 ReportStatus = Literal["COLLABORATIVE_ADVISORY", "PARTIAL_COLLABORATIVE_ADVISORY", "PARTIAL_SINGLE_SPECIALIST_ADVISORY",
                        "INSUFFICIENT_EVIDENCE", "FAILED", "STALE_ADVISORY"]
@@ -40,11 +53,11 @@ class PRScope(Contract):
 class EvidenceReference(Contract):
     evidence_id: Digest
     scope: PRScope
-    kind: Literal["STATIC_SOURCE", "CI_SUBMISSION"]
+    kind: Literal["STATIC_SOURCE", "CI_SUBMISSION", "ALGORITHM_DECISION", "RELEASE_REVISION"]
     source_reference: Text
     content_sha256: Digest
-    method: Literal["github-blob-and-static-discovery-v1", "scoped-ci-submission-v1"]
-    verification_scope: Literal["SOURCE_IDENTITY_AND_BYTES", "LOCAL_RECORDED_SUBMISSION"]
+    method: Literal["github-blob-and-static-discovery-v1", "scoped-ci-submission-v1", "scoped-algorithm-decision-v1", "scoped-release-revision-v1"]
+    verification_scope: Literal["SOURCE_IDENTITY_AND_BYTES", "LOCAL_RECORDED_SUBMISSION", "APPROVED_CONTRACT_BENCHMARK", "VERIFIED_RELEASE_MANIFEST"]
 
 
 class Observation(Contract):
@@ -60,12 +73,16 @@ class PRSnapshot(Contract):
     schema_version: Literal["pr-evidence-v1"] = "pr-evidence-v1"
     snapshot_id: Digest
     scope: PRScope
-    references: Annotated[tuple[EvidenceReference, ...], Field(max_length=8)]
+    references: Annotated[tuple[EvidenceReference, ...], Field(max_length=10)]
     observations: Annotated[tuple[Observation, ...], Field(max_length=64)]
     limitations: Annotated[tuple[Text, ...], Field(max_length=32)] = ()
 
-    def cicd_evidence_ids(self) -> set[str]:
-        return {row.evidence_id for row in self.observations if row.metric == "ci_verified_artifact"}
+    def stage_evidence_ids(self, stage: Specialist) -> set[str]:
+        marker = OPTIONAL_STAGE_MARKERS.get(stage)
+        return {row.evidence_id for row in self.observations if row.metric == marker}
+
+    def stages(self) -> tuple[Specialist, ...]:
+        return applicable_stages({row.metric for row in self.observations})
 
     @model_validator(mode="after")
     def consistent_scope(self):
@@ -74,6 +91,11 @@ class PRSnapshot(Contract):
             raise ValueError("Evidence references must be unique and share the pinned scope")
         if any(observation.evidence_id not in refs for observation in self.observations):
             raise ValueError("Observations must reference snapshot evidence")
+        kinds = {ref.evidence_id: ref.kind for ref in self.references}
+        markers = {"algorithm_verified_decision": "ALGORITHM_DECISION",
+                   "ci_verified_artifact": "CI_SUBMISSION", "release_manifest_digest": "RELEASE_REVISION"}
+        if any(row.metric in markers and kinds[row.evidence_id] != markers[row.metric] for row in self.observations):
+            raise ValueError("Specialist evidence marker has the wrong source kind")
         if len({item.observation_id for item in self.observations}) != len(self.observations):
             raise ValueError("Observation identities must be unique")
         return self

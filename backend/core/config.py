@@ -63,7 +63,7 @@ class Settings(BaseSettings):
     # Read timeout for one model call. CPU-only hosts need more (often 300+).
     OLLAMA_INFERENCE_TIMEOUT_SECONDS: float = Field(default=120.0, gt=0, le=1800)
     # AI-01: per-specialist limit for the PR multi-agent workflow.
-    PR_AGENT_SPECIALIST_TIMEOUT_SECONDS: float = Field(default=30.0, gt=0, le=900)
+    PR_AGENT_SPECIALIST_TIMEOUT_SECONDS: float = Field(default=105.0, gt=0, le=900)
 
     # ── Isolated workers (OPS-03) ─────────────────────────────────
     # Empty: the API runs the fixed worker images through the local Docker CLI

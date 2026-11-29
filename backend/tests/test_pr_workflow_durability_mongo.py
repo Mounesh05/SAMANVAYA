@@ -129,3 +129,36 @@ async def test_real_mongo_competing_workers_publish_one_immutable_report(real):
     report = final["report"]
     await service.run_ready()
     assert (await service.get(job["job_id"], {"employee_id": "A"}))["report"] == report
+
+@pytest.mark.skipif(not os.getenv("SAMANVAYA_PR_LIVE_MODEL"), reason="Opt-in live model with synthetic PR evidence")
+async def test_actual_ollama_durable_graph_with_verified_ci(real, monkeypatch):
+    import json
+    from time import perf_counter
+    from agents.pr_multi_agent import code_specialist, qa_specialist
+    from core.config import settings
+
+    db, manual, _, _, service, _ = real
+    manual.model_name = os.environ["SAMANVAYA_PR_LIVE_MODEL"]
+    monkeypatch.setattr(settings, "OLLAMA_MODEL", manual.model_name)
+    manual.code_specialist = code_specialist
+    manual.qa_specialist = qa_specialist
+    await add_qa(db, organization_id="O1", artifact_provenance={
+        "repository": "owner/repo", "commit_sha": "a" * 40, "revision_kind": "pr_head",
+        "workflow_run_id": 123, "run_attempt": 1, "artifact_id": 456, "artifact_sha256": "c" * 64,
+        "workflow_conclusion": "failure", "verification_scope": "GITHUB_ARTIFACT_BYTES_AT_RUN",
+    })
+    job = await start(service)
+    started = perf_counter()
+    for _ in range(3):
+        await service.execute(job["job_id"])
+        row = await service.get(job["job_id"], {"employee_id": "A"})
+        if row["status"] != "RETRY_WAIT":
+            break
+        await asyncio.sleep(2 ** row["attempts"])
+    print(json.dumps({"model": manual.model_name, "seconds": round(perf_counter() - started, 2),
+                      "status": row["status"], "attempts": row["attempts"], "steps": row["step_results"],
+                      "analysis_status": row.get("analysis_status"), "report": row.get("report")}))
+    assert row["status"] == "FINALIZED"
+    assert row["report"]["collaboration"] == "MULTI_SPECIALIST"
+    assert any(claim["specialist"] == "cicd_analysis" and claim["assertion_status"] == "SUPPORTED"
+               for claim in row["report"]["claims"])

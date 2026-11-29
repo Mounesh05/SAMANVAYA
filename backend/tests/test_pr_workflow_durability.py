@@ -4,6 +4,7 @@ import asyncio
 from datetime import datetime, timedelta
 
 import pytest
+from unittest.mock import AsyncMock
 from fastapi import HTTPException
 from mongomock_motor import AsyncMongoMockCollection
 from pymongo.errors import AutoReconnect
@@ -133,6 +134,95 @@ async def test_cicd_specialist_requires_exact_artifact_and_persists_its_handoff(
         assert report["collaboration"] == "TWO_SPECIALIST"
         assert "VERIFIED_PR_HEAD_CI_ARTIFACT_UNAVAILABLE" in report["limitations"]
         assert len(row["step_results"]) == 2
+
+
+async def test_algorithm_stage_requires_current_approved_child_for_exact_pr(durable):
+    db, api, manual, _, _, _, _ = durable
+    api.client.get_pull_request.return_value["state"] = "open"
+    snapshot = await manual.resolver.resolve(
+        {"employee_id": "A"}, workflow_tests.ManualPRRequest(project_id="P1", pr_number=7))
+    scope = snapshot.scope
+    binding = {"contract_id": "F", "payload_fingerprint": "c" * 64}
+    await db.algorithm_function_contracts.insert_one({
+        **binding, "project_id": "P1", "organization_id": "O1", "status": "APPROVED",
+        "automatic_scope": {"repository": "owner/repo"},
+    })
+    await db.pull_requests.insert_one({"id": "PR", "project_id": "P1", "head_sha": scope.head_sha,
+                                       "algorithm_intelligence_run_id": "PRI-test"})
+    await db.code_quality_runs.insert_one({
+        "project_id": "P1", "organization_id": "O1", "repository": "owner/repo", "pr_number": 7,
+        "head_sha": scope.head_sha, "base_sha": scope.base_sha, "pr_id": "PR", "run_id": "PRI-test",
+        "status": "completed", "kind": "pr_algorithm_intelligence", "approved_contracts": [binding],
+        "functions": [{"comparison_status": "completed", "benchmark_run_id": "ALG-test"}],
+    })
+    revision = "DEC-" + "a" * 32
+    child = db.algorithm_benchmark_runs
+    await child.insert_one({
+        "run_id": "ALG-test", "project_id": "P1", "status": "completed",
+        "pr_automation": {"run_id": "PRI-test", "pr_id": "PR", "repository": "owner/repo",
+                          "base_sha": scope.base_sha, "head_sha": scope.head_sha},
+        "behavioral_compatibility": {"phase1_eligible": True},
+        "decision": {"revision_id": revision, "provenance": {"organization_id": "O2"}},
+    })
+    assert await manual.resolver.algorithm_facts(scope) is None
+    await child.update_one({"run_id": "ALG-test"}, {"$set": {"decision.provenance.organization_id": "O1"}})
+    _, facts = await manual.resolver.algorithm_facts(scope)
+    assert facts["algorithm_verified_decision"] == revision
+    await db.algorithm_function_contracts.update_one({"contract_id": "F"}, {"$set": {"status": "REVOKED"}})
+    assert await manual.resolver.algorithm_facts(scope) is None
+
+
+@pytest.mark.parametrize("release_changes", [False, True])
+async def test_verified_algorithm_and_release_stages_are_scoped_and_fenced(durable, monkeypatch, release_changes):
+    from agents import pr_multi_agent
+    from domain.models.pr_multi_agent import SpecialistReply
+
+    _, _, manual, calls, _, _, service = durable
+    revision = "DEC-" + "a" * 32
+    monkeypatch.setattr(manual.resolver, "algorithm_facts", AsyncMock(
+        return_value=("PRI-verified/ALG-verified", {"algorithm_verified_decision": revision})))
+    original = ("RL-verified/1", {"release_manifest_digest": "d" * 64, "release_review_state": "on_hold"})
+    updated = ("RL-verified/2", {"release_manifest_digest": "f" * 64, "release_review_state": "draft"})
+    monkeypatch.setattr(manual.resolver, "release_facts", AsyncMock(side_effect=[
+        original, original, updated if release_changes else original,
+    ]))
+
+    def grounded(observation):
+        return SpecialistReply.model_validate({"summary": "Observed fact from the pinned record", "claims": [{
+            "kind": "OBSERVATION", "statement": "Observed fact", "topic": observation.metric,
+            "evidence_refs": [observation.evidence_id], "observation_id": observation.observation_id,
+            "asserted_value": observation.value,
+        }]})
+
+    async def review(view):
+        calls.append(view)
+        kind = "ALGORITHM_DECISION" if view.specialist == "algorithm_analysis" else "RELEASE_REVISION"
+        assert {ref.kind for ref in view.references} == {kind}
+        return grounded(view.observations[0])
+
+    async def qa(view):
+        calls.append(view)
+        assert [item.specialist for item in view.prior_outcomes] == ["code_analysis", "algorithm_analysis"]
+        return grounded(next(row for row in view.observations if row.metric == "algorithm_verified_decision"))
+
+    monkeypatch.setattr(pr_multi_agent, "_model_reply", review)
+    manual.qa_specialist = qa
+    job = await start(service)
+    await service.execute(job["job_id"])
+    row = await service.get(job["job_id"], {"employee_id": "A"})
+    names = ["code_analysis", "algorithm_analysis", "qa_analysis", "devops_analysis"]
+    assert [view.specialist for view in calls] == names
+    assert [item.specialist for item in status_projection(row).specialists] == names
+    report = row["report"]
+    assert report["collaboration"] == "MULTI_SPECIALIST"
+    assert report["authoritative_score"] is None
+    assert (report["status"] == "STALE_ADVISORY") is release_changes
+    db, *_ = durable
+    await db.pull_requests.insert_one({"project_id": "P1", "org_id": "O1", "repo_id": "owner/repo",
+                                       "pr_number": 7, "head_sha": "a" * 40})
+    request = workflow_tests.ManualPRRequest(project_id="P1", pr_number=7, expected_head_sha="a" * 40)
+    current = await service.lookup_report(request, "owner/repo", {"employee_id": "A"})
+    assert (current is None) is release_changes
 
 
 async def test_restart_resumes_committed_code_step_without_reexecution(durable):

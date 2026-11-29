@@ -11,7 +11,7 @@ from pymongo.errors import PyMongoError
 from agents.pr_multi_agent_durable import DurablePRGraph, RetryableInference
 from core.config import settings
 from core.database import col
-from domain.models.pr_multi_agent import ManualPRRequest, PRScope
+from domain.models.pr_multi_agent import DURABLE_STAGES, ManualPRRequest, PRScope
 from domain.services.pr_multi_agent_service import ManualPRWorkflowService
 from domain.services.pr_multi_agent_evidence import pr_revisions
 from repositories.pr_repository import PRRepository
@@ -19,7 +19,7 @@ from repositories.pr_workflow_repository import JOB_VERSION, PRWorkflowRepositor
 
 HEARTBEAT_SECONDS = 20
 # AI-01: reserve bounded time for every applicable specialist and evidence work.
-EXECUTION_SECONDS = max(180, 3 * settings.PR_AGENT_SPECIALIST_TIMEOUT_SECONDS + 60)
+EXECUTION_SECONDS = max(180, len(DURABLE_STAGES) * settings.PR_AGENT_SPECIALIST_TIMEOUT_SECONDS + 60)
 
 
 class DurablePRWorkflowService:
@@ -136,7 +136,8 @@ class DurablePRWorkflowService:
             return None
         # Reuse the private job read, including current permissions and immutable report validation.
         row = await self.get(identities[0]["_id"], user)
-        return row.get("report")
+        report = row.get("report")
+        return report if report and report["status"] != "STALE_ADVISORY" else None
 
     async def _heartbeat(self, lease):
         while True:
@@ -153,12 +154,12 @@ class DurablePRWorkflowService:
             work = beat = None
             try:
                 async with asyncio.timeout(EXECUTION_SECONDS):
+                    beat = asyncio.create_task(self._heartbeat(lease))
                     header = await self.repository.header(key)
                     _, request = await self.authorize_header(header, {"employee_id": lease.scope.owner_id})
                     graph = DurablePRGraph(self.manual, self.repository, lease).compiled
                     work = asyncio.create_task(graph.ainvoke({"actor_id": lease.scope.owner_id, "request": request},
-                                                            config={"recursion_limit": 10}))
-                    beat = asyncio.create_task(self._heartbeat(lease))
+                                                            config={"recursion_limit": 16}))
                     done, _ = await asyncio.wait((work, beat), return_when=asyncio.FIRST_COMPLETED)
                     if work in done:
                         await work
