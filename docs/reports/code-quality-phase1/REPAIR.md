@@ -39,6 +39,10 @@ Coverage for scoring includes eligible Python, JavaScript and TypeScript applica
 
 Dependency ingestion supports `dependency-advisories.json` in the `samanvaya-dependency-advisories-v1` schema. Native npm audit v2 and pip-audit JSON require a sibling `quality-evidence.json` with an `audit.tool` and a path-to-SHA-256 map in `audit.inputs`. Supported manifests include nested `requirements.txt`, `requirements-dev.txt`, `package.json` and `package-lock.json`. Use the npm lockfile `packages` index so that every vulnerability node maps to a locked package version. A skipped pip dependency leaves that audit incomplete. Lifecycle and alternate manifest formats outside these contracts remain unqualified.
 
+Native pip-audit receipts now include the audited package versions. Each declared requirement in the pinned inputs must resolve to an audited version satisfying its requirement. Historical native receipts without the inventory need reimport. Requirements with markers, URL requirements, includes and other pip-specific directives remain unqualified by this check. The normalized advisory format still uses its explicit publisher contract.
+
+AI interpretation receives bounded facts from trusted dependency advisories. The model can select an exact dependency reference. The server publishes the referenced package and advisory IDs with a fixed review action. The report does not publish a fixed-version claim from the model.
+
 ## Verification
 
 | Check | Result |
@@ -62,3 +66,28 @@ Dependency ingestion supports `dependency-advisories.json` in the `samanvaya-dep
 - Browser acceptance remains pending. The [58-row ledger](../application-closure/tracking/closure_execution_checklist.csv) records exact dispositions and limitations for Phase 1.
 
 **Verdict** The repair candidate contains integrated coverage, trust, dependency and AI fixes. Full backend regression, isolated runtime and analyzer parity, hosted evidence, and final independent acceptance remain open.
+
+## Finalization evidence
+
+The original checkout stayed at `ea3db1277362d4e6efac94bb433a0b9038f1133f`. The repair branch descends from that revision through `370200de`, `cc866bd7`, and `e7e2eea`. The last application commit accepts one leading reference to a trusted dependency advisory. It discards model-authored prose and rejects additional bracketed references. The regression test has no exact-reference fallback and verifies that an invented upgrade version cannot reach the suggestion.
+
+| Check | Completed result |
+|---|---|
+| Windows host backend baseline with TypeScript 5.7.3 | 4,516 passed, 136 skipped, zero failures. `.host-baseline-pinned.log`. |
+| Windows host backend candidate with TypeScript 5.7.3 | 4,533 passed, 137 skipped, zero failures. `.host-final-pinned.log`. |
+| Final advisory correction | 59 focused tests passed, including rejection of unknown and ambiguous citations. `.host-final-advisory-confirmed.log`. |
+| Frontend | 522 passed across 70 files on the lower-concurrency retry. Production build passed. `.host-frontend-retry.log`, `.host-production-build.log`. |
+| Shared CI and Code Quality evidence | 27 shared CI tests passed. A separate scoped run passed 114 tests and skipped two hosted TaskFlow cases. `.host-shared-ci.log`, `.host-final-focused.log`. |
+| Worker and database | Docker built `samanvaya-quality:3`. A worker and disposable MongoDB run passed 32 tests, with two hosted skips. `.host-docker-build.log`, `.host-worker-mongo.log`. |
+| Local model | Seven live MongoDB and Ollama durability/control cases passed. The Code Quality agent used `qwen2.5-coder:3b`, selected the synthetic advisory citation, and published the server-grounded suggestion. `.host-ollama-mongo-enabled.log`, `.host-code-agent-advisory.log`. |
+| Static checks | Blocking Ruff selections E9, F63, F7 and F82 passed. Bandit reported no findings above the requested severity and confidence thresholds. Standalone ESLint 9.22.0 reproduced TaskFlow PR 5's `no-unused-vars` at base line 2 and a clean head. TypeScript 5.7.3 checked pinned algorithm sources, and standalone ESLint parsed sampled TSX. The duplicate control yielded 2 windows covering 14 of 16 lines (87.5%). `.host-ruff.log`, `.host-bandit.log`, `.host-taskflow-parity.log`, `.host-duplication.log`. |
+
+The earlier unpinned host baseline and repair runs have exactly the same 95 failed summary entries, including parameter identities and reported causes. Both checkouts returned `MODULE_NOT_FOUND` when resolving TypeScript from the semantic worker entry point. The failures surfaced as semantic lowering errors, unavailable TS discovery or assertions dependent on those outputs. With the same process-local `NODE_PATH` pointing both checkouts to the installed 5.7.3 package, the failed identity sets were empty. The earlier frontend failures were a 10-second timeout in `creates a project test case with parsed ordered steps` and a missing step-result field in `records explicit per-step and overall execution outcomes`. Both passed on retry. The retry alone cannot prove the cause of the missing field.
+
+The canonical checklist now records all 58 Phase 1 requirements. Eleven are PASS, 44 are PARTIAL and three are BLOCKED. Open qualification includes the full independent analyzer corpus, broader live authority and lifecycle cases, hosted TaskFlow evidence, fresh held-out replay and independent browser acceptance. The full backend default profile includes skip reasons. Separate worker and model runs cover some of those skips.
+
+### Hosted TaskFlow owner action
+
+For the read-only replay, the repository owner should grant a fine-grained credential scoped to `Mounesh05/taskflow-samanvaya-lab` with **Actions: Read**, **Pull requests: Read** and **Contents: Read**, plus the standard repository metadata access. Provision it through the authorized runner's secret mechanism as `SAMANVAYA_TASKFLOW_READ_TOKEN` and enable `SAMANVAYA_TASKFLOW_LIVE_CI=1`. The existing opt-in covers runs 44521183772 and 46217315565. The owner must also make the exact PR 7 base/head runs 45746690205 and 45746689981 and PR 8 run 45792324236 available for the required replay. PR 8 expects backend artifact 15104095030 and frontend artifact 15103157024. If original archives expired, the owner needs to republish equivalent CI evidence from the same pinned revisions and supply replacement run, attempt, artifact and digest metadata. Record replacements as new receipts. [GitHub Actions artifact API](https://docs.github.com/en/rest/actions/artifacts) · [GitHub fine-grained permissions](https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens)
+
+The temporary webhook probe is a separate owner action. It needs owner-approved hook creation, delivery and cleanup on the TaskFlow repository and an authorized tunnel. GitHub requires **Webhooks: Write** for creating and deleting the temporary repository hook. Keep that grant separate from the read-only replay. [GitHub repository webhook API](https://docs.github.com/en/rest/repos/webhooks)
