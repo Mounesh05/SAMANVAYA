@@ -32,6 +32,39 @@ def _coverage(data):
                              for path, (covered, statements) in zip(files, pairs[1:])]}
 
 
+def _frontend_coverage(data):
+    """Normalize Istanbul/Vitest line summaries without trusting rounded percentages."""
+    def unique_keys(items):
+        result = {}
+        for key, value in items:
+            if key in result:
+                raise ValueError('Duplicate coverage summary key')
+            result[key] = value
+        return result
+
+    value = json.loads(data, object_pairs_hook=unique_keys)
+    if not isinstance(value, dict) or not 2 <= len(value) <= 10001 or 'total' not in value:
+        raise ValueError('Coverage requires measured file summaries')
+
+    def line_counts(summary):
+        lines = summary.get('lines') if isinstance(summary, dict) else None
+        if not isinstance(lines, dict):
+            raise ValueError('Invalid frontend coverage line summary')
+        return {'covered_lines': lines.get('covered'), 'num_statements': lines.get('total')}
+
+    files = {}
+    for path, summary in value.items():
+        if path == 'total':
+            continue
+        relative = PurePosixPath(path)
+        if (not path or len(path) > 500 or relative.is_absolute() or relative.as_posix() != path
+                or '..' in relative.parts or relative == PurePosixPath('.')
+                or '\\' in path or ':' in path or any(ord(ch) < 32 for ch in path)):
+            raise ValueError('Invalid frontend coverage file path')
+        files[path] = {'summary': line_counts(summary)}
+    return _coverage(json.dumps({'totals': line_counts(value['total']), 'files': files}))
+
+
 def _junit(data):
     if b'\x00' in data or b'<!DOCTYPE' in data.upper() or b'<!ENTITY' in data.upper():
         raise ValueError('XML declarations/entities are unsupported')
@@ -120,10 +153,11 @@ def parse_archive(data, *, dependency_reports=None):
                 digest = hashlib.sha256(content).hexdigest()
                 if path.suffix == '.xml':
                     reports.append({**_junit(content), 'report_path': entry.filename, 'report_sha256': digest})
-                elif path.name == 'coverage.json':
+                elif path.name in {'coverage.json', 'coverage-summary.json'}:
                     if coverage is not None:
                         raise ValueError('Ambiguous coverage reports')
-                    coverage = {**_coverage(content), 'report_path': entry.filename, 'report_sha256': digest}
+                    parser = _coverage if path.name == 'coverage.json' else _frontend_coverage
+                    coverage = {**parser(content), 'report_path': entry.filename, 'report_sha256': digest}
                 elif path.name == 'dependency-advisories.json' and dependency_reports is not None:
                     if dependency_reports:
                         raise ValueError("Ambiguous dependency advisory reports")
