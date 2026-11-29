@@ -568,7 +568,13 @@ class PRAlgorithmIntelligenceService:
                  "algorithm_summary": {"compatibility": run.get("behavioral_compatibility", {}).get("status"),
                      "task_suitability": decision.get("task_suitability"), "dataset_comparisons": decision.get("dataset_comparisons", [])}}
         await self.collection("recommendations").update_one({"id": rec_id}, {"$setOnInsert": value}, upsert=True)
-        current = await self.collection("pull_requests").find_one({"id": doc["pr_id"], "head_sha": doc["head_sha"], "algorithm_intelligence_run_id": doc["run_id"]})
+        # A matching PR pointer alone is insufficient: approval authority can
+        # change between the pre-publication check and the recommendation write.
+        try:
+            current = await self.fresh(doc)
+        except (Exception, asyncio.CancelledError):
+            await self.collection("recommendations").update_one({"id": rec_id}, {"$set": {"status": "obsolete", "historical_only": True}})
+            raise
         if not current:
             await self.collection("recommendations").update_one({"id": rec_id}, {"$set": {"status": "obsolete", "historical_only": True}})
         return rec_id, status

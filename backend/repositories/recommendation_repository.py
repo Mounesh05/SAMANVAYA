@@ -28,7 +28,7 @@ class RecommendationRepository:
             if not record.get("algorithm_analysis_run_id"):
                 continue
             pr = await db["pull_requests"].find_one({"id": record["entity_id"], "project_id": record["project_id"]})
-            analysis = await db["code_quality_runs"].find_one({"run_id": record["algorithm_analysis_run_id"], "project_id": record["project_id"]}, {"status": 1})
+            analysis = await db["code_quality_runs"].find_one({"run_id": record["algorithm_analysis_run_id"], "project_id": record["project_id"]}, {"status": 1, "authority_review_required": 1})
             benchmark = await db["algorithm_benchmark_runs"].find_one({"run_id": record.get("benchmark_run_id"), "project_id": record["project_id"]},
                 {"decision.revision_id": 1, "decision.revision_number": 1})
             decision = (benchmark or {}).get("decision") or {}
@@ -36,7 +36,8 @@ class RecommendationRepository:
                                 else decision.get("revision_number", 0) > 1)
             if (not pr or pr.get("head_sha") != record.get("head_sha")
                     or pr.get("algorithm_intelligence_run_id") != record["algorithm_analysis_run_id"] or pr.get("status") != "open"
-                    or not analysis or analysis.get("status") == "superseded" or not benchmark or revision_changed):
+                    or not analysis or analysis.get("status") == "superseded"
+                    or analysis.get("authority_review_required") is True or not benchmark or revision_changed):
                 record.update(status="obsolete", historical_only=True)
                 await self.collection.update_one({"id": record["id"]}, {"$set": {"status": "obsolete", "historical_only": True}})
         return [record for record in records if status is None or record.get("status") == status]
@@ -116,10 +117,11 @@ class RecommendationRepository:
         if notes:
             update_data["implementation_notes"] = notes
         
-        result = await self.collection.update_one(
-            {"id": recommendation_id},
-            {"$set": update_data}
-        )
+        query = {"id": recommendation_id}
+        if record and record.get("algorithm_analysis_run_id"):
+            query["historical_only"] = {"$ne": True}
+            query["status"] = {"$ne": "obsolete"}
+        result = await self.collection.update_one(query, {"$set": update_data})
         return result.modified_count > 0
     
     async def link_to_pr(
