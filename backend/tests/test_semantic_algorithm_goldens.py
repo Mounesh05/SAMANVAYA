@@ -97,4 +97,5 @@ def test_unproved_loop_or_recursion_cannot_receive_a_finite_time_bound(source):
 def test_mutation_through_an_alias_invalidates_iteration_bound(language, path, source):
     result = semantic.analyze(semantic.lower(source, path, language), "visit")
     assert result["time_complexity"] is None
+    assert result["space_complexity"] is None and result["output_space"] is None
     assert any("changes size while it is iterated" in reason for reason in result["unknown_reasons"])

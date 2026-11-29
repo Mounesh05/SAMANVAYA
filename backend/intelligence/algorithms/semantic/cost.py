@@ -600,7 +600,7 @@ class Analyzer:
         iter_cost, trips, element, tight = self.iteration(stmt.get("iter"), line)
         mutated = self.mutates_iterated(stmt)
         if mutated:
-            return add(iter_cost, self.unknown(f"collection '{mutated}' changes size while it is iterated", line))
+            raise _Abort(f"Line {line}: collection '{mutated}' changes size while it is iterated.")
         target = stmt.get("target")
         if stmt.get("keys_only"):
             element = Val("str")
