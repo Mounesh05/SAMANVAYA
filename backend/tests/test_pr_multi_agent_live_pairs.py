@@ -28,22 +28,25 @@ class MeasuredOllama:
     def __init__(self, provider, calls):
         self.provider, self.calls = provider, calls
 
-    def record(self, result, prompt, elapsed):
+    def record(self, result, prompt, elapsed, options):
         generation = result.generations[0][0]
         info = generation.generation_info or {}
         self.calls.append({"elapsed_ms": elapsed * 1000, "prompt_bytes": len(prompt.encode()),
             "response_bytes": len(generation.text.encode()),
+            "options": options,
             **{key: info.get(key) for key in ("prompt_eval_count", "eval_count", "load_duration",
                                                "total_duration", "prompt_eval_duration", "eval_duration")}})
         return generation.text
 
     def invoke(self, prompt, **kwargs):
         started = perf_counter()
-        return self.record(self.provider.generate([prompt], **kwargs), prompt, perf_counter() - started)
+        return self.record(self.provider.generate([prompt], **kwargs), prompt, perf_counter() - started,
+                           kwargs.get("options"))
 
     async def ainvoke(self, prompt, **kwargs):
         started = perf_counter()
-        return self.record(await self.provider.agenerate([prompt], **kwargs), prompt, perf_counter() - started)
+        return self.record(await self.provider.agenerate([prompt], **kwargs), prompt, perf_counter() - started,
+                           kwargs.get("options"))
 
 
 async def test_live_paired_graphs(setup, monkeypatch, tmp_path):
@@ -58,7 +61,9 @@ async def test_live_paired_graphs(setup, monkeypatch, tmp_path):
         tags = client.get("/api/tags").raise_for_status().json()["models"]
         model = next(item for item in tags if item["name"] == MODEL)
         version = client.get("/api/version").raise_for_status().json()
-    with output.open("x", encoding="utf-8") as receipt:
+    with output.open("x", encoding="utf-8") as receipt, httpx.Client(
+        base_url=settings.OLLAMA_BASE_URL, timeout=40
+    ) as client:
         def save(row):
             receipt.write(json.dumps(row, sort_keys=True) + "\n")
             receipt.flush()
@@ -82,7 +87,15 @@ async def test_live_paired_graphs(setup, monkeypatch, tmp_path):
                 frozen.setattr(service, "qa_specialist", pr_multi_agent.qa_specialist)
                 for repetition in range(repetitions):
                     modes = ("legacy_single", "collaborative")
-                    for mode in modes if (repetition + index) % 2 == 0 else reversed(modes):
+                    load_class = "cold" if repetition % 2 == 0 else "warm"
+                    for mode in modes if (repetition // 2 + index) % 2 == 0 else reversed(modes):
+                        if repetitions > 1:
+                            client.post("/api/generate", json={
+                                "model": MODEL, "keep_alive": 0 if load_class == "cold" else "5m", "stream": False,
+                            }).raise_for_status()
+                            processes = client.get("/api/ps").raise_for_status().json()["models"]
+                            present = any(row["digest"] == model["digest"] for row in processes)
+                            assert present == (load_class == "warm")
                         calls = []
                         def factory(**kwargs):
                             return MeasuredOllama(original(**kwargs), calls)
@@ -98,7 +111,8 @@ async def test_live_paired_graphs(setup, monkeypatch, tmp_path):
                                     "user_context": {"employee_id": "A", "role": "LEAD",
                                                      "permissions": [Permission.VIEW_AI_EVALUATION.value]}, "context": {},
                                 })
-                                row = {"analysis": response.get("analysis"), "errors": response.get("errors")}
+                                row = {"analysis": response.get("analysis"), "recommendations": response.get("recommendations"),
+                                       "errors": response.get("errors")}
                             else:
                                 response = await service.run(REQUEST, ACTOR)
                                 row = {"status": response.status, "claims": [claim.model_dump(mode="json") for claim in response.claims],
@@ -107,4 +121,5 @@ async def test_live_paired_graphs(setup, monkeypatch, tmp_path):
                                                                    if claim.assertion_status == "SUPPORTED"])}
                             save({**row, "case": case["id"], "language": case["language"], "mode": mode,
                                   "repetition": repetition, "snapshot_id": snapshot.snapshot_id, "expected": case["expected"],
-                                  "elapsed_ms": (perf_counter() - started) * 1000, "calls": calls})
+                                  "elapsed_ms": (perf_counter() - started) * 1000, "calls": calls,
+                                  "load_class": load_class if repetitions > 1 else "uncontrolled_smoke"})

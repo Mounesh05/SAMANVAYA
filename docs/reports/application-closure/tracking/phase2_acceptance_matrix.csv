@@ -64,7 +64,7 @@ AL2-CORE-13,2,U,P0,Empirical,Noisy/ambiguous sample and held-out sizes,Abstain o
 AL2-CORE-14,2,U,P0,Legacy,Legacy winner and decision history,Historical labels; no silent rewrite,NOT_RUN,,,,,
 AL2-CORE-15,2,U,P0,Retry,"AI-only exact evidence, stale source",No tool rerun or stale publication,NOT_RUN,,,,,
 AL2-CORE-16,2,U,P0,Role,Independent reviewer and forged approval,Reject unauthorized or self-approved proposal,NOT_RUN,,,,,
-AL2-LIVE-01,2,L,P0,Worker all languages,Real Docker PY/JS/TS approved fixtures,Actual execution and independent oracle evidence; no host run,NOT_RUN,,,,,
+AL2-LIVE-01,2,L,P0,Worker all languages,Real Docker PY/JS/TS approved fixtures,Actual execution and independent oracle evidence; no host run,PASS,Python JavaScript and TypeScript approved fixtures and independent shortest-path and reachability oracles ran in real isolated Docker workers.,EVD-AC-034,db9b57ef51840cae2e219b58a7362d03568d0c64,,See receipt working-tree overlay for test source.
 AL2-LIVE-02,2,L,P0,Local dependency,Approved pinned module snapshot,"Bounded safe imports, no install/hook or external access",NOT_RUN,,,,,
 AL2-LIVE-03,2,L,P0,Measurements,Repeated controlled runs,"Raw samples, warmup/setup, environment, units, uncertainty",NOT_RUN,,,,,
 AL2-LIVE-04,2,L,P0,Memory,Actual Python and Node metrics,Metric-specific semantics; unsupported not invented,NOT_RUN,,,,,

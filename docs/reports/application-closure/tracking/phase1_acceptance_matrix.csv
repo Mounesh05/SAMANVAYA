@@ -21,7 +21,7 @@ CQ-13,1,U,P1,Finding transitions,A-DIFF01,"New, existing, resolved match semanti
 CQ-14,1,U,P0,Uncomparable revisions,Different tool/config or incomplete source,No numeric delta or false resolved claim,NOT_RUN,,,,,
 CQ-15,1,U,P1,Quality score arithmetic,Fixed observed penalties and weights,Independent calculation and bounds match,NOT_RUN,,,,,
 CQ-16,1,U,P1,Risk independence,Small messy versus large clean PR evidence,Risk not inverse quality; policy factors explained,NOT_RUN,,,,,
-CQ-17,1,U,P0,Missing metrics,No coverage or failed tool,"Unknown remains unknown, no fake zero",NOT_RUN,,,,,
+CQ-17,1,U,P0,Missing metrics,No coverage or failed tool,"Unknown remains unknown, no fake zero",PASS,Wrong-scope and absent evidence remain unknown in the controlled measurement and score suites.,EVD-AC-030,1d362b5369282633338f7c72f27bac02ee8f65c9,,
 CQ-18,1,S,P1,Versioned run snapshot,Approved synthetic reanalysis,Old scores and policy revisions unchanged,NOT_RUN,,,,,
 CQ-19,1,L,P0,Worker actual execution,Approved PY/JS/TS fixture runs,Real tools and verified image; no arbitrary host execution,NOT_RUN,,,,,
 CQ-20,1,F,P0,Worker response validation,"Malformed, wrong revision, stale result",API rejects and reports reason,NOT_RUN,,,,,
@@ -48,7 +48,7 @@ CQ-40,1,S,P0,Host context boundary,client-supplied paths/source map/tenant,serve
 CQ-41,1,S,P1,Deferred languages,Java/C/C++ only and mixed scope,clearly deferred; adapters preserved; no toolchain expansion,NOT_RUN,,,,,
 CQ-42,1,S,P1,Mixed language worker,"Python, JSX, TSX and excluded paths",per-language tool evidence and omissions truthful,NOT_RUN,,,,,
 CQ-43,1,S,P1,False positives JS context,"queueMicrotask, configured ESLint rules",match standalone equivalent config; no false claims,NOT_RUN,,,,,
-CQ-44,1,S,P0,CI evidence identity,missing/stale/wrong-revision coverage,no guessed data; authorized exact report only,NOT_RUN,,,,,
+CQ-44,1,S,P0,CI evidence identity,missing/stale/wrong-revision coverage,no guessed data; authorized exact report only,NOT_RUN,Controlled exact matches and wrong revision/tenant/scope negatives exercised in the quality service.,EVD-AC-030,1d362b5369282633338f7c72f27bac02ee8f65c9,,Hosted importer-to-report proof remains open.
 CQ-45,1,S,P1,UI hierarchy,real run with 50+ functions,findings visible first; algorithm discovery not default dump,NOT_RUN,,,,,
 CQ-46,1,S,P0,UI AI states,pending/unavailable/retry/completed,"accurate composite status, no opt-out, accessible controls",NOT_RUN,,,,,
 CQ-47,1,S,P1,UI PR and legacy,"PR parent, old run, purpose-only run","correct score basis, no fake AI backfill, discovery distinct",NOT_RUN,,,,,
@@ -56,4 +56,4 @@ CQ-48,1,S,P1,Performance and pagination,large bounded synthetic repo,"measured t
 CQ-49,1,F,P0,Independent tool parity,actual isolated image and standalone comparator,"explain every material mismatch, resolve blockers",NOT_RUN,Four standalone Ruff and ESLint controls matched isolated worker rule and line.,EVD-AC-021,460798fbebadbaab2a8c49372761e5272f52670b,,Other tools and both historical snapshots remain open.
 CQ-50,1,F,P0,Real historical PRs,"Click #3902 and p-limit #93, approved TaskFlow where accessible",pin inputs; independent oracles and actual AI interpretation,NOT_RUN,Both Click #3902 and p-limit #93 were analyzed on pinned revisions with isolated workers and completed Ollama interpretation. Both historical reports are partial.,EVD-AC-015; EVD-AC-020,460798fbebadbaab2a8c49372761e5272f52670b,,Independent per-tool historical parity and complete evidence remain open.
 CQ-51,1,S,P0,Full regression,"backend, frontend, build and security checks","fresh evidence, no new failures or hidden skips",NOT_RUN,,,,,
-CQ-52,1,F,P0,End-to-end real workflow,"disposable DB, real Docker/Ollama, API + browser",actual persistence and same evidence shown; failures truthful,NOT_RUN,,,,,
+CQ-52,1,F,P0,End-to-end real workflow,"disposable DB, real Docker/Ollama, API + browser",actual persistence and same evidence shown; failures truthful,NOT_RUN,Controlled complete-evidence measurement admitted a numeric PR delta; missing scope kept the report partial.,EVD-AC-030,1d362b5369282633338f7c72f27bac02ee8f65c9,,Actual Docker and Ollama through the normal UI with trusted artifacts remains open.
