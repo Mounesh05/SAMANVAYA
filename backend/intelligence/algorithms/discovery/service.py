@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import posixpath
+import stat
 from pathlib import Path
 
 from intelligence.analyzers.base import EXCLUDED_DIRS
@@ -237,18 +238,45 @@ async def discover_repository(repo_path, repository_id, revision=None, changed_f
         if not safe_relative_path(path) or not (source_language(path) or path == ".samanvaya/requirements.json"):
             diagnostics.append({"path": path[:240], "kind": "unsupported_or_unsafe_path"})
             continue
-        absolute = (root / path).resolve()
-        if not absolute.is_relative_to(root):
-            diagnostics.append({"path": path, "kind": "outside_repository"})
-            continue
         try:
-            with absolute.open("rb") as handle:
+            # A local snapshot must contain real repository files, not aliases
+            # to other files or directories. Inspect every path component before
+            # resolving; a symlink may point back inside the repository as well.
+            relative = Path(path)
+            if ".." in relative.parts:
+                diagnostics.append({"path": path[:240], "kind": "unsupported_or_unsafe_path"})
+                continue
+            current = root
+            linked = False
+            for part in relative.parts:
+                current = current / part
+                if current.is_symlink():
+                    linked = True
+                    break
+            if linked:
+                diagnostics.append({"path": path, "kind": "source_symlink"})
+                continue
+            absolute = current.resolve()
+            if not absolute.is_relative_to(root):
+                diagnostics.append({"path": path, "kind": "outside_repository"})
+                continue
+            if not stat.S_ISREG(absolute.lstat().st_mode):
+                diagnostics.append({"path": path, "kind": "source_not_regular"})
+                continue
+            # Nonblocking/no-follow flags where supported also protect the open
+            # if the leaf changes after the initial check. Confirm the opened
+            # descriptor is regular before reading any bytes.
+            flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+            with os.fdopen(os.open(absolute, flags), "rb") as handle:
+                if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+                    diagnostics.append({"path": path, "kind": "source_not_regular"})
+                    continue
                 data = handle.read(MAX_SOURCE_BYTES + 1)
             if len(data) > MAX_SOURCE_BYTES or total + len(data) > MAX_TOTAL_BYTES:
                 diagnostics.append({"path": path, "kind": "source_bound"})
                 continue
             sources[path] = data.decode("utf-8-sig")
             total += len(data)
-        except (OSError, UnicodeError):
+        except (OSError, UnicodeError, RuntimeError):
             diagnostics.append({"path": path, "kind": "source_unavailable"})
     return await discover_sources(sources, repository_id, revision, diagnostics)
