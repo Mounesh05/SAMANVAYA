@@ -73,13 +73,16 @@ class PRWorkflowRepository:
             ("scope.project_id", 1), ("scope.pr_number", 1), ("scope.head_sha", 1)])
 
     @staticmethod
-    def identity(scope):
-        return canonical_digest([JOB_VERSION, "pr_multi_agent_v1", scope.model_dump(mode="json")])
+    def identity(scope, snapshot_id=None):
+        identity = [JOB_VERSION, "pr_multi_agent_v1", scope.model_dump(mode="json")]
+        if snapshot_id is not None:
+            identity.append(snapshot_id)
+        return canonical_digest(identity)
 
-    async def create(self, request, snapshot):
+    async def create(self, request, snapshot, *, refreshed=False):
         if snapshot_digest(snapshot) != snapshot.snapshot_id:
             raise InvalidWorkflowRecord("Snapshot digest mismatch")
-        key = self.identity(snapshot.scope)
+        key = self.identity(snapshot.scope, snapshot.snapshot_id if refreshed else None)
         document = {"_id": key, "job_id": key, "schema_version": JOB_VERSION, "workflow_type": "pr_multi_agent_v1",
             "scope": snapshot.scope.model_dump(mode="json"), "request": request.model_dump(mode="json"),
             "snapshot": snapshot.model_dump(mode="json"), "snapshot_id": snapshot.snapshot_id,
@@ -182,7 +185,9 @@ class PRWorkflowRepository:
             checkpoint = parse(WorkflowCheckpoint, row["checkpoint"])
             if (snapshot.scope.model_dump(mode="json") != row["scope"] or snapshot_digest(snapshot) != row["snapshot_id"]
                     or snapshot.snapshot_id != row["snapshot_id"] or checkpoint.snapshot_id != row["snapshot_id"]
-                    or PRWorkflowRepository.identity(snapshot.scope) != row["_id"] or row["job_id"] != row["_id"]
+                    or row["_id"] not in {PRWorkflowRepository.identity(snapshot.scope),
+                                         PRWorkflowRepository.identity(snapshot.scope, snapshot.snapshot_id)}
+                    or row["job_id"] != row["_id"]
                     or checkpoint.sequence != len(row["step_results"])):
                 raise ValueError("Snapshot or checkpoint identity mismatch")
             outcomes = {}

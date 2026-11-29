@@ -180,11 +180,9 @@ class PREvidenceResolver:
 
     async def workflow_evidence_current(self, snapshot):
         pinned = {ref for ref in snapshot.references if ref.kind in {"ALGORITHM_DECISION", "RELEASE_REVISION"}}
-        if not pinned:
-            return True
         current, observations = [], []
         await self.workflow_observations(snapshot.scope, current, observations)
-        return pinned.issubset(current)
+        return pinned == set(current)
 
     async def algorithm_facts(self, scope):
         from domain.services.pr_algorithm_intelligence_service import PRAlgorithmIntelligenceService

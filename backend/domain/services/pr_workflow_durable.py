@@ -62,9 +62,13 @@ class DurablePRWorkflowService:
             scope = PRScope(owner_id=access["owner_id"], organization_id=access["organization_id"], project_id=request.project_id,
                             repository=owner + "/" + repo, pr_number=request.pr_number, head_sha=head, base_sha=base)
             key = self.repository.identity(scope)
-            if await self.repository.header(key) is not None:
-                return self.summary(await self.get(key, current_user))
-            await self._enforce_quota(scope)
+            refresh = await self.repository.header(key) is not None
+            if refresh:
+                prior = await self.get(key, current_user)
+                if await self.manual.resolver.workflow_evidence_current(parse(PRSnapshot, prior["snapshot"])):
+                    return self.summary(prior)
+            else:
+                await self._enforce_quota(scope)
             pinned = ManualPRRequest(project_id=request.project_id, pr_number=request.pr_number, expected_head_sha=head)
             snapshot = await self.manual.resolver.resolve(current_user, pinned)
             if snapshot.scope != scope:
@@ -72,9 +76,14 @@ class DurablePRWorkflowService:
             await self.manual.authorize_snapshot({"actor_id": scope.owner_id, "request": pinned, "snapshot": snapshot})
             await self.repository.ensure_indexes()
             async with self._admission:
+                if refresh:
+                    key = self.repository.identity(scope, snapshot.snapshot_id)
+                    if await self.repository.header(key) is not None:
+                        return self.summary(await self.get(key, current_user))
                 if await self.repository.header(key) is None:
                     await self._enforce_quota(scope)
-                key = await self.repository.create(pinned, snapshot)
+                key = (await self.repository.create(pinned, snapshot, refreshed=True) if refresh
+                       else await self.repository.create(pinned, snapshot))
             return self.summary(await self.get(key, current_user))
 
     async def _enforce_quota(self, scope):
@@ -129,19 +138,20 @@ class DurablePRWorkflowService:
             "schema_version": JOB_VERSION, "scope.owner_id": access["owner_id"],
             "scope.organization_id": access["organization_id"], "scope.project_id": request.project_id,
             "scope.repository": linked, "scope.pr_number": request.pr_number, "scope.head_sha": request.expected_head_sha,
-        }, {"_id": 1}).limit(2).to_list(2)
-        if len(identities) > 1:
+        }, {"_id": 1, "scope.base_sha": 1}).sort("created_at", -1).limit(21).to_list(21)
+        if len(identities) > 20:
+            raise HTTPException(409, "Too many evidence revisions match this head. Open the intended analysis by ID.")
+        if len({item["scope"]["base_sha"] for item in identities}) > 1:
             raise HTTPException(409, "Multiple base revisions match this head. Open the intended analysis by ID.")
-        if not identities:
-            return None
-        # Reuse the private job read, including current permissions and immutable report validation.
-        row = await self.get(identities[0]["_id"], user)
-        report = row.get("report")
-        if not report or report["status"] == "STALE_ADVISORY":
-            return None
-        if not await self.manual.resolver.workflow_evidence_current(parse(PRSnapshot, row["snapshot"])):
-            return None
-        return report
+        for item in identities:
+            # Reuse the private job read, including current permissions and immutable report validation.
+            row = await self.get(item["_id"], user)
+            report = row.get("report")
+            if report and report["status"] != "STALE_ADVISORY" and await self.manual.resolver.workflow_evidence_current(
+                parse(PRSnapshot, row["snapshot"])
+            ):
+                return report
+        return None
 
     async def _heartbeat(self, lease):
         while True:

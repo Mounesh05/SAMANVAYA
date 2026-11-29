@@ -11,9 +11,10 @@ from pymongo.errors import AutoReconnect
 
 import test_pr_multi_agent as workflow_tests
 from test_pr_multi_agent import add_qa, reply
+from domain.models.pr_multi_agent import PRSnapshot
 from domain.schemas.pr_workflow_api import status_projection
 from domain.services.pr_workflow_durable import DurablePRWorkflowService
-from repositories.pr_workflow_repository import PRWorkflowRepository, LeaseLost
+from repositories.pr_workflow_repository import PRWorkflowRepository, LeaseLost, parse
 
 pytestmark = pytest.mark.anyio
 setup = workflow_tests.setup
@@ -178,6 +179,23 @@ async def test_algorithm_stage_requires_current_approved_child_for_exact_pr(dura
     assert facts["algorithm_verified_decision"] == revision
     await db.algorithm_function_contracts.update_one({"contract_id": "F"}, {"$set": {"status": "REVOKED"}})
     assert await manual.resolver.algorithm_facts(scope) is None
+
+
+async def test_new_specialist_evidence_at_same_revision_creates_one_new_job(durable, monkeypatch):
+    _, _, manual, _, _, repo, service = durable
+    initial = await start(service)
+    stored = await repo.collection.find_one({"_id": initial["job_id"]})
+    assert "algorithm_analysis" not in parse(PRSnapshot, stored["snapshot"]).stages()
+    monkeypatch.setattr(manual.resolver, "algorithm_facts", AsyncMock(return_value=(
+        "PRI-controlled/ALG-controlled", {"algorithm_verified_decision": "DEC-" + "a" * 32},
+    )))
+    starts = await asyncio.gather(*(start(service) for _ in range(4)))
+    assert len({item["job_id"] for item in starts}) == 1
+    assert starts[0]["job_id"] != initial["job_id"]
+    assert await repo.collection.count_documents({}) == 2
+    assert await repo.collection.find_one({"_id": initial["job_id"]}) == stored
+    refreshed = await service.get(starts[0]["job_id"], {"employee_id": "A"})
+    assert "algorithm_analysis" in parse(PRSnapshot, refreshed["snapshot"]).stages()
 
 
 @pytest.mark.parametrize("release_changes", [False, True])
