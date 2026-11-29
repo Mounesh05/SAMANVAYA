@@ -1,10 +1,10 @@
 issue_id,historical_area,historical_issue,verification_status,implementation_resolution,mapped_checks,evidence,candidate_sha,remaining_limitations
 I-01,rules.py,Finite algorithm-specific pattern registry,NOT_RUN,,,,,
 I-02,python_extractor.py,Method-name/syntax-specific facts,NOT_RUN,,,,,
-I-03,Static analysis,AST observations do not establish runtime semantics,NOT_RUN,,,,,
-I-04,Call graph,Lexical candidate resolution is not runtime resolution,NOT_RUN,,,,,
+I-03,Static analysis,AST observations do not establish runtime semantics,NOT_RUN,Abstain on size-changing effects on the active iterator.,SEM-03,EVD-AC-028,e5d795c0b59777bd6af7fa395ad7a780ce510023,Full semantic verification remains open.
+I-04,Call graph,Lexical candidate resolution is not runtime resolution,NOT_RUN,Propagate active iteration effects through resolved local calls.,SEM-04,EVD-AC-028,e5d795c0b59777bd6af7fa395ad7a780ce510023,Unresolved dynamic dispatch remains open.
 I-05,Custom data structures,Custom methods not understood from implementation generically,NOT_RUN,,,,,
-I-06,Complexity,"Incomplete loop, recursion, amortized and library-cost reasoning",NOT_RUN,Preserve branch-dependent collection alias possibilities and withhold bounds on self-mutating iteration.,SEM-03; SEM-08,EVD-AC-022,67edfd234efafebc002f5d3d33ab2eebb28d0428,"Full loop, recurrence, amortized and library-cost review remains open."
+I-06,Complexity,"Incomplete loop, recursion, amortized and library-cost reasoning",NOT_RUN,Retain independent scalar magnitudes and withhold bounds on self-mutating iteration.,SEM-03; SEM-05; SEM-08,EVD-AC-022; EVD-AC-028,e5d795c0b59777bd6af7fa395ad7a780ce510023,"Full loop, recurrence, amortized and library-cost review remains open."
 I-07,Complexity,Unnecessary n term in two observed complexity outputs,NOT_RUN,,,,,
 I-08,Recursion,Potentially overconfident decrease classification,NOT_RUN,,,,,
 I-09,Contracts,Purpose inference is not correctness verification,NOT_RUN,,,,,

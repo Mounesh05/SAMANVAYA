@@ -1,0 +1,46 @@
+{
+  "base_sha": "251be5f3a2b2bc9b19e32fb010fa55414e93826a",
+  "receipts": [
+    {
+      "checks": ["DEF-SEM-01", "DEF-SEM-02", "DEF-SEM-03", "DEF-SEM-04"],
+      "source_sha": "251be5f3a2b2bc9b19e32fb010fa55414e93826a",
+      "overlay": "New regression tests only",
+      "command": "pytest -q tests/test_semantic_algorithm_goldens.py -k 'branch_magnitudes or indirect_iteration'",
+      "exit_code": 1,
+      "failed": 7,
+      "passed": 1,
+      "notes": "The reverse scalar-constant branch passed before the repair. Both independent-dimension cases and all four indirect mutation cases failed."
+    },
+    {
+      "checks": ["SEM-03", "SEM-04", "SEM-05", "CQ-13", "CQ-14", "CI-02"],
+      "source_sha": "e5d795c0b59777bd6af7fa395ad7a780ce510023",
+      "command": "pytest -q -p no:cacheprovider --asyncio-mode=auto tests/test_semantic_algorithm_goldens.py tests/test_static_algorithm_analysis.py tests/test_actions_test_artifacts.py tests/test_quality_imported_coverage.py tests/test_cq_phase1_advisory.py tests/test_cq_phase1_automatic_ai.py tests/test_pr_quality_isolation.py tests/test_intel_v4_finding_comparison.py tests/test_release_test_evidence.py tests/test_release_management.py tests/test_pr_workflow_durability.py tests/test_pr_algorithm_intelligence.py tests/test_function_discovery.py",
+      "exit_code": 0,
+      "passed": 318,
+      "skipped": 1,
+      "notes": "Controlled fixtures. Includes reversed branch order, JS and TS independent dimensions, indexed container writes, a transitive size-changing call, a distinct non-aliasing control, and CI coverage rejection for wrong tenant, revision, policy or missing scope."
+    },
+    {
+      "checks": ["MA-07", "MA-08", "MA-09", "MA-10", "MA-32"],
+      "source_sha": "3447355b52ade41908e512e2ba02bb749a8caa47",
+      "command": "pytest -q -s --asyncio-mode=auto tests/test_pr_workflow_durability_mongo.py -k actual_ollama_durable_graph_all_five",
+      "exit_code": 0,
+      "model": "qwen2.5-coder:3b",
+      "seconds": 66.29,
+      "attempts": 1,
+      "status": "FINALIZED",
+      "analysis_status": "PARTIAL_COLLABORATIVE_ADVISORY",
+      "succeeded": ["code_analysis", "algorithm_analysis", "qa_analysis", "cicd_analysis", "devops_analysis"],
+      "claims": {"supported": 6, "proposed": 2, "unsupported": 2},
+      "notes": "Actual local Ollama and real MongoDB for the durable ledger. Synthetic GitHub and CI inputs, seeded approved benchmark rows, and a controlled release provider boundary. Separate mounted release tests exercised approval and QA invalidation. One preceding attempt finalized four stages after a fixture omitted the open-PR state; the validated run asserts Algorithm applicability before inference."
+    },
+    {
+      "checks": ["CQ-13", "CQ-14"],
+      "source_sha": "3447355b52ade41908e512e2ba02bb749a8caa47",
+      "overlay": "UI and test changes committed at ea9fc625c2d5fd92d1328c0da0d9ea02a9e969ab",
+      "command": "npm test -- --run --maxWorkers=4 src/tests/codeQualityScope.test.jsx src/tests/cqPhase1Tabs.test.jsx",
+      "exit_code": 0,
+      "passed": 19
+    }
+  ]
+}
