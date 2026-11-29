@@ -223,7 +223,16 @@ async def discover_repository(repo_path, repository_id, revision=None, changed_f
     diagnostics = []
     # Include callers and tests, not just changed files, within a bounded snapshot.
     for current, dirs, files in os.walk(root, followlinks=False):
-        dirs[:] = sorted(d for d in dirs if d.lower() not in EXCLUDED_DIRS and not d.startswith(".") and not (Path(current) / d).is_symlink())
+        retained_dirs = []
+        for name in sorted(dirs):
+            if name.lower() in EXCLUDED_DIRS or name.startswith("."):
+                continue
+            directory = Path(current) / name
+            if directory.is_symlink():
+                diagnostics.append({"path": directory.relative_to(root).as_posix(), "kind": "source_symlink"})
+            else:
+                retained_dirs.append(name)
+        dirs[:] = retained_dirs
         for name in sorted(files):
             path = (Path(current) / name).relative_to(root).as_posix()
             if source_language(path):

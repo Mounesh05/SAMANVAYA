@@ -59,7 +59,8 @@ def generate(seed, files):
 
 def context_for(sources, seed, files):
     from intelligence.analyzers.isolated import source_provenance
-    revision = hashlib.sha1(f"cq48:{seed}:{files}".encode()).hexdigest()
+    # Synthetic Git-shaped fixture identity, not an integrity or security digest.
+    revision = hashlib.sha1(f"cq48:{seed}:{files}".encode(), usedforsecurity=False).hexdigest()
     return {"project_id": "P-CQ48", "organization_id": "ORG-CQ48", "commit_sha": revision,
             "source_files": sources,
             "source_provenance": source_provenance("P-CQ48", REPOSITORY, revision, sources, "ORG-CQ48")}

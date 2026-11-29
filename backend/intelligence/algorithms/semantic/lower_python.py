@@ -183,21 +183,7 @@ class _Lowerer:
 
 def _assigned_names(node):
     """Names bound inside a function body, excluding nested scopes."""
-    names, pending = set(), list(node.body)
-    while pending:
-        item = pending.pop()
-        if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            names.add(item.name)
-            continue
-        if isinstance(item, ast.Lambda):
-            continue
-        if isinstance(item, ast.Name) and isinstance(item.ctx, (ast.Store, ast.Del)):
-            names.add(item.id)
-        if isinstance(item, (ast.Import, ast.ImportFrom)):
-            for alias in item.names:
-                names.add((alias.asname or alias.name).split(".")[0])
-        pending.extend(ast.iter_child_nodes(item))
-    return names
+    return set().union(*(_module_statement_bindings(stmt) for stmt in node.body))
 
 
 def _declared(node, kind):
@@ -251,6 +237,11 @@ def _module_statement_bindings(statement):
             continue
         if isinstance(node, ast.Lambda):
             continue
+        if isinstance(node, ast.comprehension):
+            # Comprehension iteration targets belong to the implicit inner
+            # scope; walrus assignments in expressions still reach outward.
+            pending.extend([node.iter, *node.ifs])
+            continue
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             names.update((alias.asname or alias.name).split(".")[0] for alias in node.names)
             continue
@@ -262,6 +253,32 @@ def _module_statement_bindings(statement):
             names.add(node.rest)
         pending.extend(ast.iter_child_nodes(node))
     return names
+
+
+def _scope_bindings(node):
+    counts = Counter()
+    for stmt in node.body:
+        counts.update(_module_statement_bindings(stmt))
+    return counts
+
+
+def _scope_writes(node, declaration):
+    return _assigned_names(node) & _declared(node, declaration)
+
+
+def _ambiguous_local_bindings(node):
+    counts = _scope_bindings(node)
+    ambiguous = {name for name, count in counts.items() if count > 1}
+    if not isinstance(node, ast.Module):
+        ambiguous.update(_declared(node, ast.Global))
+        ambiguous.update(_declared(node, ast.Nonlocal))
+        # Nonlocal writes in descendants can change an enclosing binding.
+        # Conservatively invalidate a matching declaration even if the
+        # nearest enclosing owner cannot be established statically.
+        for child in ast.walk(node):
+            if child is not node and isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                ambiguous.update(_scope_writes(child, ast.Nonlocal))
+    return ambiguous
 
 
 def lower_module(source: str, path: str = "<memory>") -> dict:
@@ -289,20 +306,26 @@ def lower_module(source: str, path: str = "<memory>") -> dict:
                 module["imports"][local] = f"{stmt.module or ''}.{alias.name}"
         else:
             bindings.update(_module_statement_bindings(stmt))
-    module["module_bindings"] = sorted(bindings)
-    # Multiple reaching module declarations/assignments cannot be treated as
-    # one immutable callable identity. Retain the name as a module binding so
-    # the shared cost engine cannot fall back to a builtin or a stale import.
-    ambiguous = {name for name, count in bindings.items() if count > 1}
+    global_writes = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            global_writes.update(_scope_writes(node, ast.Global))
+    module["wildcard_import"] = "*" in bindings
+    module["module_bindings"] = sorted(set(bindings) | global_writes)
+    # Any possible module rebinding invalidates the corresponding static
+    # callable declaration or import. Wildcards additionally invalidate
+    # global lookup in the cost engine without dropping source definitions.
+    ambiguous = {name for name, count in bindings.items() if count > 1} | global_writes
     for name in ambiguous:
         module["imports"].pop(name, None)
 
     stack = [(tree, "", None)]
     while stack:
         node, scope, class_name = stack.pop()
+        scope_ambiguous = _ambiguous_local_bindings(node) if scope else ambiguous
         for child in reversed(getattr(node, "body", [])):
-            if not scope and isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) \
-                    and child.name in ambiguous:
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) \
+                    and child.name in scope_ambiguous:
                 continue
             if isinstance(child, ast.ClassDef):
                 qualified = f"{scope}.{child.name}" if scope else child.name

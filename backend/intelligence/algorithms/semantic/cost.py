@@ -148,6 +148,7 @@ class Analyzer:
         self.classes = module.get("classes") or {}
         self.imports = module.get("imports") or {}
         self.module_bindings = set(module.get("module_bindings") or [])
+        self.wildcard_import = self.language == "python" and bool(module.get("wildcard_import"))
         self.target = target
         self.dims = {}            # id -> {"description", "kind", "source"}
         self.evidence = {}        # id -> record
@@ -290,7 +291,8 @@ class Analyzer:
     # ------------------------------------------------------------ resolution
     def builtin_visible(self, name):
         frame = self.frame
-        return (name not in frame["locals"] and name not in self.module_bindings and name not in frame["env"])
+        return (not self.wildcard_import and name not in frame["locals"]
+                and name not in self.module_bindings and name not in frame["env"])
 
     def lookup(self, name):
         frame = self.frame
@@ -1246,6 +1248,8 @@ class Analyzer:
             name = node["name"]
             if name in env:
                 return Sym.one(), env[name]
+            if self.wildcard_import:
+                return Sym.one(), Val(origin=f"free:{name}")
             if name in self.functions:
                 return Sym.one(), Val("function", func=name)
             if name in self.imports:
@@ -1546,6 +1550,10 @@ class Analyzer:
             nested = f"{self.frame['qualified']}.{name}"
             if nested in self.functions:
                 return self.user_call(nested, node, args, base, line, label=name)
+            if self.wildcard_import:
+                self.guard_unresolved_effects(args, line)
+                self.record_call(line, name, "UNRESOLVED", "wildcard import may rebind global names")
+                return add(base, self.unknown(f"wildcard import prevents resolving global '{name}'", line)), Val()
             if name in self.functions and name in self.module_bindings:
                 return self.user_call(name, node, args, base, line, label=name)
             if name in self.imports and self.language == "python" and self.imports[name] in library.PY_MODULES:

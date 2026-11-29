@@ -25,7 +25,7 @@ def test_internal_file_and_directory_symlinks_are_not_discovered(tmp_path):
     assert {f.path for f in report.functions} == {'src/real.py'}
     assert report.status == 'partial'
     assert {d.get('path') for d in report.diagnostics if d['kind'] == 'source_symlink'} == {
-        'alias.py', 'alias_dir/real.py',
+        'alias.py', 'alias_dir', 'alias_dir/real.py',
     }
 
 
@@ -56,3 +56,17 @@ def test_special_source_is_rejected_before_open(tmp_path, monkeypatch):
     assert {f.path for f in report.functions} == {'ok.py'}
     assert report.status == 'partial'
     assert {'path': 'pipe.py', 'kind': 'source_not_regular'} in report.diagnostics
+
+
+def test_unrequested_symlink_directory_is_disclosed(tmp_path):
+    folder = tmp_path / 'src'
+    folder.mkdir()
+    (folder / 'real.py').write_text('def real(): return 1\n', encoding='utf-8')
+    try:
+        (tmp_path / 'alias_dir').symlink_to(folder, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip('Symlink creation unavailable on this platform')
+    report = _discover(tmp_path)
+    assert {f.path for f in report.functions} == {'src/real.py'}
+    assert report.status == 'partial'
+    assert {'path': 'alias_dir', 'kind': 'source_symlink'} in report.diagnostics

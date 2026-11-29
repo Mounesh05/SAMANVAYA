@@ -33,7 +33,7 @@ def python_dependency_project(tmp_path):
 
 
 @pytest.fixture
-async def mock_db():
+def mock_db():
     """Give each test its own in-memory database."""
     client = AsyncMongoMockClient()
     try:
