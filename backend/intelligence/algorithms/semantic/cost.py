@@ -47,6 +47,8 @@ class Val:
     half_of: str | None = None          # value is len(param)//2
     mid_of: tuple | None = None         # value is (lo+hi)//2
     adj_of: tuple | None = None         # value is mid±1 for (lo, hi)
+    midpoint_offset: int = 0
+    midpoint_of_inputs: bool = False
     module: str | None = None
     possible_values: tuple["Val", ...] = ()
     contents: tuple["Val", ...] = ()
@@ -301,6 +303,16 @@ class Analyzer:
                 pass
         return None
 
+    def annotate_midpoint(self, value, node):
+        pair = _midpoint_pair(node)
+        if value is None or pair is None:
+            return
+        value.mid_of = pair
+        value.midpoint_of_inputs = ("Math" not in _names(node) or self.builtin_visible("Math")) and all(
+            name in self.frame["initial_inputs"]
+            and self.frame["env"].get(name) is self.frame["initial_inputs"][name] for name in pair
+        )
+
     # ------------------------------------------------------------ functions
     def analyze_function(self, qualified, args=None, receiver=None, line=0):
         function = self.functions.get(qualified)
@@ -332,7 +344,7 @@ class Analyzer:
             env[params[0]["name"]] = self.instance(function["class_name"])
         if self.language != "python" and function.get("class_name"):
             env["this"] = receiver or self.instance(function["class_name"])
-        frame = {"qualified": qualified, "function": function, "env": env,
+        frame = {"qualified": qualified, "function": function, "env": env, "initial_inputs": dict(env),
                  "locals": set(function.get("locals") or []) | {p["name"] for p in params},
                  "rec_calls": [], "growth": [], "loop_sizes": [], "returns": [], "temps": [], "amortize": None,
                  "amortized": [], "ignore_growth": set(), "iterating": [],
@@ -421,17 +433,13 @@ class Analyzer:
                     self.bind(target, updated, line)
                 return cost
             value_expr = stmt.get("value") or {}
-            pair = _midpoint_pair(value_expr)
-            if pair and val is not None:
-                val.mid_of = pair
+            self.annotate_midpoint(val, value_expr)
             for target in stmt.get("targets") or []:
                 if (target.get("k") == "collection" and value_expr.get("k") == "collection"
                         and len(target.get("items") or []) == len(value_expr.get("items") or [])):
                     for sub_target, sub_value in zip(target["items"], value_expr["items"]):
                         sub_cost, sub_val = self.expr(sub_value)
-                        sub_pair = _midpoint_pair(sub_value)
-                        if sub_pair and sub_val is not None:
-                            sub_val.mid_of = sub_pair
+                        self.annotate_midpoint(sub_val, sub_value)
                         self.bind(sub_target, sub_val, line)
                     continue
                 cost = add(cost, self.bind(target, val, line, value_expr=value_expr))
@@ -1401,10 +1409,14 @@ class Analyzer:
             result.mag = add(lm, rm) if lm is not None and rm is not None else None
             if left is not None and left.mid_of and _is_const(right, 1):
                 result.adj_of = left.mid_of
+                result.midpoint_offset = 1
+                result.midpoint_of_inputs = left.midpoint_of_inputs
         elif op == "-":
             result.mag = lm
             if left is not None and left.mid_of and _is_const(right, 1):
                 result.adj_of = left.mid_of
+                result.midpoint_offset = -1
+                result.midpoint_of_inputs = left.midpoint_of_inputs
             if left is not None and _param_name(left) and right is not None and isinstance(right.const, int) \
                     and not isinstance(right.const, bool) and right.const > 0:
                 result.rel = ("dec", right.const, _param_name(left))
@@ -1818,8 +1830,14 @@ class Analyzer:
             return self.unknown("recursive call inside a loop; the number of calls per invocation is not bounded", line), Sym.unk("recursion")
         measure_val = frame["env"].get(measure) if measure in frame["env"] else None
         if isinstance(measure, tuple):
-            hi_val = frame["env"].get(measure[1])
-            magnitude = self.mag_of(hi_val, line) if hi_val is not None else None
+            lo, hi = measure
+            inputs = frame["initial_inputs"]
+            if _is_const(inputs[lo], 0):
+                magnitude = self.mag_of(inputs[hi], line)
+            else:
+                magnitude = self.dim(f"interval:{lo}:{hi}", f"initial interval width between '{lo}' and '{hi}'",
+                                     "derived", f"{lo},{hi}")
+            self.assume("The endpoints are integers and midpoint arithmetic does not overflow the runtime representation.")
         elif measure_val is not None and measure_val.kind in COLLECTIONS:
             magnitude = self.size_of(measure_val, line)
         else:
@@ -1887,15 +1905,19 @@ class Analyzer:
 
     def interval_call(self, site, params):
         args = site["args"]
+        inputs = self.frame["initial_inputs"]
         for lo_index, hi_index in ((i, j) for i in range(len(params)) for j in range(len(params)) if i < j):
             if hi_index >= len(args) or lo_index >= len(args):
                 continue
             lo_val, hi_val = args[lo_index], args[hi_index]
             pair = (params[lo_index], params[hi_index])
             target = set(pair)
-            narrowed = any(val is not None and (set(val.adj_of or ()) == target or set(val.mid_of or ()) == target)
-                           for val in (lo_val, hi_val))
-            if narrowed:
+            def inward_midpoint(val, direction):
+                return val is not None and val.midpoint_of_inputs and (set(val.mid_of or ()) == target
+                    or set(val.adj_of or ()) == target and val.midpoint_offset == direction)
+
+            if ((lo_val is inputs[pair[0]] and inward_midpoint(hi_val, -1))
+                    or (hi_val is inputs[pair[1]] and inward_midpoint(lo_val, 1))):
                 return ("div", 2, pair)
         return None
 
@@ -2006,34 +2028,42 @@ class Analyzer:
             return total
 
         def count_block(stmts):
-            total = 0
+            fallthrough, exited = 0, None
             for stmt in stmts or []:
+                if fallthrough is None:
+                    break
                 s = stmt.get("s")
                 if s == "if":
                     test = count_expr(stmt.get("test"))
                     then, other = count_block(stmt.get("then")), count_block(stmt.get("else"))
                     if then is None or other is None:
                         return None
-                    total += test + max(then, other)
+                    branch_fall, branch_exit = (
+                        [count for count in choices if count is not None] for choices in zip(then, other)
+                    )
+                    if branch_exit:
+                        exited = max(exited or 0, fallthrough + test + max(branch_exit))
+                    fallthrough = fallthrough + test + max(branch_fall) if branch_fall else None
                 elif s in ("for_each", "while"):
                     inner = count_block(stmt.get("body"))
-                    if inner is None or inner > 0 or count_expr(stmt.get("iter") or stmt.get("test")):
+                    if inner is None or any(inner) or count_expr(stmt.get("iter") or stmt.get("test")):
                         return None
                 elif s == "try":
-                    inner = count_block(stmt.get("body"))
-                    if inner is None:
+                    blocks = [stmt.get("body"), stmt.get("else"), stmt.get("finally"), *(stmt.get("handlers") or [])]
+                    if any(counts is None or any(counts) for counts in map(count_block, blocks)):
                         return None
-                    total += inner
                 else:
                     for key in ("value", "test"):
-                        total += count_expr(stmt.get(key))
+                        fallthrough += count_expr(stmt.get(key))
                     for target in stmt.get("targets") or []:
-                        total += count_expr(target)
+                        fallthrough += count_expr(target)
                 if s in ("return", "raise"):
-                    return total
-            return total
+                    exited = max(exited or 0, fallthrough)
+                    fallthrough = None
+            return fallthrough, exited
 
-        return count_block(statements)
+        bounds = count_block(statements)
+        return max(count for count in bounds if count is not None) if bounds is not None else None
 
     # ------------------------------------------------------------ space
     def space(self, frame):

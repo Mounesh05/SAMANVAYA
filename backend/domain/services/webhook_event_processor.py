@@ -19,6 +19,7 @@ import asyncio
 from typing import Dict, Any, List, Optional
 from urllib.parse import urlencode
 from datetime import datetime, timezone, timedelta
+from fastapi import HTTPException
 
 from domain.models.webhook_event import WebhookEvent
 from repositories.webhook_event_repository import WebhookEventRepository
@@ -195,11 +196,15 @@ class WebhookEventProcessor:
         event_action = payload.get("action", "")
         
         # Extract repository info
-        repo_data = payload.get("repository", {})
-        repository = repo_data.get("full_name", "unknown/unknown")
+        repo_data = payload.get("repository")
+        repository = repo_data.get("full_name") if isinstance(repo_data, dict) else None
+        if not isinstance(repository, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository):
+            raise HTTPException(400, "A valid GitHub repository identity is required")
         
         # Try to match to a Samanvaya project
         project_id = await self._match_repository_to_project(repository)
+        if not project_id:
+            raise HTTPException(404, "GitHub repository is not registered")
         
         webhook_event = WebhookEvent(
             id=event_id,
@@ -747,7 +752,15 @@ class WebhookEventProcessor:
                 "repository_name": {"$regex": "^" + re.escape(name) + "$", "$options": "i"},
             }).limit(2).to_list(2)
             if len(configs) == 1:
-                return configs[0]["project_id"]
+                binding = configs[0]
+                project_id = binding.get("project_id")
+                if not isinstance(project_id, str) or not project_id:
+                    return None
+                project = await self.project_repo.find_by_id(project_id)
+                org = PRRepository._organization(project or {})
+                if org and all(binding.get(key, org) == org for key in ("org_id", "organization_id")):
+                    return project_id
+                return None
             if configs:
                 return None
             # Preserve legacy exact mappings for ordinary risk/security workflows.
@@ -756,7 +769,8 @@ class WebhookEventProcessor:
             for project in projects:
                 parsed = urlparse(project.get("code_repo_url", ""))
                 path = parsed.path.strip("/").removesuffix(".git")
-                if parsed.hostname == "github.com" and path.lower() == repository.lower():
+                if (PRRepository._organization(project) and parsed.hostname == "github.com"
+                        and path.lower() == repository.lower()):
                     matches.append(project["id"])
             if len(matches) == 1:
                 return matches[0]

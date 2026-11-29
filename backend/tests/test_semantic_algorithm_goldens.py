@@ -186,3 +186,45 @@ def schedule(extra: list, tasks: list):
     if independent_scan:
         expected.add((("number of elements in parameter 'extra'", 1, 0),))
     assert terms == expected
+
+
+@pytest.mark.parametrize("first,second,preamble,expected", [
+    ("lo, mid", "mid, hi", "", "O(log n)"),
+    ("lo, mid - 1", "mid + 1, hi", "", "O(log n)"),
+    ("mid, hi + 1", "mid, hi", "", None),
+    ("mid - 1, hi", "mid, hi", "", None),
+    ("mid, hi", "lo, hi", "", None),
+    ("mid, hi", "lo, mid", "    lo = lo - 2\n", None),
+])
+def test_recursive_interval_proves_progress_on_each_branch(first, second, preamble, expected):
+    source = f"""def visit(lo: int, hi: int, flag: bool):
+    if hi - lo <= 1:
+        return 0
+{preamble}    mid = (lo + hi) // 2
+    if flag:
+        return visit({first}, flag)
+    return visit({second}, flag)
+"""
+    record = semantic.analyze(semantic.lower(source, "input.py", "python"), "visit")
+    assert record["time_complexity"] == expected
+    if expected is None:
+        assert record["space_complexity"] is None and record["unknown_reasons"]
+    else:
+        assert record["space_complexity"] == "O(log n)"
+        assert any("interval width" in detail["description"] for detail in record["dimension_details"])
+
+
+@pytest.mark.parametrize("language,path", [("javascript", "input.js"), ("typescript", "input.ts")])
+@pytest.mark.parametrize("next_hi,expected", [("mid - 1", "O(log n)"), ("hi + 1", None)])
+def test_recursive_interval_progress_uses_the_shared_language_engine(language, path, next_hi, expected):
+    args = "lo: number, hi: number, flag: boolean" if language == "typescript" else "lo, hi, flag"
+    annotation = ": number" if language == "typescript" else ""
+    source = f"""function visit({args}){annotation} {{
+        if (hi - lo <= 1) return 0;
+        const mid = Math.floor((lo + hi) / 2);
+        if (flag) return visit(lo, {next_hi}, flag);
+        return visit(mid + 1, hi, flag);
+    }}"""
+    record = semantic.analyze(semantic.lower(source, path, language), "visit")
+    assert record["time_complexity"] == expected
+    assert record["space_complexity"] == expected

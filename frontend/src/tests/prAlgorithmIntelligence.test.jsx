@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { PRAlgorithmIntelligencePanel, WorkloadDifferences } from '../pages/code-quality/PRAlgorithmIntelligencePanel';
+import { ComplexitySummary } from '../pages/algorithm-intelligence/ReportSections';
 import { algorithmsApi } from '../api/algorithms.api';
 
 vi.mock('../api/algorithms.api', () => ({ algorithmsApi: { getPRIntelligence: vi.fn(), getRun: vi.fn(), getExplanation: vi.fn() } }));
@@ -13,6 +14,13 @@ function panel(prId) {
 }
 beforeEach(() => { vi.resetAllMocks(); });
 afterEach(() => { cleanup(); client?.clear(); });
+
+it.each([null, 'none', undefined])('displays unavailable complexity confidence for %s', confidence => {
+  render(<ComplexitySummary complexity={{ status: 'unknown', confidence, unknown_reasons: ['Progress unproved'] }} />);
+  expect(screen.getByText(/confidence unavailable/i)).toBeInTheDocument();
+  expect(screen.getByText(/No time bound established: Progress unproved/i)).toBeInTheDocument();
+  expect(screen.queryByText(/none confidence/i)).not.toBeInTheDocument();
+});
 
 it('loads authorized connected project findings without a project ID field', async () => {
   algorithmsApi.getPRIntelligence.mockResolvedValue({ analyses: [] }); panel();

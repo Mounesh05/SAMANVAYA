@@ -44,6 +44,7 @@ export function WorkloadDifferences({ decision }) {
 export function ComplexitySummary({ complexity, label = 'Estimated complexity' }) {
   if (!complexity) return null;
   const dimensions = Object.entries(complexity.dimension_bindings || {});
+  const confidence = ['high', 'medium', 'low'].includes(complexity.confidence) ? complexity.confidence : null;
   const unknown = complexity.unknown_reasons || [];
   const strip = value => value ? String(value).replace(/^(time|space):\s*/, '') : null;
   const timeReason = strip(complexity.time_complexity_reason) || strip(unknown.find(reason => reason.startsWith('time:')))
@@ -51,7 +52,7 @@ export function ComplexitySummary({ complexity, label = 'Estimated complexity' }
   const spaceReason = strip(complexity.space_complexity_reason) || strip(unknown.find(reason => reason.startsWith('space:')));
   return <div className="cq-complexity">
     <p>{label}: time {complexity.time_complexity || 'unavailable'} · space {complexity.space_complexity || 'unavailable'}
-      {' · '}{complexity.status || 'unknown'} ({complexity.confidence || 'none'} confidence)</p>
+      {' · '}{complexity.status || 'unknown'}{confidence ? ` (${confidence} confidence)` : ' · confidence unavailable'}</p>
     {dimensions.length > 0 && <p>Dimensions: {dimensions.map(([letter, binding]) => `${letter} = ${binding}`).join(', ')}</p>}
     {!complexity.time_complexity && <p>No time bound established: {timeReason}</p>}
     {!complexity.space_complexity && <p>No space bound established: {spaceReason || 'no reason was recorded'}</p>}

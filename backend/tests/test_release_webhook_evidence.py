@@ -131,10 +131,10 @@ async def test_signed_status_is_scoped_to_merged_commit_tenant_and_provider_time
 @pytest.mark.anyio
 async def test_ambiguous_repo_mapping_or_foreign_config_cannot_establish_production(webhook_client, mock_db):
     await mock_db.github_project_configs.update_one({"project_id": "P"}, {"$set": {"org_id": "B"}})
-    assert (await send_event(webhook_client, deployment())).status_code == 200
+    assert (await send_event(webhook_client, deployment())).status_code == 404
     await mock_db.github_project_configs.update_one({"project_id": "P"}, {"$set": {"org_id": "A"}})
     await mock_db.github_project_configs.insert_one({
         "project_id": "Q", "org_id": "B", "repository_owner": "org", "repository_name": "repo",
     })
-    assert (await send_event(webhook_client, deployment(event_id=13))).status_code == 200
-    assert await mock_db.webhook_events.count_documents({"production": {"$exists": True}}) == 0
+    assert (await send_event(webhook_client, deployment(event_id=13))).status_code == 404
+    assert await mock_db.webhook_events.count_documents({}) == 0

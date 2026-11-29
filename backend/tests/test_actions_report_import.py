@@ -1,6 +1,7 @@
 import hashlib
 import io
 import json
+import os
 import zipfile
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -146,3 +147,59 @@ async def test_import_of_actual_merge_commit_and_legacy_provenance_refresh(impor
     refreshed = await db.test_runs.find_one(query)
     assert refreshed['received_at'] == row['received_at']
     assert refreshed['artifact_provenance']['workflow_conclusion'] == 'success'
+
+
+@pytest.mark.skipif(os.getenv("SAMANVAYA_TASKFLOW_LIVE_CI") != "1", reason="Opt-in read-only TaskFlow and disposable MongoDB")
+@pytest.mark.parametrize("number,run_id,expected_sha,artifact_id", [
+    (4, 44521183772, "8ad02ac50587c6bb668dc480ae68efdc9f411b68", 14527743600),
+    (5, 46217315565, "373f2f06069f9f81410e9ffec27e432800e67088", 15291947616),
+])
+async def test_live_taskflow_ci_import_to_disposable_mongo(monkeypatch, number, run_id, expected_sha, artifact_id):
+    from uuid import uuid4
+    import httpx
+    from core.config import settings
+    from core.dependencies import get_current_user
+    from main import app
+    from motor.motor_asyncio import AsyncIOMotorClient
+
+    token = os.environ.get("SAMANVAYA_TASKFLOW_READ_TOKEN")
+    assert bool(token), "The existing authorized GitHub integration is required"
+    motor = AsyncIOMotorClient("mongodb://127.0.0.1:27017", serverSelectionTimeoutMS=5000)
+    name = "samanvaya_taskflow_ci_test_" + uuid4().hex
+    db = motor[name]
+    monkeypatch.setattr(database, "get_db", lambda: db)
+    monkeypatch.setattr(authorization, "_project_repo", ProjectRepository())
+    monkeypatch.setattr(settings, "GITHUB_TOKEN", token)
+    monkeypatch.setitem(app.dependency_overrides, get_current_user, lambda: {"employee_id": "LEAD-LAB", "role": "LEAD"})
+    try:
+        await motor.admin.command("ping")
+        await db.users.insert_one({"employee_id": "LEAD-LAB", "role": "LEAD", "org_id": "LAB",
+                                   "team_id": "T", "project_ids": ["PILOT"], "is_active": True})
+        await db.projects.insert_one({"id": "PILOT", "org_id": "LAB", "team_id": "T"})
+        await db.github_project_configs.insert_one({"project_id": "PILOT", "repository_owner": "Mounesh05",
+                                                    "repository_name": "taskflow-samanvaya-lab"})
+        path = "/api/qa/projects/PILOT/import-actions-results"
+        request = {"pr_number": number, "workflow_run_id": run_id}
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            first = await client.post(path, json=request)
+            assert first.status_code == 200
+            result = first.json()
+            assert result["commit_sha"] == expected_sha and result["repository"] == "Mounesh05/taskflow-samanvaya-lab"
+            repeat = await client.post(path, json=request)
+            assert repeat.status_code == 200 and result["test_run_ids"] == repeat.json()["test_run_ids"]
+            await db.users.update_one({"employee_id": "LEAD-LAB"}, {"$set": {"org_id": "FOREIGN"}})
+            assert (await client.post(path, json=request)).status_code == 403
+        rows = await db.test_runs.find({"project_id": "PILOT", "organization_id": "LAB", "commit_sha": expected_sha},
+                                      {"_id": 0}).to_list(8)
+        assert len(rows) == len(result["test_run_ids"]) == 1
+        row = rows[0]
+        assert row["artifact_provenance"]["artifact_id"] == artifact_id and row["tests_run"] > 0
+        assert row["coverage_percentage"] is None
+        print(json.dumps({"pr": number, "run_id": run_id, "attempt": row["run_attempt"], "revision": expected_sha,
+                          "artifact_id": artifact_id, "artifact_sha256": row["artifact_provenance"]["artifact_sha256"],
+                          "tests_run": row["tests_run"], "passed": row["tests_passed"], "failed": row["tests_failed"],
+                          "skipped": row["tests_skipped"], "coverage_status": result["coverage_status"],
+                          "duplicate_idempotent": True, "foreign_tenant_denied": True}, sort_keys=True))
+    finally:
+        await motor.drop_database(name)
+        motor.close()

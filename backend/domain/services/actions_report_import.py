@@ -1,5 +1,6 @@
 """Explicit read-only GitHub artifact import into existing project QA evidence."""
 import hashlib
+import logging
 import re
 from datetime import datetime, timezone
 
@@ -19,6 +20,8 @@ from integrations.github.client import GitHubClient
 from integrations.github.test_artifacts import MAX_ARCHIVE_BYTES, parse_archive
 from repositories.project_repository import ProjectRepository
 from repositories.user_repository import UserRepository
+
+logger = logging.getLogger(__name__)
 
 
 def _tenant_match(org):
@@ -91,6 +94,7 @@ class ActionsReportImporter:
     async def import_run(self, project_id, pr_number, run_id, actor):
         org, owner, repo = await self.authorize(project_id, actor)
         repository = owner + '/' + repo
+        stage = "run_identity"
         try:
             pr = await self.client.get_pull_request(owner, repo, pr_number)
             run = await self.client.get_workflow_run(owner, repo, run_id)
@@ -101,6 +105,7 @@ class ActionsReportImporter:
                     or type(attempt) is not int or attempt < 1 or run.get('status') != 'completed'
                     or run.get('conclusion') not in {'success', 'failure'}):
                 raise HTTPException(409, 'Completed workflow must match the current exact PR revision')
+            stage = "artifact_inventory"
             listing = await self.client.get_workflow_artifacts(owner, repo, run_id)
             artifacts = listing.get('artifacts')
             if not isinstance(artifacts, list) or listing.get('total_count') != len(artifacts) or len(artifacts) > 20:
@@ -133,6 +138,7 @@ class ActionsReportImporter:
                         or metadata.get('id') != run_id or metadata.get('head_sha') != head
                         or not isinstance(digest, str) or not re.fullmatch(r'sha256:[a-f0-9]{64}', digest)):
                     raise HTTPException(409, 'Artifact identity, digest or availability is invalid')
+                stage = "artifact_download"
                 raw = await self.client.download_workflow_artifact(owner, repo, item['id'])
                 if len(raw) != item['size_in_bytes'] or hashlib.sha256(raw).hexdigest() != digest[7:]:
                     raise HTTPException(409, 'Artifact integrity verification failed')
@@ -164,6 +170,7 @@ class ActionsReportImporter:
                 raise HTTPException(404, 'No published JUnit test results available for this workflow')
             # CI-02: each coverage report belongs to the artifact (suite) that published it.
             combined = combine_coverage(coverages)
+            stage = "revision_recheck"
             current = await self.client.get_workflow_run(owner, repo, run_id)
             latest = await self.client.get_pull_request(owner, repo, pr_number)
             if (current.get('run_attempt') != attempt or current.get('head_sha') != head
@@ -215,7 +222,11 @@ class ActionsReportImporter:
                     'limitations': ['Imported counts are published CI reports, not independent correctness proof']}
         except HTTPException:
             raise
-        except (httpx.HTTPError, TimeoutError):
+        except (httpx.HTTPError, TimeoutError) as error:
+            upstream_status = error.response.status_code if isinstance(error, httpx.HTTPStatusError) else None
+            # Signed storage destinations and provider exception text can contain credentials.
+            logger.warning("Actions import unavailable stage=%s error=%s status=%s",
+                           stage, type(error).__name__, upstream_status)
             raise HTTPException(503, 'GitHub Actions reports are unavailable; check Actions read permission') from None
         except (ValueError, KeyError, TypeError, AttributeError):
             raise HTTPException(409, 'Published artifact/report validation failed') from None

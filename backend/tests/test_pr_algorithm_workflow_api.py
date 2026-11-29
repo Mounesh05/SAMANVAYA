@@ -6,7 +6,7 @@ import hashlib
 import hmac
 import json
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import httpx
 import pytest
@@ -76,10 +76,34 @@ async def test_exact_mapping_does_not_match_a_repository_name_substring(mock_db,
     import core.database as database
     monkeypatch.setattr(database, "col", lambda name: mock_db[name])
     processor = WebhookEventProcessor.__new__(WebhookEventProcessor)
-    processor.project_repo = SimpleNamespace(find_all=AsyncMock(return_value=[{"id": "P1", "code_repo_url": "https://github.com/o/replica"}]))
+    registered = {"id": "P1", "org_id": "ORG", "code_repo_url": "https://github.com/o/replica"}
+    processor.project_repo = SimpleNamespace(find_all=AsyncMock(return_value=[registered]),
+                                             find_by_id=AsyncMock(return_value=registered))
     assert await processor._match_repository_to_project("o/rep") is None
     await mock_db.github_project_configs.insert_one({"project_id": "P1", "repository_owner": "o", "repository_name": "rep"})
     assert await processor._match_repository_to_project("o/rep") == "P1"
+
+
+async def test_valid_signature_does_not_admit_an_unmapped_repository(mock_db, monkeypatch):
+    processor = WebhookEventProcessor.__new__(WebhookEventProcessor)
+    processor.event_repo = SimpleNamespace(collection=mock_db.webhook_events, insert=mock_db.webhook_events.insert_one)
+    processor._match_repository_to_project = AsyncMock(return_value=None)
+    processor._schedule_event = Mock()
+    monkeypatch.setattr(webhooks, "event_processor", processor)
+    from core.config import settings
+    body = b'{"repository":{"full_name":"unmapped/example"}}'
+    secret = "controlled-fixture-only"
+    monkeypatch.setattr(settings, "GITHUB_WEBHOOK_SECRET", secret)
+    signature = "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+    app = FastAPI()
+    app.include_router(webhooks.router)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post("/github", content=body, headers={
+            "X-GitHub-Event": "push", "X-Hub-Signature-256": signature,
+        })
+    assert response.status_code == 404
+    assert await mock_db.webhook_events.count_documents({}) == 0
+    processor._schedule_event.assert_not_called()
 
 
 async def test_mapped_algorithm_history_needs_no_manual_project_id_and_stays_tenant_scoped(workflow, monkeypatch):
