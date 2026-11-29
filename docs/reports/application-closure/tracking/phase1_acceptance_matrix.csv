@@ -31,7 +31,7 @@ CQ-23,1,R,P1,UI result provenance,Existing scoped quality report,Displayed value
 CQ-24,1,F,P0,Mandatory AI repository,real model + repository run,AI validated and report complete only when applicable static state and AI both satisfy gate,NOT_RUN,,,,,
 CQ-25,1,F,P0,Mandatory AI selected files,real model + selected files/dirs,"same pinned evidence, required interpretation",NOT_RUN,,,,,
 CQ-26,1,F,P0,Mandatory AI manual PR,real base/head PR,"parent scoped interpretation, no child duplication or early return bypass",NOT_RUN,,,,,
-CQ-27,1,F,P0,Automatic PR quality,approved replay/live read-only pilot,automatic report cannot bypass required AI; dedupe delivery,BLOCKED,Owner has not confirmed rotation or authorized live replay.,EXT-01,,,
+CQ-27,1,F,P0,Automatic PR quality,approved replay/live read-only pilot,automatic report cannot bypass required AI; dedupe delivery,BLOCKED,Pilot replay authorized. Fresh temporary signed ping deduplicated in MongoDB.,EVD-AC-041,11f4ccf4e36e39df80d781d3913cabbbd561a542,,Standing receiver offline. Real PR event through automatic quality and required AI is pending.
 CQ-28,1,S,P0,Quick and legacy false,quick/standard/deep plus use_ai=false,no normal fully completed AI-free report; false rejected or documented normalization,NOT_RUN,,,,,
 CQ-29,1,F,P0,Model outage,Ollama stopped/unavailable,static facts retained; AI unavailable; report partial,NOT_RUN,,,,,
 CQ-30,1,F,P0,AI retry,same pinned evidence after outage,"bounded authorized retry, no duplicate static run, validates output",NOT_RUN,,,,,
