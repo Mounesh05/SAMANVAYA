@@ -215,17 +215,28 @@ class PREvidenceResolver:
                     "pr_automation.base_sha": scope.base_sha, "pr_automation.head_sha": scope.head_sha,
                     "decision.provenance.organization_id": scope.organization_id,
                 })
-                if not child or not (child.get("behavioral_compatibility") or {}).get("phase1_eligible"):
+                compatibility = (child or {}).get("behavioral_compatibility") or {}
+                resolution = compatibility.get("contract_resolution") or {}
+                contract_ids = resolution.get("contract_ids") or []
+                approved_by_id = {entry["contract_id"]: entry["payload_fingerprint"] for entry in approvals}
+                if (compatibility.get("phase1_eligible") is not True
+                        or compatibility.get("status") != "COMPATIBLE_WITHIN_TESTED_CONTRACT"
+                        or resolution.get("status") != "APPROVED" or not contract_ids
+                        or any(contract_id not in approved_by_id or approved_by_id[contract_id] != resolution.get("fingerprint")
+                               for contract_id in contract_ids)):
                     continue
                 decision = child.get("decision") or {}
                 revision = decision.get("revision_id")
                 if not isinstance(revision, str) or not re.fullmatch(r"DEC-[0-9a-f]{32}", revision):
                     continue
                 facts = {"algorithm_verified_decision": revision, "algorithm_approval_manifest": canonical_digest(approvals),
+                         "algorithm_tested_compatibility": compatibility["status"],
+                         "algorithm_contract_fingerprint": resolution["fingerprint"],
+                         "algorithm_unverified_constraint_count": len(decision.get("unverified_requirements") or []),
                          "algorithm_benchmark_digest": canonical_digest({"results": child.get("results", []),
-                             "compatibility": child["behavioral_compatibility"], "decision": decision})}
+                             "compatibility": compatibility, "decision": decision})}
                 for metric, value in {
-                    "algorithm_task_suitability": decision.get("task_suitability"),
+                    "algorithm_task_suitability": (decision.get("task_suitability") or {}).get("status"),
                     "algorithm_time_estimate": (row.get("complexity") or {}).get("time_complexity"),
                     "algorithm_space_estimate": (row.get("complexity") or {}).get("space_complexity"),
                 }.items():
@@ -264,6 +275,10 @@ class PREvidenceResolver:
             "release_manifest_digest": view["manifest_digest"], "release_evidence_digest": view["evidence_digest"],
             "release_review_state": view["state"], "release_observed_deployment": view["deployment"]["status"],
             "release_target": manifest["target_sha"],
+            "release_blocker_count": len(view["blockers"]),
+            "release_combined_qa": view["evidence"]["qa"]["status"],
+            "release_qa_review_current": bool((view["qa_verification"] or {}).get("is_current")),
+            "release_decision_current": bool((view["release_decision"] or {}).get("is_current")),
         }
 
     async def quality_observations(self, scope, references, observations):

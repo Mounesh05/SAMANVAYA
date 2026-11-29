@@ -11,7 +11,7 @@ from pymongo.errors import PyMongoError
 from agents.pr_multi_agent_durable import DurablePRGraph, RetryableInference
 from core.config import settings
 from core.database import col
-from domain.models.pr_multi_agent import DURABLE_STAGES, ManualPRRequest, PRScope
+from domain.models.pr_multi_agent import DURABLE_STAGES, ManualPRRequest, PRScope, PRSnapshot
 from domain.services.pr_multi_agent_service import ManualPRWorkflowService
 from domain.services.pr_multi_agent_evidence import pr_revisions
 from repositories.pr_repository import PRRepository
@@ -137,7 +137,11 @@ class DurablePRWorkflowService:
         # Reuse the private job read, including current permissions and immutable report validation.
         row = await self.get(identities[0]["_id"], user)
         report = row.get("report")
-        return report if report and report["status"] != "STALE_ADVISORY" else None
+        if not report or report["status"] == "STALE_ADVISORY":
+            return None
+        if not await self.manual.resolver.workflow_evidence_current(parse(PRSnapshot, row["snapshot"])):
+            return None
+        return report
 
     async def _heartbeat(self, lease):
         while True:

@@ -144,6 +144,8 @@ async def test_devops_advisory_reads_exact_multi_pr_release_without_authority(mo
         subject, facts = await reader.release_facts(scope)
         assert subject == f"{row['id']}/{row['version']}"
         assert facts["release_review_state"] == "approved"
+        assert facts["release_qa_review_current"] and facts["release_decision_current"]
+        assert facts["release_combined_qa"] == "passed" and facts["release_blocker_count"] == 0
         assert facts["release_observed_deployment"] == "unknown"
         assert facts["release_evidence_digest"] == row["evidence_digest"]
         assert await reader.release_facts(scope.model_copy(update={"head_sha": "d" * 40})) is None

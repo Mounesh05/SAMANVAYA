@@ -161,7 +161,10 @@ async def test_algorithm_stage_requires_current_approved_child_for_exact_pr(dura
         "run_id": "ALG-test", "project_id": "P1", "status": "completed",
         "pr_automation": {"run_id": "PRI-test", "pr_id": "PR", "repository": "owner/repo",
                           "base_sha": scope.base_sha, "head_sha": scope.head_sha},
-        "behavioral_compatibility": {"phase1_eligible": True},
+        "behavioral_compatibility": {
+            "phase1_eligible": True, "status": "COMPATIBLE_WITHIN_TESTED_CONTRACT",
+            "contract_resolution": {"status": "APPROVED", "contract_ids": ["F"], "fingerprint": binding["payload_fingerprint"]},
+        },
         "decision": {"revision_id": revision, "provenance": {"organization_id": "O2"}},
     })
     assert await manual.resolver.algorithm_facts(scope) is None
@@ -184,7 +187,7 @@ async def test_verified_algorithm_and_release_stages_are_scoped_and_fenced(durab
     original = ("RL-verified/1", {"release_manifest_digest": "d" * 64, "release_review_state": "on_hold"})
     updated = ("RL-verified/2", {"release_manifest_digest": "f" * 64, "release_review_state": "draft"})
     monkeypatch.setattr(manual.resolver, "release_facts", AsyncMock(side_effect=[
-        original, original, updated if release_changes else original,
+        original, original, updated if release_changes else original, original, updated,
     ]))
 
     def grounded(observation):
@@ -223,6 +226,10 @@ async def test_verified_algorithm_and_release_stages_are_scoped_and_fenced(durab
     request = workflow_tests.ManualPRRequest(project_id="P1", pr_number=7, expected_head_sha="a" * 40)
     current = await service.lookup_report(request, "owner/repo", {"employee_id": "A"})
     assert (current is None) is release_changes
+    if not release_changes:
+        assert await service.lookup_report(request, "owner/repo", {"employee_id": "A"}) is None
+        historical = await service.get(job["job_id"], {"employee_id": "A"})
+        assert historical["report"] == report
 
 
 async def test_restart_resumes_committed_code_step_without_reexecution(durable):
