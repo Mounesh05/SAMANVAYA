@@ -60,67 +60,26 @@ class IRValidationError(ValueError):
     pass
 
 
-def _walk_expr(expr, visit):
-    if not isinstance(expr, dict):
-        return
-    visit(expr)
-    for key, value in expr.items():
-        if key in ("k", "line", "value", "op", "name", "attr", "ctype"):
-            continue
-        if isinstance(value, dict):
-            if "k" in value:
-                _walk_expr(value, visit)
-            elif "s" in value:
-                _walk_stmt(value, visit)
-            else:
-                for nested in value.values():
-                    if isinstance(nested, dict) and "k" in nested:
-                        _walk_expr(nested, visit)
-        elif isinstance(value, list):
-            for item in value:
-                if isinstance(item, dict) and "k" in item:
-                    _walk_expr(item, visit)
-                elif isinstance(item, dict) and "s" in item:
-                    _walk_stmt(item, visit)
-                elif isinstance(item, dict):
-                    for nested in item.values():
-                        if isinstance(nested, dict) and "k" in nested:
-                            _walk_expr(nested, visit)
-                        elif isinstance(nested, list):
-                            for leaf in nested:
-                                if isinstance(leaf, dict) and "k" in leaf:
-                                    _walk_expr(leaf, visit)
-
-
-def _walk_stmt(stmt, visit):
-    if not isinstance(stmt, dict):
-        return
-    visit(stmt)
-    for key, value in stmt.items():
-        if key in ("s", "line", "op", "construct"):
-            continue
-        if isinstance(value, dict) and "k" in value:
-            _walk_expr(value, visit)
-        elif isinstance(value, list):
-            for item in value:
-                if isinstance(item, dict) and "s" in item:
-                    _walk_stmt(item, visit)
-                elif isinstance(item, dict) and "k" in item:
-                    _walk_expr(item, visit)
-                elif isinstance(item, dict):
-                    for nested in item.values():
-                        if isinstance(nested, list):
-                            for leaf in nested:
-                                if isinstance(leaf, dict) and "s" in leaf:
-                                    _walk_stmt(leaf, visit)
-                        elif isinstance(nested, dict) and "k" in nested:
-                            _walk_expr(nested, visit)
-
-
 def walk(body, visit):
-    """Visit every statement and expression node of a function body."""
-    for stmt in body or []:
-        _walk_stmt(stmt, visit)
+    """Visit every nested IR node in source order, including wrapper containers.
+
+    Handler bodies are lists of lists and spread expressions store their operand
+    under ``value``. Traverse the containers rather than enumerating field names;
+    otherwise validation and mutation/control-flow scans can silently miss nodes.
+    """
+    pending = [iter(body or [])]
+    while pending:
+        try:
+            item = next(pending[-1])
+        except StopIteration:
+            pending.pop()
+            continue
+        if isinstance(item, dict):
+            if "s" in item or "k" in item:
+                visit(item)
+            pending.append(iter(item.values()))
+        elif isinstance(item, list):
+            pending.append(iter(item))
 
 
 def validate_module(module: dict) -> dict:

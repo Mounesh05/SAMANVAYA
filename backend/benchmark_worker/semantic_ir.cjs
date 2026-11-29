@@ -89,7 +89,7 @@ function lowerModule(sourceText, filePath) {
       if (op === ts.SyntaxKind.AmpersandAmpersandToken) return {k: 'bool', line, op: 'and', values: [expr(n.left, unsupported), expr(n.right, unsupported)]};
       if (op === ts.SyntaxKind.BarBarToken || op === ts.SyntaxKind.QuestionQuestionToken)
         return {k: 'bool', line, op: 'or', values: [expr(n.left, unsupported), expr(n.right, unsupported)]};
-      if (op === ts.SyntaxKind.CommaToken) return expr(n.right, unsupported);
+      if (op === ts.SyntaxKind.CommaToken) return {k: 'binop', line, op: ',', left: expr(n.left, unsupported), right: expr(n.right, unsupported)};
       unsupported.push({line, construct: 'assignment_expression'});
       return {k: 'unknown', line, construct: 'assignment_expression'};
     }
@@ -152,30 +152,30 @@ function lowerModule(sourceText, filePath) {
     return null;
   }
 
+  // Flatten comma expressions in statement positions without creating synthetic
+  // TypeScript nodes (which have no original source positions). Preserve order
+  // for nested comma chains and keep assignment/update semantics intact.
+  function expressionStatements(node, unsupported) {
+    const e = unwrap(node);
+    if (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.CommaToken) {
+      bump();
+      return [...expressionStatements(e.left, unsupported), ...expressionStatements(e.right, unsupported)];
+    }
+    return [assignmentStmt(e, unsupported) || {s: 'expr', line: lineOf(e), value: expr(e, unsupported)}];
+  }
+
   function stmt(n, unsupported) {
     bump();
     const line = lineOf(n);
     if (ts.isBlock(n)) return block(n.statements, unsupported);
     if (ts.isVariableStatement(n)) return declarations(n.declarationList, unsupported);
-    if (ts.isExpressionStatement(n)) {
-      const e = unwrap(n.expression);
-      if (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.CommaToken) {
-        return [...stmt(ts.factory.createExpressionStatement(e.left), unsupported), ...stmt(ts.factory.createExpressionStatement(e.right), unsupported)];
-      }
-      const assign = assignmentStmt(e, unsupported);
-      return [assign || {s: 'expr', line, value: expr(e, unsupported)}];
-    }
+    if (ts.isExpressionStatement(n)) return expressionStatements(n.expression, unsupported);
     if (ts.isIfStatement(n)) return [{s: 'if', line, test: expr(n.expression, unsupported),
       then: stmt(n.thenStatement, unsupported), else: n.elseStatement ? stmt(n.elseStatement, unsupported) : []}];
     if (ts.isForStatement(n)) {
       const init = !n.initializer ? [] : ts.isVariableDeclarationList(n.initializer) ? declarations(n.initializer, unsupported)
-        : [assignmentStmt(unwrap(n.initializer), unsupported) || {s: 'expr', line, value: expr(n.initializer, unsupported)}];
-      let update = [];
-      if (n.incrementor) {
-        const inc = unwrap(n.incrementor);
-        const parts = ts.isBinaryExpression(inc) && inc.operatorToken.kind === ts.SyntaxKind.CommaToken ? [inc.left, inc.right] : [inc];
-        update = parts.map(p => assignmentStmt(unwrap(p), unsupported) || {s: 'expr', line, value: expr(p, unsupported)});
-      }
+        : expressionStatements(n.initializer, unsupported);
+      const update = n.incrementor ? expressionStatements(n.incrementor, unsupported) : [];
       return [...init, {s: 'while', line, test: n.condition ? expr(n.condition, unsupported) : {k: 'const', line, value: true, type: 'bool'},
         body: stmt(n.statement, unsupported), update, else: []}];
     }

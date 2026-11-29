@@ -1257,6 +1257,9 @@ class Analyzer:
         if k == "binop":
             lc, lv = self.expr(node.get("left"))
             rc, rv = self.expr(node.get("right"))
+            if node.get("op") == ",":
+                # JS/TS sequence: both operands execute, the value is the last one.
+                return add(lc, rc), rv
             return add(lc, rc, self.binop_cost(node.get("op"), lv, rv, line)), self.binop_val(node.get("op"), lv, rv, line, node=node)
         if k == "unop":
             cost, val = self.expr(node.get("operand"))
