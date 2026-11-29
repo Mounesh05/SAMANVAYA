@@ -171,9 +171,14 @@ def test_disclosed_environment_skips_do_not_make_static_evidence_partial():
 
 
 def test_comparison_reasons():
-    ok = {"quality_analysis_status": "partial", "finding_changes": {"status": "available"},
-          "quality_comparison": {"base_status": "partial", "head_status": "available"}}
+    ok = {"quality_analysis_status": "available", "finding_changes": {"status": "available"},
+          "quality_comparison": {"base_status": "available", "head_status": "available"}}
     assert static_reasons_for_comparison(ok) == []
+    partial = {**ok, "quality_analysis_status": "partial",
+               "quality_comparison": {"base_status": "partial", "head_status": "partial", "delta": 0}}
+    reasons = static_reasons_for_comparison(partial)
+    assert report_state(reasons, completed()) == (
+        "partial", ["base_revision_partially_measured", "head_revision_partially_measured"])
     withheld = {**ok, "finding_changes": {"status": "unavailable", "reason": "partial_evidence"},
                 "quality_comparison": {"base_status": "failed", "head_status": "available"}}
     assert static_reasons_for_comparison(withheld) == ["comparison_partial:partial_evidence", "base_revision_not_measured"]

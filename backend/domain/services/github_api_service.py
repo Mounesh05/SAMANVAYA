@@ -245,6 +245,8 @@ class GitHubAPIService:
                     raise ValueError("Exact regular-file tree required")
                 regular = {entry["path"]: entry for entry in tree.get("tree", [])
                            if entry.get("type") == "blob" and entry.get("mode") in {"100644", "100755"}}
+                diagnostics.extend({"path": path, "kind": "requested_source_not_regular"}
+                                   for path in dict.fromkeys(paths) if path not in regular)
                 if include_quality_context:
                     paths.extend(path for path in regular if safe_relative_path(path)
                                  and path.rsplit("/", 1)[-1] in QUALITY_CONTEXT_MANIFESTS)

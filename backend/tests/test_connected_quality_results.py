@@ -27,6 +27,20 @@ async def test_fetch_by_git_tree_id_and_verify_contents_at_commit():
     api.client.get_source_tree.assert_awaited_once_with("o","r",tree_id)
     api.client.get_file.assert_awaited_once_with("o","r","a.py",ref=revision)
 
+    api.client.get_source_tree.return_value["tree"].append(
+        {"mode": "120000", "type": "blob", "path": "link.py", "sha": "c" * 40})
+    api.client.get_file.reset_mock()
+    sources, diagnostics = await api.fetch_analysis_sources(
+        "o", "r", [{"filename": "a.py"}, {"filename": "missing.py"}, {"filename": "link.py"},
+                   {"filename": "deleted.py", "status": "removed"}], revision, True, True)
+    assert sources == {"a.py": "print(1)"}
+    assert diagnostics == [
+        {"path": "missing.py", "kind": "requested_source_not_regular"},
+        {"path": "link.py", "kind": "requested_source_not_regular"},
+    ]
+    api.client.get_file.assert_awaited_once_with("o", "r", "a.py", ref=revision)
+
+
 
 @pytest.mark.anyio
 async def test_lizard_reads_ccn_instead_of_tokens_and_respects_quoted_commas(monkeypatch):

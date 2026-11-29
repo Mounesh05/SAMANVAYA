@@ -187,8 +187,11 @@ def static_reasons_for_comparison(summary):
     if changes.get("status") != "available":
         reasons.append("comparison_partial:" + str(changes.get("reason") or "unknown"))
     for side in ("base", "head"):
-        if (summary.get("quality_comparison") or {}).get(side + "_status") in ("failed", "unsupported", None):
+        side_status = (summary.get("quality_comparison") or {}).get(side + "_status")
+        if side_status in ("failed", "unsupported", None):
             reasons.append(f"{side}_revision_not_measured")
+        elif side_status == "partial":
+            reasons.append(f"{side}_revision_partially_measured")
     return reasons
 
 
