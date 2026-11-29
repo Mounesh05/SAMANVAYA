@@ -108,7 +108,7 @@ export function AIInterpretation({ ai, runId, attempts }) {
             {advisory.suggestions.map((item) => <li key={item.finding_id} style={{ marginBottom: '0.5rem' }}>
               <div>{item.action}</div>
               <div style={{ color: 'var(--text-muted)', fontSize: '0.8125rem' }}>
-                Finding <code>{item.finding_id}</code>: {item.why}
+                {item.kind === 'dependency' ? 'Dependency advisory' : <>Finding <code>{item.finding_id}</code></>}: {item.why}
               </div>
             </li>)}
           </ol>

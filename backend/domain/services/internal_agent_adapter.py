@@ -179,12 +179,12 @@ def grounded_interpretation(interpretation, evidence):
     static = evidence.get("static_analysis") or {}
     findings = static.get("findings") or []
     result = dict(interpretation)
-    if not findings:
+    if not findings and not evidence.get("dependency_advisories"):
         from domain.services.quality_advisory import server_summary
         result.update(analysis=server_summary(evidence, findings), recommendations=[], critical_issues=[],
                       grounding="contextual_diagnostics" if static.get("contextual_diagnostics") else "no_findings")
     else:
-        result["grounding"] = "cited_findings"
+        result["grounding"] = "cited_findings" if findings else "cited_dependency_advisories"
         for field in ("recommendations", "critical_issues"):
             result[field] = [str(text)[:MAX_AI_POINT_CHARS] for text in (result.get(field) or [])[:MAX_AI_POINTS]]
     result["evidence_basis"] = evidence_basis(evidence)

@@ -293,6 +293,19 @@ async def test_import_of_actual_merge_commit_and_legacy_provenance_refresh(impor
     assert refreshed['artifact_provenance']['workflow_conclusion'] == 'success'
 
 
+@pytest.mark.parametrize("versions,complete", [
+    ({"example-lib": "1.2.3"}, True), ({"example-lib": "1.2.2"}, False), ({}, False), (None, False),
+])
+def test_pip_audit_checks_the_pinned_manifest_inventory(versions, complete):
+    from domain.services.code_quality_service import _pip_audit_covers_inputs
+
+    path = "nested/requirements.txt"
+    assert _pip_audit_covers_inputs(
+        {"manifests": {path: "digest"}, "audited_versions": versions},
+        {path: "# pinned\nExample_Lib==1.2.3  # comment\n"},
+    ) is complete
+
+
 @pytest.mark.skipif(os.getenv("SAMANVAYA_TASKFLOW_LIVE_CI") != "1", reason="Opt-in read-only TaskFlow and disposable MongoDB")
 @pytest.mark.parametrize("number,run_id,expected_sha,artifact_id", [
     (4, 44521183772, "8ad02ac50587c6bb668dc480ae68efdc9f411b68", 14527743600),

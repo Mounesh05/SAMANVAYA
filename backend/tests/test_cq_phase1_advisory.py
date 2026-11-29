@@ -86,6 +86,31 @@ def test_clean_measured_scope_has_no_suggestions_and_states_its_limits():
     assert advisory["limitations"] == ["Test coverage was not measured.", "Dependency vulnerabilities were not checked."]
 
 
+def test_trusted_dependency_advisories_ground_recommendations_without_static_findings():
+    from agents.code_agent import _build_evidence_text
+    from domain.services.quality_interpretation import build_request
+    from intelligence.evidence.models import CodeQualityEvidence
+
+    evidence = CodeQualityEvidence(repository_id="P", primary_language="python", files_analyzed=1)
+    evidence.security.dependency_vulnerabilities = [{
+        "package": "example", "id": "PYSEC-2026-123", "version": "1.2.3", "severity": "high",
+    }]
+    def package():
+        return build_request("P", "a" * 40, evidence, [], {"quality_score": 90})["package"]
+
+    assert package()["dependency_advisories"] == []
+    evidence.security.dependency_advisory_provenance = {"report_sha256": "b" * 64}
+    request = package()
+    assert "[dependency:1] example, observed versions ['1.2.3']" in _build_evidence_text(request, {})
+    result = internal_agent_adapter.grounded_interpretation(completed(recommendations=[
+        "[dependency:9]", "[dependency:1] Upgrade to 9.9.9.", "[dependency:1]",
+    ]), request)
+    suggestion, = result["advisory"]["suggestions"]
+    assert suggestion["kind"] == "dependency"
+    assert "PYSEC-2026-123" in suggestion["why"]
+    assert "9.9.9" not in suggestion["action"]
+
+
 def test_contextual_only_analysis_keeps_count_through_prompt_and_public_result():
     from agents.code_agent import _build_evidence_text
     from domain.services.quality_interpretation import build_request

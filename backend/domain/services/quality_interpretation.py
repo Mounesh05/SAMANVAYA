@@ -42,6 +42,10 @@ def build_request(project_id, commit_sha, evidence, findings, result, comparison
         complexity = evidence.complexity.model_dump(mode="json")
     coverage = evidence.testing.coverage_provenance or {}
     advisories = evidence.security.dependency_advisory_provenance
+    dependencies = sorted(
+        evidence.security.dependency_vulnerabilities if advisories else [],
+        key=lambda item: (SEVERITY_ORDER.get(item.get("severity"), 5), item["package"]),
+    )
     package = {"files_analyzed": evidence.files_analyzed,
                "static_analysis": {"findings": observations, "total_findings": len(findings),
                                    "actionable_findings": len(observed), "contextual_diagnostics": contextual,
@@ -53,6 +57,14 @@ def build_request(project_id, commit_sha, evidence, findings, result, comparison
                "dependency_audit": dependency_audit({"tools_skipped": evidence.tools_skipped,
                                                      "tools_executed": evidence.tools_executed}),
                "dependency_advisory_count": len(evidence.security.dependency_vulnerabilities) if advisories else None,
+               "dependency_advisories": [
+                   {"ref": f"dependency:{index}", "package": item["package"],
+                    "ids": (item.get("advisory_ids") or [item.get("id")])[:5],
+                    "versions": sorted({v["version"] for v in item.get("installations", [])}
+                                       or ({item["version"]} if item.get("version") else set()))[:5],
+                    "severity": item.get("severity"), "direct": item.get("direct")}
+                   for index, item in enumerate(dependencies[:MAX_OBSERVATIONS], 1)
+               ],
                "omitted_findings": max(0, len(observed) - len(observations)),
                "quality_score": result.get("quality_score"), "risk_score": result.get("risk_score")}
     if evidence.testing.test_count_provenance:

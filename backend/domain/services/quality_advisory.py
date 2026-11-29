@@ -134,9 +134,26 @@ def advisory_v1(interpretation, evidence):
         return None
     findings = [f for f in ((evidence.get("static_analysis") or {}).get("findings") or []) if isinstance(f, dict)]
     by_citation = {_citation(f): f for f in findings if f.get("id")}
+    dependencies = {f"[{entry['ref']}]": entry for entry in evidence.get("dependency_advisories", [])}
     suggestions, used, rejected = [], set(), 0
     for text in [*(interpretation.get("critical_issues") or []), *(interpretation.get("recommendations") or [])]:
-        text = str(text)
+        text = str(text).strip()
+        if text in dependencies:
+            item = dependencies[text]
+            ref = item["ref"]
+            if ref in used:
+                rejected += 1
+                continue
+            used.add(ref)
+            identifiers = ", ".join(identifier for identifier in item["ids"] if identifier)
+            suggestions.append({
+                "finding_id": ref, "kind": "dependency",
+                "why": f"{item['package']} has published advisories {identifiers}."[:MAX_WHY],
+                "action": "Review the cited advisories for a fixed version, update the dependency and lockfile, and rerun the audit.",
+            })
+            if len(suggestions) == MAX_SUGGESTIONS:
+                break
+            continue
         cited = [c for c in by_citation if c in text]
         if len(cited) != 1:
             rejected += 1

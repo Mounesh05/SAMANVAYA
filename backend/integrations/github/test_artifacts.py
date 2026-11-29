@@ -158,13 +158,14 @@ def _native_advisories(entries):
             raise ValueError("Incomplete Python dependency audit")
         if any(manifest.rsplit("/", 1)[-1] not in {"requirements.txt", "requirements-dev.txt"} for manifest in manifests):
             raise ValueError("Unexpected Python audit inputs")
-        packages, findings = set(), []
+        from packaging.utils import canonicalize_name
+        packages, findings = {}, []
         for item in dependencies:
             package, version, vulns = item.get("name"), item.get("version"), item.get("vulns")
             if (item.get("skip_reason") or not _package_token(package) or not _package_token(version)
-                    or not isinstance(vulns, list) or package.casefold() in packages):
+                    or not isinstance(vulns, list) or canonicalize_name(package) in packages):
                 raise ValueError("Incomplete or duplicate Python dependency record")
-            packages.add(package.casefold())
+            packages[canonicalize_name(package)] = version
             seen = set()
             for vuln in vulns:
                 identifier = vuln.get("id")
@@ -223,8 +224,11 @@ def _native_advisories(entries):
             finding["advisory_ids"] = sorted(ids)
     if len(findings) > 500:
         raise ValueError("Too many dependency advisory findings")
-    return {"manifests": manifests, "findings": findings, "tool": tool, "report_path": path, "report_sha256": sha,
-            "audit_metadata_sha256": entries["quality-evidence.json"][2]}
+    result = {"manifests": manifests, "findings": findings, "tool": tool, "report_path": path, "report_sha256": sha,
+              "audit_metadata_sha256": entries["quality-evidence.json"][2]}
+    if tool == "pip-audit":
+        result["audited_versions"] = packages
+    return result
 
 
 def _package_token(value):

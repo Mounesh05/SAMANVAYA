@@ -256,6 +256,32 @@ async def attach_imported_test_counts(evidence, collection, scope, required, ver
         evidence.supply_metric("pytest")
 
 
+def _pip_audit_covers_inputs(report, sources):
+    from packaging.requirements import InvalidRequirement, Requirement
+    from packaging.utils import canonicalize_name
+    from packaging.version import InvalidVersion, Version
+
+    audited = report.get("audited_versions")
+    if not isinstance(audited, dict):
+        return False
+    try:
+        for path in report["manifests"]:
+            for line in sources[path].splitlines():
+                entry = re.split(r"\s+#", line.strip(), maxsplit=1)[0]
+                if not entry or entry.startswith("#"):
+                    continue
+                requirement = Requirement(entry)
+                # The workflow target environment and direct URL identity are not recorded.
+                if requirement.marker or requirement.url:
+                    return False
+                version = Version(audited[canonicalize_name(requirement.name)])
+                if not requirement.specifier.contains(version, prereleases=True):
+                    return False
+    except (InvalidRequirement, InvalidVersion, KeyError, TypeError):
+        return False
+    return True
+
+
 async def attach_imported_advisories(evidence, collection, scope, manifests, verified, sources):
     rows = await collection.find(
         {**scope, "$or": [{"quality_dependency_report": {"$exists": True}},
@@ -272,6 +298,8 @@ async def attach_imported_advisories(evidence, collection, scope, manifests, ver
         for report in reports:
             claimed = report.get("manifests") or {}
             if not claimed or any(manifests.get(path) != digest for path, digest in claimed.items()):
+                continue
+            if report.get("tool") == "pip-audit" and not _pip_audit_covers_inputs(report, sources):
                 continue
             if not await verified(report):
                 continue
