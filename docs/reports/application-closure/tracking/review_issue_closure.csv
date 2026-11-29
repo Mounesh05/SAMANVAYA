@@ -1,17 +1,17 @@
 issue_id,historical_area,historical_issue,verification_status,implementation_resolution,mapped_checks,evidence,candidate_sha,remaining_limitations
-I-01,rules.py,Finite algorithm-specific pattern registry,NOT_RUN,,,,,
-I-02,python_extractor.py,Method-name/syntax-specific facts,NOT_RUN,,,,,
+I-01,rules.py,Finite algorithm-specific pattern registry,NOT_RUN,Shared IR cost path remains separate from discovery hypotheses.,SEM-01,ARCHITECTURE_QUALIFICATION.md,,Audit eligibility callers for catalogue-dependent gating.
+I-02,python_extractor.py,Method-name/syntax-specific facts,NOT_RUN,Recognized type or resolved user-method body supplies the cost model.,SEM-04,ARCHITECTURE_QUALIFICATION.md,,Run held-out method shadowing and dynamic dispatch checks.
 I-03,Static analysis,AST observations do not establish runtime semantics,NOT_RUN,Abstain on size-changing effects on the active iterator.,SEM-03,EVD-AC-028,e5d795c0b59777bd6af7fa395ad7a780ce510023,Full semantic verification remains open.
 I-04,Call graph,Lexical candidate resolution is not runtime resolution,NOT_RUN,Propagate active iteration effects through resolved local calls.,SEM-04,EVD-AC-028,e5d795c0b59777bd6af7fa395ad7a780ce510023,Unresolved dynamic dispatch remains open.
-I-05,Custom data structures,Custom methods not understood from implementation generically,NOT_RUN,,,,,
+I-05,Custom data structures,Custom methods not understood from implementation generically,NOT_RUN,Resolved local bodies carry receiver and argument identities.,SEM-04,ARCHITECTURE_QUALIFICATION.md,,Verify custom stateful containers and unresolved behavior models.
 I-06,Complexity,"Incomplete loop, recursion, amortized and library-cost reasoning",NOT_RUN,Retain independent scalar magnitudes and withhold bounds on self-mutating iteration.,SEM-03; SEM-05; SEM-08,EVD-AC-022; EVD-AC-028,e5d795c0b59777bd6af7fa395ad7a780ce510023,"Full loop, recurrence, amortized and library-cost review remains open."
-I-07,Complexity,Unnecessary n term in two observed complexity outputs,NOT_RUN,,,,,
-I-08,Recursion,Potentially overconfident decrease classification,NOT_RUN,,,,,
-I-09,Contracts,Purpose inference is not correctness verification,NOT_RUN,,,,,
-I-10,Benchmarking,Discovery does not automatically make functions benchmarkable,NOT_RUN,,,,,
-I-11,Repository scale,Fixed file/source/function/report bounds can truncate context,NOT_RUN,,,,,
-I-12,Languages,No sufficiently enforced common semantic representation,NOT_RUN,,,,,
+I-07,Complexity,Unnecessary n term in two observed complexity outputs,PASS,The historical scheduler fixtures and four shared-IR variants confirm the cost terms from work performed.,SEM-05,EVD-AC-038; ARCHITECTURE_QUALIFICATION.md,95ad9bcdf1fe4eee756d373a75c376c40ca27725,The expressed repeated sorting cost is an upper bound.
+I-08,Recursion,Potentially overconfident decrease classification,NOT_RUN,Unsupported recurrence progress yields an unknown bound.,AL-07; SEM-08,ARCHITECTURE_QUALIFICATION.md,,Check the historical case and all reaching recursive branch guards.
+I-09,Contracts,Purpose inference is not correctness verification,NOT_RUN,Publish distinct inferred purpose and approved worker-compatible contract states.,AL-13; AL-17,EVD-AC-034; ARCHITECTURE_QUALIFICATION.md,,Correlated live contract approval and independent oracle trace remains open.
+I-10,Benchmarking,Discovery does not automatically make functions benchmarkable,NOT_RUN,Gate worker execution and suitability on benchmark contract and compatibility.,AL-17; AL2-LIVE-01,EVD-AC-034; ARCHITECTURE_QUALIFICATION.md,,Run the repository-to-report workflow with approved exact inputs.
+I-11,Repository scale,Fixed file/source/function/report bounds can truncate context,NOT_RUN,Source and function bounds have explicit result accounting.,AL-11; SEM-07,ARCHITECTURE_QUALIFICATION.md,,Check bounded large repository and incremental versus clean replay.
+I-12,Languages,No sufficiently enforced common semantic representation,NOT_RUN,Python and Node lower into the shared versioned semantic IR.,SEM-02,ARCHITECTURE_QUALIFICATION.md,,Complete independent IR and control flow conformance proof.
 I-13,Frontend CI,Vitest exit 1; JSDOM navigation error logged,NOT_RUN,The CSV test now asserts the browser download request instead of invoking the JSDOM anchor navigation path.,,EVD-AC-014,f1f9a572759f0dd7370ef250de5aaca367f8e8e4,The historical full-suite BugsPage failures did not reproduce. Historical CI cause is not established.
 I-14,Serialization,confidence='none' emitted where tests expect absent field,NOT_RUN,Mounted PR history API maps legacy none confidence to JSON null while preserving stored evidence and recognized confidence values.,SEM-09; AL-10,EVD-AC-011,7c1fc861db2318e7ee05c1b0d63947e221ef1664,Historical CI reproduction and additional consumer audit remain open.
-I-15,Diagnostics,JUnit report uploads returned HTTP 404,NOT_RUN,,,,,
-I-16,Security,Source extraction must never execute untrusted code,NOT_RUN,,,,,
+I-15,Diagnostics,JUnit report uploads returned HTTP 404,NOT_RUN,Publish JUnit as an attempt-bound Actions artifact and surface configured upload failures.,SEM-11,ARCHITECTURE_QUALIFICATION.md,1d362b5369282633338f7c72f27bac02ee8f65c9,Hosted artifact ID and downloaded digest unverified.
+I-16,Security,Source extraction must never execute untrusted code,NOT_RUN,Static lowering and approved isolated worker execution are separate paths.,AL2-SAFE-03; APP-42,EVD-AC-036; ARCHITECTURE_QUALIFICATION.md,94a52a7787ef58bcb7e3208f7ab516d5e092a7ff,Complete original host and worker negative controls and outgoing evidence audit.

@@ -48,7 +48,7 @@ CQ-40,1,S,P0,Host context boundary,client-supplied paths/source map/tenant,serve
 CQ-41,1,S,P1,Deferred languages,Java/C/C++ only and mixed scope,clearly deferred; adapters preserved; no toolchain expansion,NOT_RUN,,,,,
 CQ-42,1,S,P1,Mixed language worker,"Python, JSX, TSX and excluded paths",per-language tool evidence and omissions truthful,NOT_RUN,,,,,
 CQ-43,1,S,P1,False positives JS context,"queueMicrotask, configured ESLint rules",match standalone equivalent config; no false claims,NOT_RUN,,,,,
-CQ-44,1,S,P0,CI evidence identity,missing/stale/wrong-revision coverage,no guessed data; authorized exact report only,NOT_RUN,Controlled exact matches and wrong revision/tenant/scope negatives exercised in the quality service.,EVD-AC-030,1d362b5369282633338f7c72f27bac02ee8f65c9,,Hosted importer-to-report proof remains open.
+CQ-44,1,S,P0,CI evidence identity,missing/stale/wrong-revision coverage,no guessed data; authorized exact report only,PASS,Trusted artifact bytes attach exact metrics and a newer observed attempt or wrong scope preserves partial status.,EVD-AC-037,3c8e78c6f1f2ddfd36acb985d0834fcc6984eeb3,,Hosted correlated proof is covered by CQ-52.
 CQ-45,1,S,P1,UI hierarchy,real run with 50+ functions,findings visible first; algorithm discovery not default dump,NOT_RUN,,,,,
 CQ-46,1,S,P0,UI AI states,pending/unavailable/retry/completed,"accurate composite status, no opt-out, accessible controls",NOT_RUN,,,,,
 CQ-47,1,S,P1,UI PR and legacy,"PR parent, old run, purpose-only run","correct score basis, no fake AI backfill, discovery distinct",NOT_RUN,,,,,
