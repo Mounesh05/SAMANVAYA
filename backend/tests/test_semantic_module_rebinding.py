@@ -126,3 +126,38 @@ def subject(xs):
 '''
     record = semantic.analyze(semantic.lower(source, 'sample.py', 'python'), 'subject')
     assert record['time_complexity'] == 'O(n)'
+
+
+@pytest.mark.parametrize('declaration', [
+    'def setup(arg=(helper := external)): pass',
+    'def setup(*, arg=(helper := external)): pass',
+    'def setup(arg: (helper := external)): pass',
+    '@(helper := external)\ndef setup(): pass',
+    'class Setup((helper := external)): pass',
+    'class Setup(metaclass=(helper := external)): pass',
+    'setup = lambda arg=(helper := external): None',
+])
+def test_definition_time_expression_can_rebind_global_callable(declaration):
+    source = 'def helper(xs): return 0\n' + declaration + '\ndef subject(xs): return helper(xs)\n'
+    record = semantic.analyze(semantic.lower(source, 'sample.py', 'python'), 'subject')
+    assert record['time_complexity'] is None
+
+
+def test_definition_time_expression_can_rebind_nested_callable():
+    source = '''def subject(xs):
+    def helper(xs): return 0
+    def setup(arg=(helper := external)): pass
+    return helper(xs)
+'''
+    record = semantic.analyze(semantic.lower(source, 'sample.py', 'python'), 'subject')
+    assert record['time_complexity'] is None
+
+
+def test_deferred_lambda_body_does_not_rebind_enclosing_callable():
+    source = '''def helper(xs):
+    for x in xs: pass
+setup = lambda: (helper := external)
+def subject(xs): return helper(xs)
+'''
+    record = semantic.analyze(semantic.lower(source, 'sample.py', 'python'), 'subject')
+    assert record['time_complexity'] == 'O(n)'

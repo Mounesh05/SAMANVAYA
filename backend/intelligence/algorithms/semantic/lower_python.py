@@ -232,10 +232,24 @@ def _module_statement_bindings(statement):
     names, pending = set(), [statement]
     while pending:
         node = pending.pop()
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             names.add(node.name)
+            # The body has its own scope, but defaults, decorators and
+            # annotations can bind names in the enclosing scope. Include
+            # annotations conservatively even when evaluation is deferred.
+            pending.extend([node.args, *node.decorator_list])
+            if node.returns is not None:
+                pending.append(node.returns)
+            continue
+        if isinstance(node, ast.ClassDef):
+            names.add(node.name)
+            # Class headers and decorators execute in the enclosing scope;
+            # the class body has separate namespace rules.
+            pending.extend([*node.bases, *node.keywords, *node.decorator_list])
             continue
         if isinstance(node, ast.Lambda):
+            # Defaults execute at definition time, unlike the lambda body.
+            pending.append(node.args)
             continue
         if isinstance(node, ast.comprehension):
             # Comprehension iteration targets belong to the implicit inner
