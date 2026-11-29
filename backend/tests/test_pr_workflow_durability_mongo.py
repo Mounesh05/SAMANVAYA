@@ -182,8 +182,10 @@ async def test_actual_ollama_durable_graph_all_five(real, monkeypatch):
     manual.code_specialist = code_specialist
     manual.qa_specialist = qa_specialist
     request = workflow_tests.ManualPRRequest(project_id="P1", pr_number=7)
+    manual.resolver.api.client.get_pull_request.return_value["state"] = "open"
     scope = (await manual.resolver.resolve({"employee_id": "A"}, request)).scope
-    _, _ = await seed_algorithm_evidence(db, scope, "O1")
+    await seed_algorithm_evidence(db, scope, "O1")
+    assert await manual.resolver.algorithm_facts(scope)
     await add_qa(db, organization_id="O1", artifact_provenance={
         "repository": "owner/repo", "commit_sha": scope.head_sha, "revision_kind": "pr_head",
         "workflow_run_id": 123, "run_attempt": 1, "artifact_id": 456, "artifact_sha256": "c" * 64,
@@ -206,8 +208,11 @@ async def test_actual_ollama_durable_graph_all_five(real, monkeypatch):
     started = perf_counter()
     await service.execute(job["job_id"])
     row = await service.get(job["job_id"], {"employee_id": "A"})
+    report = row.get("report") or {}
     print({"model": manual.model_name, "seconds": round(perf_counter() - started, 2),
-           "status": row["status"], "steps": row["step_results"], "analysis_status": row.get("analysis_status")})
+           "status": row["status"], "attempts": row["attempts"], "analysis_status": row.get("analysis_status"),
+           "outcomes": [(item["specialist"], item["status"], item["error_code"]) for item in report.get("outcomes", [])],
+           "claims": [(item["specialist"], item["assertion_status"]) for item in report.get("claims", [])]})
     assert row["status"] == "FINALIZED"
     outcomes = row["report"]["outcomes"]
     assert [item["specialist"] for item in outcomes] == [
