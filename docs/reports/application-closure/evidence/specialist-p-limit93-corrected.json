@@ -1,0 +1,26 @@
+{
+  "revisions": {
+    "base": "7d14b3f04aa990f621a853e24e2a4b796baf1ec9",
+    "head": "f810fd818570935a47a5169d27373ce4e80141b2"
+  },
+  "comparison": {
+    "run_id": "PRQ-6B398B3DAE8DE9FF44433683",
+    "status": "completed",
+    "ai_status": "completed",
+    "report_status": "partial",
+    "report_incomplete_reasons": [
+      "base_revision_partially_measured",
+      "head_revision_partially_measured"
+    ],
+    "quality_analysis_status": "partial",
+    "quality_comparison": {
+      "base_score": 95,
+      "head_score": 95,
+      "delta": 0,
+      "delta_withheld_reason": null,
+      "policy_digest": "policy-dc41473c463a0352",
+      "base_status": "partial",
+      "head_status": "partial"
+    }
+  }
+}
