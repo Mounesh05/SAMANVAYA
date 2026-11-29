@@ -100,6 +100,16 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); client?.clear(); });
 
+it('limits a numeric comparison to the scope both partial revisions measured', async () => {
+  codeQualityApi.getRun.mockResolvedValue({
+    run_id: 'fixture', status: 'completed', kind: 'pr_quality_comparison', quality_analysis_status: 'partial',
+    quality_score: 95, quality_comparison: { delta: 0, base_status: 'partial', head_status: 'partial' },
+  });
+  show();
+  expect(await screen.findByText('Quality score change: 0')).toBeInTheDocument();
+  expect(screen.getByText(/only the tools and metrics measured on both revisions/)).toBeInTheDocument();
+});
+
 it('does not present discovery-only snapshots as clean quality analysis', async () => {
   codeQualityApi.getRun.mockResolvedValue({ run_id: 'fixture', status: 'completed', analysis_level: 'purpose_discovery', language: 'python' });
   show();

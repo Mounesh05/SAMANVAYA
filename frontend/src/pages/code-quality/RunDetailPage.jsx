@@ -183,6 +183,7 @@ const SIDE_STATUS = { available: 'fully measured', partial: 'measured with gaps 
 
 function RevisionComparison({ run, navigate }) {
   const comparison = run.quality_comparison;
+  const partialDelta = comparison.delta != null && [comparison.base_status, comparison.head_status].includes('partial');
   return (
     <Card title="Revision comparison" style={{ marginBottom: 24 }}>
       {Object.entries(run.child_run_ids || {}).map(([side, id]) => <p key={id}>
@@ -194,6 +195,7 @@ function RevisionComparison({ run, navigate }) {
       <p>Quality score change: {comparison.delta ?? 'Not comparable'}
         {comparison.delta == null && WITHHELD_REASONS[comparison.delta_withheld_reason]
           ? ` (${WITHHELD_REASONS[comparison.delta_withheld_reason]})` : ''}</p>
+      {partialDelta && <p>This change covers only the tools and metrics measured on both revisions. Open each revision to see the gaps.</p>}
       {run.dependency_audit && Object.entries(run.dependency_audit).map(([side, status]) =>
         <p key={side}>Dependency vulnerabilities ({side}): {dependencyAuditLabel(status)}</p>)}
     </Card>
