@@ -158,3 +158,31 @@ def test_unresolved_call_cannot_be_assumed_read_only_for_iteration_alias(languag
     assert result["time_complexity"] is None
     assert result["space_complexity"] is None and result["output_space"] is None
     assert any("unresolved call may change" in reason for reason in result["unknown_reasons"])
+
+
+@pytest.mark.parametrize("drain,expected_power", [
+    ("ordered.append(heapq.heappop(remaining))", 1),
+    ("remaining.sort()\n        ordered.append(remaining.pop(0))", 2),
+])
+@pytest.mark.parametrize("independent_scan", [False, True])
+def test_historical_scheduler_bounds_only_contain_executed_dimensions(drain, expected_power, independent_scan):
+    # Copying/heapifying m elements is dominated by heap draining. Repeated sorting
+    # sums the per-iteration upper bound k log k over k=m..1. An independent scan
+    # has no dominance relation with either operation over the second collection.
+    source = f"""import heapq
+def schedule(extra: list, tasks: list):
+    {"for item in extra: pass" if independent_scan else "pass"}
+    remaining = list(tasks)
+    {"heapq.heapify(remaining)" if expected_power == 1 else "pass"}
+    ordered = []
+    while remaining:
+        {drain}
+    return ordered
+"""
+    record = semantic.analyze(semantic.lower(source, "input.py", "python"), "schedule")
+    terms = {tuple((label, poly, log) for label, base, poly, log in term)
+             for term in record["canonical"]["time"]}
+    expected = {(("number of elements in parameter 'tasks'", expected_power, 1),)}
+    if independent_scan:
+        expected.add((("number of elements in parameter 'extra'", 1, 0),))
+    assert terms == expected
