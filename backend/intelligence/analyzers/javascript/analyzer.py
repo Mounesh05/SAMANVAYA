@@ -262,14 +262,14 @@ class JavaScriptAnalyzer(BaseAnalyzer):
     async def _npm_audit(
         self, repo_path: str, evidence: CodeQualityEvidence, offline: bool = False
     ) -> List[Dict]:
-        pkg_json = Path(repo_path) / "package.json"
-        if not pkg_json.exists():
-            self._degrade_quality(evidence, "security", "npm-audit:package-manifest-unavailable", penalty=0.05)
-            return []
         if offline:
             # v4 DEF-V4-028: the isolated worker has no network, so the advisory
             # registry is unreachable. Recorded as for Python, not as a tool failure.
             self._degrade_quality(evidence, "security", "dependency-advisories-offline", penalty=0.05)
+            return []
+        pkg_json = Path(repo_path) / "package.json"
+        if not pkg_json.exists():
+            self._degrade_quality(evidence, "security", "npm-audit:package-manifest-unavailable", penalty=0.05)
             return []
 
         result = await _run(["npm", "audit", "--json"], cwd=repo_path)

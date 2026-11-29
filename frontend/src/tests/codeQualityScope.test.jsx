@@ -182,6 +182,23 @@ it('preserves a measured zero score as distinct from unavailable', async () => {
   expect(screen.getByText('Test coverage: 0%')).toBeInTheDocument();
 });
 
+it('shows the coverage source, actual counting units and rounded aggregate', async () => {
+  codeQualityApi.getRun.mockResolvedValue({ run_id: 'fixture', status: 'completed', file_scope: 'repository',
+    testing: { coverage_percentage: 100 * 107 / 292, coverage_provenance: {
+      scope: 'repository', aggregation_method: 'count_weighted', components: [
+        { artifact_id: 1, test_suite: 'Backend', measurement_unit: 'executable_statements', covered_count: 78, measured_count: 87 },
+        { artifact_id: 2, test_suite: 'Frontend', measurement_unit: 'executable_lines', covered_count: 29, measured_count: 205 },
+      ],
+    } } });
+  show();
+  await screen.findByText('Completed');
+  fireEvent.click(screen.getByRole('tab', { name: 'Evidence' }));
+  expect(screen.getByText('Test coverage: 36.64% (whole repository)')).toBeInTheDocument();
+  const breakdown = screen.getByRole('list', { name: 'Coverage breakdown' });
+  expect(breakdown).toHaveTextContent('Backend: 78/87 executable statements');
+  expect(breakdown).toHaveTextContent('Frontend: 29/205 executable lines');
+});
+
 it('defaults to whole-repository analysis with branch selector and supports selected-files and PR comparison modes', async () => {
   codeQualityApi.startAnalysis.mockResolvedValue({});
   showHistoryPage();

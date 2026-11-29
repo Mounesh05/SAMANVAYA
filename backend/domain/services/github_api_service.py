@@ -221,6 +221,7 @@ class GitHubAPIService:
     async def fetch_analysis_sources(self, owner, repo, files, revision, include_context=False, verified_snapshot=False,
                                      *, include_quality_context=True):
         """Fetch bounded supported source at the immutable PR head, never patches."""
+        from intelligence.analyzers.base import EXCLUDED_DIRS
         from intelligence.algorithms.discovery.service import (
             MAX_FILES, MAX_SOURCE_BYTES, MAX_TOTAL_BYTES, QUALITY_CONTEXT_MANIFESTS, safe_relative_path, source_language,
         )
@@ -248,8 +249,9 @@ class GitHubAPIService:
                 diagnostics.extend({"path": path, "kind": "requested_source_not_regular"}
                                    for path in dict.fromkeys(paths) if path not in regular)
                 if include_quality_context:
-                    paths.extend(path for path in regular if safe_relative_path(path)
-                                 and path.rsplit("/", 1)[-1] in QUALITY_CONTEXT_MANIFESTS)
+                    paths.extend(path for path in sorted(regular) if safe_relative_path(path)
+                                 and path.rsplit("/", 1)[-1] in QUALITY_CONTEXT_MANIFESTS
+                                 and not EXCLUDED_DIRS.intersection(path.lower().split("/")[:-1]))
             except Exception:
                 return {}, [{"kind": "verified_regular_source_tree_unavailable"}]
         if include_context:
@@ -286,7 +288,8 @@ class GitHubAPIService:
                         git_hash = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw, usedforsecurity=False).hexdigest()  # Git blob id, not a security hash
                         if data.get("path") != path or data.get("size") != len(raw) or git_hash != regular[path].get("sha"):
                             return path, None
-                    return path, raw.decode("utf-8-sig")
+                    is_manifest = path.rsplit("/", 1)[-1] in QUALITY_CONTEXT_MANIFESTS - {"tsconfig.json"}
+                    return path, raw.decode("utf-8" if is_manifest else "utf-8-sig")
                 except Exception:
                     return path, None
         rows = await asyncio.gather(*(read(path) for path in paths[:MAX_FILES]))

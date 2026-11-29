@@ -22,6 +22,10 @@ class Settings(BaseSettings):
     RELEASE_TRUSTED_BUILD_REF: str = "main"
     RELEASE_REQUIRED_TEST_SUITES: str = ""  # Comma-separated artifact-name/JUnit-path identities.
     RELEASE_MIN_COVERAGE_PERCENT: float = Field(default=0, ge=0, le=100)
+    QUALITY_TRUSTED_WORKFLOW_PATH: str = ""
+    QUALITY_TRUSTED_WORKFLOW_SHA256: str = ""
+    QUALITY_TRUSTED_BUILD_REFS: str = ""  # Comma-separated exact push branches.
+    QUALITY_REQUIRED_TEST_SUITES: str = ""
     
     # ── Database ──────────────────────────────────────────────────
     MONGO_URI: str = "mongodb://localhost:27017"

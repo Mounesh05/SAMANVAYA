@@ -42,6 +42,13 @@ def comparable_sides(before, after, truncated=False):
         return "partial_evidence"
     if before.get("policy_digest") != after.get("policy_digest"):
         return "policy_changed"
+    def coverage_units(record):
+        testing = record.get("testing") or {}
+        provenance = testing.get("coverage_provenance") or {}
+        return {item.get("measurement_unit") for item in provenance.get("components", [])}
+
+    if coverage_units(before) != coverage_units(after):
+        return "dimensions_differ"
     if (set(before.get("tools_executed") or []) != set(after.get("tools_executed") or [])
             or set(before.get("tools_skipped") or []) != set(after.get("tools_skipped") or [])):
         return "tools_differ"
@@ -222,6 +229,7 @@ async def compare_revisions(api, project_id, owner, repo, pr, files, triggered_b
             sources, diagnostics = await api.fetch_analysis_sources(owner, repo, [{"filename": p} for p in paths],
                 revision, include_context=True, verified_snapshot=True)
             context = {"project_id": project_id, "organization_id": org, "pr_number": pr["number"], "commit_sha": revision,
+                       "coverage_scope": "pr_changed_files",
                        "source_files": sources, "source_diagnostics": diagnostics,
                        "source_provenance": source_provenance(project_id, repository, revision, sources, org)}
             if deep_analysis:
@@ -289,13 +297,19 @@ async def compare_revisions(api, project_id, owner, repo, pr, files, triggered_b
 
             async def interpret(measured, evidence):
                 return await interpret_comparison(measured, evidence, authority, project_id, head)
-        if interpret is not None:
-            # Advisory interpretation, stored with the final result in one write.
-            # It reads the measured summary and never changes it.
-            try:
-                summary.update(await interpret(dict(summary), head_evidence))
-            except Exception:
-                logger.exception("PR comparison interpretation could not be stored for %s", parent)
+        try:
+            interpretation = await interpret(dict(summary), head_evidence)
+            if interpretation.get("ai_status") is None:
+                raise ValueError("Missing comparison interpretation status")
+        except Exception as error:
+            from domain.services.internal_agent_adapter import failed_interpretation
+            from domain.services.quality_advisory import static_reasons_for_comparison
+            from domain.services.quality_interpretation import ai_fields
+
+            logger.warning("PR comparison interpretation failed for %s (%s)", parent, type(error).__name__)
+            interpretation = ai_fields(failed_interpretation("AGENT_ADAPTER_FAILED"), None,
+                                       static_reasons_for_comparison(summary))
+        summary.update({key: value for key, value in interpretation.items() if key.startswith(("ai_", "report_"))})
         await runs.update_one(parent_filter(), {"$set": summary, "$unset": {"quality_queue_slot": ""}})
         return {**summary, "run_id": parent, "child_run_ids": child_ids}, head_evidence
     except (Exception, asyncio.CancelledError):

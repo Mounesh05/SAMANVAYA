@@ -101,7 +101,13 @@ def _build_evidence_text(evidence: Dict[str, Any], context: Dict[str, Any]) -> s
     # Static analysis
     static = evidence.get("static_analysis", {})
     if static:
-        parts.append(f"\nStatic Analysis: {static.get('errors', 'Unknown')} errors, {static.get('warnings', 'Unknown')} warnings")
+        if "total_findings" in static:
+            parts.append(f"\nStatic analysis: {static['total_findings']} total, {static['actionable_findings']} actionable, "
+                         f"{static['contextual_diagnostics']} contextual diagnostics, {static['scoring_excluded']} excluded "
+                         "from scoring, "
+                         f"{static['omitted_from_ai']} omitted from the detailed input.")
+        else:
+            parts.append(f"\nStatic Analysis: {static.get('errors', 'Unknown')} errors, {static.get('warnings', 'Unknown')} warnings")
     
         for finding in static.get("findings", [])[:20]:
             if isinstance(finding, dict):
@@ -121,7 +127,12 @@ def _build_evidence_text(evidence: Dict[str, Any], context: Dict[str, Any]) -> s
     tests = evidence.get("tests", {})
     if tests:
         cov = tests.get("coverage", {}).get("line_coverage")
-        parts.append(f"Test Coverage: {cov}%" if cov is not None else "Test Coverage: Unknown")
+        unit = tests.get("coverage", {}).get("measurement_unit")
+        parts.append(f"Test Coverage: {cov}%" + (f" ({unit})" if unit else "") if cov is not None else "Test Coverage: Unknown")
+        if counts := tests.get("published_ci_counts"):
+            parts.append(f"Published CI counts: {counts}")
+    if evidence.get("dependency_advisory_count") is not None:
+        parts.append(f"Published dependency advisory count: {evidence['dependency_advisory_count']}.")
     if evidence.get("dependency_audit") in ("not_checked_offline", "not_checked"):
         parts.append("Dependency vulnerabilities: NOT CHECKED in this run (unknown, not passing).")
     comparison = evidence.get("pr_comparison")

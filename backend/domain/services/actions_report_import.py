@@ -2,6 +2,7 @@
 import hashlib
 import logging
 import re
+from collections import Counter
 from datetime import datetime, timezone
 
 import httpx
@@ -22,6 +23,25 @@ from repositories.project_repository import ProjectRepository
 from repositories.user_repository import UserRepository
 
 logger = logging.getLogger(__name__)
+QUALITY_BASE_SOURCE = "github_actions_quality_base"
+
+
+def quality_workflow_policy():
+    path = settings.QUALITY_TRUSTED_WORKFLOW_PATH
+    digest = settings.QUALITY_TRUSTED_WORKFLOW_SHA256
+    refs = settings.QUALITY_TRUSTED_BUILD_REFS
+    suites = settings.QUALITY_REQUIRED_TEST_SUITES
+    if not any((path, digest, refs, suites)):
+        path, digest, refs = (settings.RELEASE_TRUSTED_WORKFLOW_PATH, settings.RELEASE_TRUSTED_WORKFLOW_SHA256,
+                              settings.RELEASE_TRUSTED_BUILD_REF)
+        suites = settings.RELEASE_REQUIRED_TEST_SUITES
+    branches = {ref.strip() for ref in refs.split(",") if ref.strip()}
+    digests = tuple(dict.fromkeys(value.strip() for value in digest.split(",") if value.strip()))
+    if not (re.fullmatch(r"\.github/workflows/[A-Za-z0-9_-]+\.ya?ml", path)
+            and 0 < len(digests) <= 20 and all(re.fullmatch(r"[a-f0-9]{64}", item) for item in digests)
+            and 0 < len(branches) <= 20):
+        branches = set()
+    return path, digests, branches, {name.strip() for name in suites.split(",") if name.strip()}
 
 
 def _tenant_match(org):
@@ -52,8 +72,10 @@ def combine_coverage(coverages):
     statements = sum(c['statement_lines'] for c in coverages)
     return {'coverage_status': 'reported', 'coverage_percentage': 100 * covered / statements,
             'covered_lines': covered, 'statement_lines': statements, 'combined_from': len(coverages),
+            'covered_count': covered, 'measured_count': statements, 'aggregation_method': 'count_weighted',
             'components': [{'test_suite': c['test_suite'], 'report_path': c['report_path'],
                             'covered_lines': c['covered_lines'], 'statement_lines': c['statement_lines'],
+                            'measurement_unit': c.get('measurement_unit', 'executable_statements'),
                             'artifact_id': c['artifact_provenance']['artifact_id']} for c in coverages]}
 
 
@@ -65,7 +87,9 @@ def _report_revision(pr, repository, number, run_sha):
             and isinstance(run_sha, str) and re.fullmatch(r"[a-f0-9]{40}", run_sha)
             and run_sha == pr.get("merge_commit_sha")):
         return run_sha, base, "merge_commit"
-    raise HTTPException(409, "Workflow must match the PR head or the confirmed merged commit")
+    if run_sha == base:
+        return base, base, "pr_base"
+    raise HTTPException(409, "Workflow must match the PR head, base or the confirmed merged commit")
 
 
 class ActionsReportImporter:
@@ -114,18 +138,30 @@ class ActionsReportImporter:
             coverages = []
             advisories = []
             trusted = {}
-            if settings.RELEASE_TRUSTED_WORKFLOW_PATH and run.get("path") == settings.RELEASE_TRUSTED_WORKFLOW_PATH:
+            path, expected_digests, branches, required_suites = quality_workflow_policy()
+            trust_status = "missing_trust_configuration" if not branches else "workflow_identity_mismatch"
+            branch = run.get("head_branch")
+            if branch in branches and run.get("path") == path:
                 try:
                     repository_id = run["repository"]["id"]
                     verified, workflow_digest = await verify_trusted_run(
-                        self.client, owner, repo, repository_id, head, run_id, required_conclusion=None,
+                        self.client, owner, repo, repository_id, head, run_id,
+                        required_conclusion=None, workflow=(path, expected_digests, branch),
                     )
                     if verified["run_attempt"] == attempt and verified["conclusion"] == run["conclusion"]:
                         trusted = {item["id"]: (item["digest"], workflow_digest) for item in await artifact_inventory(
                             self.client, owner, repo, repository_id, head, verified,
+                            first_attempt_names={suite.split("/", 1)[0] for suite in required_suites
+                                                 if "/" in suite and settings.QUALITY_TRUSTED_WORKFLOW_PATH},
                         )}
+                        trust_status = "artifact_attempt_unverified"
+                    else:
+                        trust_status = "superseded_workflow_attempt"
+                except HTTPException as error:
+                    trust_status = ("workflow_digest_mismatch" if error.detail == "Pinned workflow digest mismatch"
+                                    else "workflow_provenance_unverified")
                 except (ValueError, KeyError, TypeError, httpx.HTTPError):
-                    pass
+                    trust_status = "workflow_provenance_unverified"
             for item in artifacts:
                 # Only explicitly named reports; no logs or arbitrary attachments.
                 name = item.get('name', '')
@@ -143,7 +179,8 @@ class ActionsReportImporter:
                 if len(raw) != item['size_in_bytes'] or hashlib.sha256(raw).hexdigest() != digest[7:]:
                     raise HTTPException(409, 'Artifact integrity verification failed')
                 dependency_reports = []
-                reports, coverage = parse_archive(raw, dependency_reports=dependency_reports if item["id"] in trusted else None)
+                reports, coverage = parse_archive(raw, dependency_reports=dependency_reports if item["id"] in trusted else None,
+                                                  allow_istanbul=True)
                 provenance = {'repository': repository, 'commit_sha': head, 'revision_kind': revision_kind, 'workflow_run_id': run_id,
                     'workflow_conclusion': run['conclusion'],
                     'run_attempt': attempt, 'artifact_id': item['id'], 'artifact_sha256': digest[7:],
@@ -156,12 +193,16 @@ class ActionsReportImporter:
                     provenance["trusted_workflow"] = {"path": run["path"], "sha256": workflow_digest,
                                                       "branch": run["head_branch"]}
                     advisories.extend({**report, "artifact_provenance": provenance} for report in dependency_reports)
+                provenance["quality_trust_status"] = "accepted" if "trusted_workflow" in provenance else trust_status
                 for report in reports:
                     identity = f'{project_id}|{repository}|{run_id}|{attempt}|{item["id"]}|{report["report_path"]}|{report["report_sha256"]}'
+                    if revision_kind == "pr_base":
+                        identity = "quality-base|" + identity
                     pending.append({**report, 'id': hashlib.sha256(identity.encode()).hexdigest(),
                         'project_id': project_id, 'organization_id': org, 'repository': repository,
                         'branch': run.get('head_branch') or 'unknown', 'commit_sha': head, 'pr_number': pr_number,
-                        'source': 'github_actions', 'workflow_run_id': str(run_id), 'run_attempt': attempt,
+                        'source': QUALITY_BASE_SOURCE if revision_kind == "pr_base" else 'github_actions',
+                        'workflow_run_id': str(run_id), 'run_attempt': attempt,
                         'workflow_name': run.get('name'), 'test_suite': name + '/' + report['report_path'],
                         'artifact_provenance': provenance, 'coverage_status': 'missing', 'coverage_percentage': None})
                 if coverage:
@@ -169,7 +210,10 @@ class ActionsReportImporter:
             if not pending:
                 raise HTTPException(404, 'No published JUnit test results available for this workflow')
             # CI-02: each coverage report belongs to the artifact (suite) that published it.
-            combined = combine_coverage(coverages)
+            try:
+                combined = combine_coverage(coverages)
+            except HTTPException:
+                combined = {"coverage_status": "ambiguous", "components": [public_coverage(c) for c in coverages]}
             stage = "revision_recheck"
             current = await self.client.get_workflow_run(owner, repo, run_id)
             latest = await self.client.get_pull_request(owner, repo, pr_number)
@@ -177,6 +221,11 @@ class ActionsReportImporter:
                     or current.get('status') != 'completed' or current.get('conclusion') != run['conclusion']
                     or _report_revision(latest, repository, pr_number, head) != (head, base, revision_kind)):
                 raise HTTPException(409, 'Workflow attempt or PR revision changed during import')
+            current_inventory = await self.client.get_workflow_artifacts(owner, repo, run_id)
+            if (current_inventory.get("total_count") != len(artifacts)
+                    or {artifact["id"]: artifact.get("digest") for artifact in current_inventory["artifacts"]}
+                    != {artifact["id"]: artifact.get("digest") for artifact in artifacts}):
+                raise HTTPException(409, 'Workflow artifact inventory changed during import')
             if await self.authorize(project_id, actor) != (org, owner, repo):
                 raise HTTPException(403, 'Project scope changed')
             now = datetime.now(timezone.utc).isoformat()
@@ -187,38 +236,59 @@ class ActionsReportImporter:
             async for existing in col('qa_ci_configs').find(source, {'_id': 0, 'org_id': 1, 'organization_id': 1}):
                 if any(key in existing and existing[key] != org for key in ('org_id', 'organization_id')):
                     raise HTTPException(409, 'CI source is registered to a different organization')
-            await col('qa_ci_configs').update_one({**source, **_tenant_match(org)},
-                {'$set': {'enabled': True, 'artifact_import_source': 'github_actions'},
-                 '$setOnInsert': {'org_id': org, 'artifact_import_registered_by': actor['employee_id']}},
-                upsert=True)
+            if revision_kind != "pr_base":
+                await col('qa_ci_configs').update_one({**source, **_tenant_match(org)},
+                    {'$set': {'enabled': True, 'artifact_import_source': 'github_actions'},
+                     '$setOnInsert': {'org_id': org, 'artifact_import_registered_by': actor['employee_id']}},
+                    upsert=True)
             by_suite = {c['artifact_provenance']['artifact_id']: c for c in coverages}
-            for row in pending:
+            reports_per_artifact = Counter(row["artifact_provenance"]["artifact_id"] for row in pending)
+            attached = {artifact_id for artifact_id, count in reports_per_artifact.items() if count == 1}
+            standalone = [{"reported_coverage": public_coverage(c), "quality_coverage_files": c["_file_counts"]}
+                          for artifact_id, c in by_suite.items() if artifact_id not in attached]
+            for index, row in enumerate(pending):
                 row.update(created_at=now, received_at=now)
-                own = by_suite.get(row['artifact_provenance']['artifact_id'])
-                if own or len(coverages) == 1:
-                    coverage = own or coverages[0]
-                    row['reported_coverage'] = public_coverage(coverage)
-                    row['quality_coverage_files'] = coverage['_file_counts']
-                if len(advisories) == 1:
-                    row["quality_dependency_report"] = advisories[0]
+                artifact_id = row['artifact_provenance']['artifact_id']
+                own = by_suite.get(artifact_id) if artifact_id in attached else None
+                if own:
+                    row['reported_coverage'] = public_coverage(own)
+                    row['quality_coverage_files'] = own['_file_counts']
+                    row['coverage_status'] = 'reported'
+                    row['coverage_percentage'] = own['coverage_percentage']
+                if index == 0 and standalone:
+                    row['quality_coverage_components'] = standalone
+                if index == 0 and advisories:
+                    row['quality_dependency_reports'] = advisories
                 # A later verified import may supply provenance missing from a
                 # historical report. Keep the original observation time on retry.
                 provenance = row.pop('artifact_provenance')
-                coverage_fields = {key: row.pop(key) for key in (
-                    'reported_coverage', 'quality_coverage_files', 'quality_dependency_report',
-                ) if key in row}
+                optional_fields = ('reported_coverage', 'quality_coverage_files', 'quality_dependency_report',
+                                   'quality_coverage_components', 'quality_dependency_reports')
+                coverage_fields = {key: row.pop(key) for key in (*optional_fields, 'coverage_status', 'coverage_percentage')
+                                   if key in row}
                 # CI-01: only a receipt of this project and tenant may be refreshed. A same-id
                 # row elsewhere makes the upsert hit the unique id index instead of being rewritten.
                 try:
                     await col('test_runs').update_one({'id': row['id'], 'project_id': project_id, **_tenant_match(org)},
-                        {'$set': {'artifact_provenance': provenance, **coverage_fields},
+                        {'$set': {'artifact_provenance': provenance, 'quality_import_active': True, **coverage_fields},
+                         '$unset': {key: '' for key in optional_fields if key not in coverage_fields},
                          '$setOnInsert': row}, upsert=True)
                 except DuplicateKeyError:
                     raise HTTPException(409, 'Test report receipt belongs to a different project or organization') from None
+            await col("test_runs").update_many({
+                **source, **_tenant_match(org), "commit_sha": head, "source": pending[0]["source"],
+                "workflow_run_id": str(run_id), "run_attempt": attempt,
+                "artifact_provenance.verification_scope": "GITHUB_ARTIFACT_BYTES_AT_RUN",
+                "id": {"$nin": [row["id"] for row in pending]},
+            }, {"$set": {"quality_import_active": False}})
             return {'project_id': project_id, 'repository': repository, 'pr_number': pr_number, 'commit_sha': head,
                     'workflow_run_id': run_id, 'run_attempt': attempt, 'test_run_ids': [row['id'] for row in pending],
-                    'coverage_status': 'reported' if coverages else 'missing',
+                    'revision_kind': revision_kind,
+                    'coverage_status': combined['coverage_status'] if combined else 'missing',
                     'reported_coverage': combined,
+                    'coverage_trust_statuses': sorted({coverage['artifact_provenance']['quality_trust_status']
+                                                       for coverage in coverages}),
+                    'dependency_evidence_status': 'reported' if advisories else 'no_trusted_supported_report',
                     'limitations': ['Imported counts are published CI reports, not independent correctness proof']}
         except HTTPException:
             raise

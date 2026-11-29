@@ -930,7 +930,9 @@ async def _execute_analysis(run_id, body, actor_id, pinned_revision, expected_or
                     sources, diagnostics = await github.fetch_analysis_sources(
                         owner, repo, [{"filename": p} for p in paths], revision, include_context=True, verified_snapshot=True,
                     )
-                    context.update(source_files=sources, source_diagnostics=diagnostics, commit_sha=revision)
+                    context.update(source_files=sources, source_diagnostics=diagnostics, commit_sha=revision,
+                                   coverage_scope=body.file_scope or ("pr_changed_files" if body.pr_number else "selected_files"),
+                                   coverage_scope_incomplete=bool(scope_details.get("is_truncated")))
                     from intelligence.analyzers.isolated import source_provenance
                     context["source_provenance"] = source_provenance(body.repository_id, owner + "/" + repo, revision, sources,
                                                                     context["organization_id"])

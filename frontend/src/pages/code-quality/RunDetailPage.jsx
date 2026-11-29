@@ -202,6 +202,48 @@ function RevisionComparison({ run, navigate }) {
   );
 }
 
+const COVERAGE_UNITS = {
+  executable_lines: 'executable lines',
+  executable_statements: 'executable statements',
+};
+
+const COVERAGE_GAPS = {
+  missing_trust_configuration: 'Code Quality workflow trust is not configured.',
+  workflow_identity_mismatch: 'The workflow path or branch does not match the trusted configuration.',
+  workflow_digest_mismatch: 'The workflow file digest does not match the trusted configuration.',
+  workflow_provenance_unverified: 'GitHub workflow provenance could not be verified.',
+  artifact_attempt_unverified: 'The artifact could not be linked to the current workflow attempt.',
+  imported_but_untrusted: 'The report was imported without trusted workflow provenance.',
+  revision_mismatch: 'The report provenance does not match this revision.',
+  superseded_workflow_attempt: 'A later workflow attempt superseded the imported report.',
+  ambiguous_coverage_evidence: 'Multiple reports overlap or provide competing measurements.',
+  incomplete_measurement_scope: 'The reports cover only part of the eligible application source.',
+  no_eligible_application_sources: 'This scope contains no eligible application source.',
+  no_import_for_revision: 'No coverage artifact is recorded for this exact revision.',
+  coverage_evidence_limit: 'The number of available coverage reports exceeds the evidence limit.',
+  unsuccessful_workflow: 'The workflow did not finish successfully.',
+};
+
+function CoverageEvidence({ tests }) {
+  const coverage = tests?.coverage_provenance;
+  const percentage = tests?.coverage_percentage;
+  const gaps = tests?.coverage_unavailable_reason?.split(', ') || [];
+  const scope = { repository: 'whole repository', selected_files: 'selected files', pr_changed_files: 'PR changed files' }[coverage?.scope];
+  return <>
+    <p>Test coverage: {percentage != null ? `${Number(percentage.toFixed(2))}%` : 'Not measured'}{scope ? ` (${scope})` : ''}</p>
+    {gaps.filter(gap => COVERAGE_GAPS[gap]).map(gap => <p key={gap}>{COVERAGE_GAPS[gap]}</p>)}
+    {coverage?.aggregation_method === 'count_weighted' && <p>Count-weighted across coverage reports.</p>}
+    {coverage?.components?.length > 0 && <ul aria-label="Coverage breakdown">
+      {coverage.components.map(component => <li key={`${component.artifact_id}-${component.report_sha256}`}>
+        {component.test_suite || component.report_path}: {component.covered_count}/{component.measured_count}{' '}
+        {COVERAGE_UNITS[component.measurement_unit] || 'measured units'}.
+        {component.workflow_run_id != null && <> Workflow run {component.workflow_run_id}, attempt {component.run_attempt}.</>}
+      </li>)}
+    </ul>}
+    {coverage?.unmeasured_paths?.length > 0 && <p>Eligible files without measurements: {coverage.unmeasured_paths.length}.</p>}
+  </>;
+}
+
 function AnalysisScope({ run, discoveryOnly }) {
   const tests = run?.testing;
   const counts = tests?.test_count_provenance;
@@ -215,12 +257,13 @@ function AnalysisScope({ run, discoveryOnly }) {
       </p>}
       <p>Tools executed: {run?.tools_executed?.join(', ') || 'None recorded'}</p>
       <p>Tools skipped or unavailable: {run?.tools_skipped?.join(', ') || 'None recorded'}</p>
-      <p>Test coverage: {run?.testing?.coverage_percentage != null ? `${run.testing.coverage_percentage}%` : 'Not measured'}</p>
-      {counts?.scope === 'required_published_ci_suites' && <p>
+      <CoverageEvidence tests={tests} />
+      {counts?.workflow_run_id != null && <p>
         Published CI suites: {tests.total_tests} tests, {tests.passed_tests} passed, {tests.failed_tests} failed, {tests.skipped_tests} skipped.
         {' '}Workflow run {counts.workflow_run_id}, attempt {counts.run_attempt}.
       </p>}
-      {run?.testing?.coverage_percentage == null && run?.execution_provenance?.method === 'quality-snapshot-v1' &&
+      {counts?.missing_suites?.length > 0 && <p>Configured suites without a report: {counts.missing_suites.join(', ')}.</p>}
+      {tests?.coverage_percentage == null && !tests?.coverage_unavailable_reason && run?.execution_provenance?.method === 'quality-snapshot-v1' &&
         <p>The static worker does not run repository tests. Measuring coverage requires a coverage report for this revision.</p>}
       {run?.tools_skipped?.includes('dependency-advisories-offline') &&
         <p>Dependency vulnerabilities were not checked because the isolated worker cannot reach advisory databases.</p>}
@@ -228,6 +271,18 @@ function AnalysisScope({ run, discoveryOnly }) {
         Imported dependency advisories: {advisoryCount} for the pinned manifests. Workflow run{' '}
         {run.dependency_advisory_provenance.workflow_run_id}, attempt {run.dependency_advisory_provenance.run_attempt}.
       </p>}
+      {advisoryCount > 0 && <details>
+        <summary>Dependency advisory details</summary>
+        <ul>{run.dependency_advisories.map((item, index) => <li key={`${item.manifest || ''}-${item.package}-${item.id || index}`}>
+          {item.package}
+          {item.version && ` ${item.version}`}
+          {!item.version && item.installations?.length > 0 && ` ${[...new Set(item.installations.map(entry => entry.version))].join(', ')}`}
+          {item.severity && ` · ${item.severity}`}
+          {item.direct != null && (item.direct ? ' · direct' : ' · transitive')}
+          {(item.advisory_ids?.length || item.id) && ` · ${item.advisory_ids?.join(', ') || item.id}`}
+          {item.manifest && <><br />{item.manifest}</>}
+        </li>)}</ul>
+      </details>}
       {run?.is_truncated && <p>Analysis was limited to {run.changed_files?.length ?? 0} of {run.source_selection_count} selected files.</p>}
     </Card>
   );

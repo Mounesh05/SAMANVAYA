@@ -92,3 +92,13 @@ async def test_automatic_comparison_with_the_model_down_is_partial_and_retryable
     assert stored["status"] == "completed" and stored["quality_comparison"]["delta"] == 4
     assert stored["ai_status"] == "unavailable" and stored["report_status"] == "partial"
     assert stored["ai_request"]["context"]["commit_sha"] == HEAD_SHA and stored["ai_attempts"] == 1
+
+
+@pytest.mark.anyio
+async def test_comparison_adapter_exception_cannot_publish_without_ai_status(mock_db, monkeypatch):
+    comparison, api, _, _ = _arrange(mock_db, monkeypatch, None)
+    broken = AsyncMock(side_effect=RuntimeError("private provider error"))
+    parent, _ = await comparison.compare_revisions(api, "P", "owner", "repo", PR, FILES, "webhook", interpret=broken)
+    assert parent["ai_status"] == "failed" and parent["report_status"] == "partial"
+    assert parent["ai_analysis"]["errors"] == ["AGENT_ADAPTER_FAILED"]
+    assert parent["quality_comparison"]["delta"] == 4

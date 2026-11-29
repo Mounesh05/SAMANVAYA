@@ -165,7 +165,12 @@ function AnalysisForm({ user }) {
       }}>Import published QA results</Button>
       {imported.isPending && <p role="status">Verifying published QA artifacts…</p>}
       {imported.isError && <p role="alert">{imported.error?.message || 'Published QA reports unavailable.'}</p>}
-      {imported.data && <p role="status">Imported {imported.data.test_run_ids.length} published test report(s). Coverage: {imported.data.coverage_status}. Counts remain CI-reported evidence, not independent proof.</p>}
+      {imported.data && <p role="status">
+        Imported {imported.data.test_run_ids.length} published test report(s)
+        {imported.data.revision_kind === 'pr_base' ? ' for the PR base' : ''}. Coverage: {imported.data.coverage_status}.
+        {imported.data.coverage_trust_statuses?.length > 0 && <> Workflow verification: {imported.data.coverage_trust_statuses
+          .map(status => status.replaceAll('_', ' ')).join(', ')}.</>}
+      </p>}
     </section>}
     {projects.isPending && <p role="status">Loading authorized projects…</p>}
     {projects.isError && <p role="alert">{errorMessage(projects.error)}</p>}

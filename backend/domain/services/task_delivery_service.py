@@ -151,6 +151,8 @@ async def _qa(scope, repository, revision, pr_number):
     if not source:
         return {"status": "unknown", "runs": [], "reason": "No active QA reporting source for this repository."}
     query = {**scope, "repository": repo_match, "commit_sha": revision, "source": "github_actions",
+             "artifact_provenance.revision_kind": {"$ne": "pr_base"},
+             "quality_import_active": {"$ne": False},
              "pr_number": {"$in": [pr_number, None], "$not": {"$type": "array"}}}
     docs = await col("test_runs").find(query, {**dict.fromkeys(TEST_FIELDS, 1), "commit_sha": 1, "source": 1,
                                               "ingestion_provenance": 1, "artifact_provenance": 1}

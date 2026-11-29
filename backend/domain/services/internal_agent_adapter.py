@@ -176,12 +176,13 @@ def grounded_interpretation(interpretation, evidence):
     """
     if interpretation.get("status") != "completed":
         return interpretation
-    findings = (evidence.get("static_analysis") or {}).get("findings") or []
+    static = evidence.get("static_analysis") or {}
+    findings = static.get("findings") or []
     result = dict(interpretation)
     if not findings:
-        result.update(analysis="Static analysis reported no findings in the analysed files, so there is nothing "
-                               "to fix from static analysis.", recommendations=[], critical_issues=[],
-                      grounding="no_findings")
+        from domain.services.quality_advisory import server_summary
+        result.update(analysis=server_summary(evidence, findings), recommendations=[], critical_issues=[],
+                      grounding="contextual_diagnostics" if static.get("contextual_diagnostics") else "no_findings")
     else:
         result["grounding"] = "cited_findings"
         for field in ("recommendations", "critical_issues"):
@@ -189,6 +190,10 @@ def grounded_interpretation(interpretation, evidence):
     result["evidence_basis"] = evidence_basis(evidence)
     from domain.services.quality_advisory import advisory_v1
     result["advisory"] = advisory_v1(result, evidence)
+    if "total_findings" in static:
+        result.update(analysis=result["advisory"]["summary"],
+                      recommendations=[item["action"] for item in result["advisory"]["suggestions"]],
+                      critical_issues=[])
     return result
 
 

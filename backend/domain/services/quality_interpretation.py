@@ -32,22 +32,33 @@ def build_request(project_id, commit_sha, evidence, findings, result, comparison
         (f for f in findings if not snapshot_context_diagnostic(f.source_tool, f.rule_id)),
         key=lambda f: (SEVERITY_ORDER.get(getattr(f.severity, "value", f.severity), 5), f.file_path or "",
                        f.line_number or 0, f.rule_id or "", f.id))
+    contextual = len(findings) - len(observed)
+    scoring_excluded = contextual if evidence.execution_provenance.get("method") == "quality-snapshot-v1" else 0
     observations = [{"id": f.id, "file": f.file_path, "line": f.line_number, "rule_id": f.rule_id,
                      "severity": getattr(f.severity, "value", f.severity), "message": f.message[:500]}
                     for f in observed[:MAX_OBSERVATIONS]]
     complexity = result.get("complexity")
     if complexity is None and comparison is not None and evidence.complexity.is_available:
         complexity = evidence.complexity.model_dump(mode="json")
-    package = {"files_analyzed": evidence.files_analyzed, "static_analysis": {"findings": observations},
+    coverage = evidence.testing.coverage_provenance or {}
+    advisories = evidence.security.dependency_advisory_provenance
+    package = {"files_analyzed": evidence.files_analyzed,
+               "static_analysis": {"findings": observations, "total_findings": len(findings),
+                                   "actionable_findings": len(observed), "contextual_diagnostics": contextual,
+                                   "scoring_excluded": scoring_excluded, "omitted_from_ai": len(findings) - len(observations)},
                "complexity": complexity,
-               "tests": {"coverage": {"line_coverage": evidence.testing.coverage_percentage}},
+               "tests": {"coverage": {"line_coverage": evidence.testing.coverage_percentage,
+                                      "measurement_unit": coverage.get("measurement_unit"),
+                                      "status": evidence.testing.coverage_status}},
                "dependency_audit": dependency_audit({"tools_skipped": evidence.tools_skipped,
                                                      "tools_executed": evidence.tools_executed}),
+               "dependency_advisory_count": len(evidence.security.dependency_vulnerabilities) if advisories else None,
                "omitted_findings": max(0, len(observed) - len(observations)),
                "quality_score": result.get("quality_score"), "risk_score": result.get("risk_score")}
     if evidence.testing.test_count_provenance:
         package["tests"]["published_ci_counts"] = {
-            key: getattr(evidence.testing, key) for key in ("total_tests", "passed_tests", "failed_tests", "skipped_tests")
+            **{key: getattr(evidence.testing, key) for key in ("total_tests", "passed_tests", "failed_tests", "skipped_tests")},
+            "scope": evidence.testing.test_count_provenance.get("scope"),
         }
     if comparison is not None:
         package["pr_comparison"] = comparison
