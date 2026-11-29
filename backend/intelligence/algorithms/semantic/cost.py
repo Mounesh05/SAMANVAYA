@@ -48,6 +48,7 @@ class Val:
     mid_of: tuple | None = None         # value is (lo+hi)//2
     adj_of: tuple | None = None         # value is mid±1 for (lo, hi)
     module: str | None = None
+    possible_values: tuple["Val", ...] = ()
     exact: bool = False                 # magnitude is Θ (not only an upper bound)
 
 
@@ -189,6 +190,8 @@ class Analyzer:
             return self.unknown("collection size is not statically known", line)
         if any(id(val) in changing for changing in self.frame["loop_sizes"]):
             return self.unknown("loop-carried collection size is not bounded independently of this iteration", line)
+        if val.possible_values:
+            return max_(*(self.size_of(item, line) for item in val.possible_values)).loose()
         if val.size is not None:
             return val.size
         if val.kind == "range" and val.size is not None:
@@ -419,7 +422,14 @@ class Analyzer:
             self.frame["env"].update(saved)
             other = self.block(stmt.get("else"))
             for name, val in then_env.items():
-                self.frame["env"].setdefault(name, val)
+                alternative = env.setdefault(name, val)
+                if val is alternative:
+                    continue
+                possibilities = tuple(dict.fromkeys((
+                    *(val.possible_values or (val,)), *(alternative.possible_values or (alternative,)),
+                )))
+                if any(item.kind in COLLECTIONS for item in possibilities):
+                    env[name] = replace(alternative, possible_values=possibilities)
             return add(test, max_(then, other))
         if s == "for_each":
             return self.for_each(stmt)
@@ -470,7 +480,11 @@ class Analyzer:
 
     # ------------------------------------------------------------ growth
     def grow(self, val, amount, line):
-        if val is None or val.kind not in COLLECTIONS or not val.local:
+        if val is None:
+            return
+        if val.possible_values:
+            raise _Abort(f"Line {line}: mutation target depends on a branch and its effects cannot be bounded.")
+        if val.kind not in COLLECTIONS or not val.local:
             return
         if id(val) in self.frame["ignore_growth"]:
             return
@@ -638,7 +652,9 @@ class Analyzer:
         val = env.get(name)
         if val is None:
             return None
-        aliases = {key for key, binding in env.items() if binding is val}
+        iterated = set(val.possible_values or (val,))
+        aliases = {key for key, binding in env.items()
+                   if binding is not None and iterated.intersection(binding.possible_values or {binding})}
         edges = []
         calls = []
         augmented = []

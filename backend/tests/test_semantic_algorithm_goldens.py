@@ -91,6 +91,7 @@ def test_unproved_loop_or_recursion_cannot_receive_a_finite_time_bound(source):
 @pytest.mark.parametrize("language,path,source", [
     ("python", "input.py", "def visit():\n a=[1]\n b=a\n for x in a: b.append(x)\n return a"),
     ("python", "input.py", "def visit():\n a=[1]\n for x in a:\n  b=a\n  b.append(x)\n return a"),
+    ("python", "input.py", "def visit(flag):\n a=[1]\n b=[]\n if flag: b=a\n for x in a: b.append(x)\n return a"),
     ("javascript", "input.js", "function visit(){const a=[1]; const b=a; for(const x of a) b.push(x); return a;}"),
     ("typescript", "input.ts", "function visit(){const a:number[]=[1]; for(const x of a){const b=a; b.push(x);} return a;}"),
 ])
