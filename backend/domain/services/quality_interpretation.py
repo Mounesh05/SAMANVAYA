@@ -45,6 +45,10 @@ def build_request(project_id, commit_sha, evidence, findings, result, comparison
                                                      "tools_executed": evidence.tools_executed}),
                "omitted_findings": max(0, len(observed) - len(observations)),
                "quality_score": result.get("quality_score"), "risk_score": result.get("risk_score")}
+    if evidence.testing.test_count_provenance:
+        package["tests"]["published_ci_counts"] = {
+            key: getattr(evidence.testing, key) for key in ("total_tests", "passed_tests", "failed_tests", "skipped_tests")
+        }
     if comparison is not None:
         package["pr_comparison"] = comparison
     return {"package": package,

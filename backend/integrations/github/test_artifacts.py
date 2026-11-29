@@ -2,6 +2,7 @@
 import hashlib
 import io
 import json
+import re
 from pathlib import PurePosixPath
 import xml.etree.ElementTree as ET
 import zipfile
@@ -64,7 +65,38 @@ def _junit(data):
             'tests_failed': failed, 'tests_skipped': skipped, 'status': 'failed' if failed else ('passed' if len(cases) - skipped else 'skipped')}  # v4 CI-09
 
 
-def parse_archive(data):
+def _dependency_advisories(data):
+    report = json.loads(data)
+    if not isinstance(report, dict) or report.get("schema") != "samanvaya-dependency-advisories-v1":
+        raise ValueError("Unsupported dependency advisory report")
+    manifests, findings = report.get("manifests"), report.get("findings")
+    if (report.get("complete") is not True or not isinstance(manifests, dict) or not 1 <= len(manifests) <= 30
+            or not isinstance(findings, list) or len(findings) > 500):
+        raise ValueError("Dependency advisory report must be complete and bounded")
+    for path, digest in manifests.items():
+        relative = PurePosixPath(path)
+        if (len(path) > 500 or relative.is_absolute() or relative.as_posix() != path or ".." in relative.parts
+                or not re.fullmatch(r"[A-Za-z0-9_./-]+", path)
+                or not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest)):
+            raise ValueError("Invalid dependency manifest provenance")
+    normalized = []
+    observed = set()
+    for finding in findings:
+        if not isinstance(finding, dict):
+            raise ValueError("Invalid dependency finding")
+        identifier, package, version, manifest = (finding.get(key) for key in ("id", "package", "version", "manifest"))
+        if (not all(isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_@./+:-]{1,180}", value)
+                    for value in (identifier, package, version, manifest)) or manifest not in manifests):
+            raise ValueError("Invalid dependency finding identity")
+        key = (identifier, package, version, manifest)
+        if key in observed:
+            raise ValueError("Duplicate dependency advisory")
+        observed.add(key)
+        normalized.append(dict(zip(("id", "package", "version", "manifest"), key)))
+    return {"manifests": manifests, "findings": normalized}
+
+
+def parse_archive(data, *, dependency_reports=None):
     if not 0 < len(data) <= MAX_ARCHIVE_BYTES:
         raise ValueError('Artifact archive exceeds bounds')
     reports, coverage = [], None
@@ -92,6 +124,11 @@ def parse_archive(data):
                     if coverage is not None:
                         raise ValueError('Ambiguous coverage reports')
                     coverage = {**_coverage(content), 'report_path': entry.filename, 'report_sha256': digest}
+                elif path.name == 'dependency-advisories.json' and dependency_reports is not None:
+                    if dependency_reports:
+                        raise ValueError("Ambiguous dependency advisory reports")
+                    dependency_reports.append({**_dependency_advisories(content),
+                                               "report_path": entry.filename, "report_sha256": digest})
     except (zipfile.BadZipFile, ET.ParseError, KeyError, TypeError, json.JSONDecodeError, RuntimeError) as error:
         raise ValueError('Invalid published report') from error
     return reports, coverage

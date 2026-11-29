@@ -140,7 +140,7 @@ async def _mark_findings(collection, run_id, fingerprints, changed, changed_stat
         await collection.bulk_write(operations, ordered=False)
 
 
-_DEPENDENCY_AUDITORS = frozenset({"pip-audit", "safety", "npm-audit"})
+_DEPENDENCY_AUDITORS = frozenset({"pip-audit", "safety", "npm-audit", "dependency-advisories:github-actions"})
 
 
 def dependency_audit(record):

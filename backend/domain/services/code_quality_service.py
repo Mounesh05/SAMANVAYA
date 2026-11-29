@@ -5,6 +5,7 @@ Uses the NEW intelligence/analyzers/* plugin-based system for comprehensive
 code quality analysis across multiple programming languages.
 """
 
+import re
 import time
 import logging
 from typing import Any, Dict, Optional
@@ -22,18 +23,40 @@ from domain.models.project_code_config import ProjectCodeConfig
 
 
 async def attach_imported_coverage(evidence, paths, context):
-    """Use one unambiguous verified Actions report measuring every selected path."""
-    import re
+    """Use exact-scope measurements from the configured Actions workflow."""
     from core.config import settings
     from core.database import col
+    from intelligence.algorithms.discovery.service import QUALITY_CONTEXT_MANIFESTS
 
     project, org, revision = (context.get(key) for key in ("project_id", "organization_id", "commit_sha"))
     repository = context["source_provenance"]["repository"]
-    if not org or "coverage" not in evidence.tools_skipped or not paths or not settings.RELEASE_TRUSTED_WORKFLOW_SHA256:
+    if not org or not paths or not settings.RELEASE_TRUSTED_WORKFLOW_SHA256:
+        return
+    scope = {"project_id": project, "organization_id": org, "repository": repository, "commit_sha": revision,
+             "source": "github_actions"}
+    workflow = {"path": settings.RELEASE_TRUSTED_WORKFLOW_PATH, "sha256": settings.RELEASE_TRUSTED_WORKFLOW_SHA256,
+                "branch": settings.RELEASE_TRUSTED_BUILD_REF}
+
+    def verified(report):
+        provenance = report.get("artifact_provenance") or {}
+        return (provenance.get("repository") == repository and provenance.get("commit_sha") == revision
+                and provenance.get("verification_scope") == "GITHUB_ARTIFACT_BYTES_AT_RUN"
+                and provenance.get("trusted_workflow") == workflow
+                and re.fullmatch(r"[a-f0-9]{64}", str(provenance.get("artifact_sha256")))
+                and re.fullmatch(r"[a-f0-9]{64}", str(report.get("report_sha256"))))
+
+    required = {name.strip() for name in settings.RELEASE_REQUIRED_TEST_SUITES.split(",") if name.strip()}
+    if 0 < len(required) <= 20:
+        await attach_imported_test_counts(evidence, col("test_runs"), scope, required, verified)
+    if "dependency-advisories-offline" in evidence.tools_skipped and not context.get("source_diagnostics"):
+        manifests = {path: digest for path, digest in context["source_provenance"].get("source_hashes", {}).items()
+                     if path.rsplit("/", 1)[-1] in QUALITY_CONTEXT_MANIFESTS - {"tsconfig.json"}}
+        if manifests:
+            await attach_imported_advisories(evidence, col("test_runs"), scope, manifests, verified)
+    if "coverage" not in evidence.tools_skipped:
         return
     rows = await col("test_runs").find(
-        {"project_id": project, "organization_id": org, "repository": repository, "commit_sha": revision,
-         "source": "github_actions", "quality_coverage_files": {"$exists": True}},
+        {**scope, "quality_coverage_files": {"$exists": True}},
         {"_id": 0, "reported_coverage": 1, "quality_coverage_files": 1},
     ).limit(51).to_list(51)
     if len(rows) > 50:
@@ -42,15 +65,7 @@ async def attach_imported_coverage(evidence, paths, context):
     for row in rows:
         report = row.get("reported_coverage") or {}
         provenance = report.get("artifact_provenance") or {}
-        if (provenance.get("repository") != repository or provenance.get("commit_sha") != revision
-                or provenance.get("verification_scope") != "GITHUB_ARTIFACT_BYTES_AT_RUN"
-                or provenance.get("workflow_conclusion") != "success"
-                or provenance.get("trusted_workflow") != {
-                    "path": settings.RELEASE_TRUSTED_WORKFLOW_PATH, "sha256": settings.RELEASE_TRUSTED_WORKFLOW_SHA256,
-                    "branch": settings.RELEASE_TRUSTED_BUILD_REF,
-                }
-                or not re.fullmatch(r"[a-f0-9]{64}", str(provenance.get("artifact_sha256")))
-                or not re.fullmatch(r"[a-f0-9]{64}", str(report.get("report_sha256")))):
+        if not verified(report) or provenance.get("workflow_conclusion") != "success":
             continue
         files = {entry["path"]: (entry["covered"], entry["statements"]) for entry in row["quality_coverage_files"]}
         if not files.keys() >= set(paths):
@@ -68,8 +83,76 @@ async def attach_imported_coverage(evidence, paths, context):
         evidence.testing.coverage_status = "reported"
         evidence.testing.coverage_unavailable_reason = None
         evidence.testing.coverage_provenance = {**provenance, "covered_lines": covered, "statement_lines": total}
-        evidence.tools_skipped.remove("coverage")
+        evidence.supply_metric("coverage")
         evidence.tools_executed.append("coverage:github-actions")
+
+
+async def attach_imported_test_counts(evidence, collection, scope, required, verified):
+    # Match logical names to the existing trusted workflow's attempt-suffixed artifact names.
+    rows = await collection.find({**scope, "artifact_provenance.trusted_workflow": {"$exists": True}},
+                                 {"_id": 0, "reported_coverage": 0, "quality_coverage_files": 0,
+                                  "quality_dependency_report": 0}).limit(51).to_list(51)
+    if len(rows) > 50:
+        return
+    attempts = {}
+    count_fields = ("tests_run", "tests_passed", "tests_failed", "tests_skipped")
+    for row in rows:
+        if not verified(row):
+            continue
+        p = row["artifact_provenance"]
+        run, attempt = p.get("workflow_run_id"), p.get("run_attempt")
+        artifact_name, _, report_path = str(row.get("test_suite")).partition("/")
+        suffix = f"-{run}-{attempt}"
+        if (type(run) is not int or run <= 0 or type(attempt) is not int or attempt <= 0
+                or not artifact_name.endswith(suffix) or report_path != row.get("report_path")):
+            continue
+        suite = artifact_name.removesuffix(suffix) + "/" + report_path
+        if suite in required:
+            attempts.setdefault((run, attempt), []).append((suite, row))
+    if not attempts:
+        return
+    run, attempt = max(attempts)
+    current = attempts[(run, attempt)]
+    if len(current) != len(required) or {suite for suite, _ in current} != required:
+        return
+    if len({row["report_sha256"] for _, row in current}) != len(current):
+        return
+    counts = [tuple(row.get(key) for key in count_fields) for _, row in current]
+    if any(any(type(value) is not int or value < 0 for value in count)
+           or not 0 < count[0] == sum(count[1:]) for count in counts):
+        return
+    testing = evidence.testing
+    testing.total_tests, testing.passed_tests, testing.failed_tests, testing.skipped_tests = map(sum, zip(*counts))
+    testing.test_count_provenance = {**scope, "scope": "required_published_ci_suites",
+        "workflow_run_id": run, "run_attempt": attempt,
+        "reports": [{"suite": suite, "report_sha256": row["report_sha256"],
+                     "artifact_sha256": row["artifact_provenance"]["artifact_sha256"]} for suite, row in sorted(current)]}
+    evidence.tools_executed.append("junit:github-actions")
+    evidence.supply_metric("pytest")
+
+
+async def attach_imported_advisories(evidence, collection, scope, manifests, verified):
+    rows = await collection.find({**scope, "quality_dependency_report": {"$exists": True}},
+                                 {"_id": 0, "quality_dependency_report": 1}).limit(51).to_list(51)
+    if len(rows) > 50:
+        return
+    reports = {}
+    for row in rows:
+        report = row["quality_dependency_report"]
+        if verified(report) and report.get("manifests") == manifests:
+            p = report["artifact_provenance"]
+            if p.get("workflow_conclusion") == "success":
+                reports[(p["artifact_sha256"], report["report_sha256"])] = report
+    if len(reports) != 1:
+        return
+    report = next(iter(reports.values()))
+    evidence.security.dependency_vulnerabilities = report["findings"]
+    evidence.security.dependency_advisory_provenance = {
+        **report["artifact_provenance"], "report_sha256": report["report_sha256"],
+        "report_path": report["report_path"], "manifests": manifests,
+    }
+    evidence.supply_metric("dependency-advisories-offline")
+    evidence.tools_executed.append("dependency-advisories:github-actions")
 
 
 class CodeQualityService:

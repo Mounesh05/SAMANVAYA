@@ -45,6 +45,14 @@ jobs:
       - name: Run tests
         shell: bash
         run: bash ci/run_tests.sh
+
+      - name: Publish exact-attempt JUnit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-${{ github.run_id }}-${{ github.run_attempt }}
+          path: test-results-*.xml
+          if-no-files-found: error
       
       # Static analysis
       # OPS-05: high-confidence runtime and security findings block the build.
@@ -83,7 +91,6 @@ jobs:
       # Upload results to Samanvaya
       - name: Upload results to Samanvaya
         if: always() && github.event_name != 'pull_request'
-        continue-on-error: true
         env:
           SAMANVAYA_API_URL: ${{ secrets.SAMANVAYA_API_URL }}
           SAMANVAYA_PROJECT_ID: ${{ secrets.SAMANVAYA_PROJECT_ID }}
@@ -92,22 +99,29 @@ jobs:
           GITHUB_REF_NAME: ${{ github.ref_name }}
           GITHUB_SHA: ${{ github.sha }}
         run: |
-          if [ ! -f test-results-manifest.tsv ]; then
-            echo "No test results manifest found"
+          if [ -z "$SAMANVAYA_API_URL" ] || [ -z "$SAMANVAYA_PROJECT_ID" ] || [ -z "$SAMANVAYA_TEST_RESULTS_TOKEN" ]; then
+            echo "Samanvaya upload is unconfigured. See the GitHub JUnit artifact."
             exit 0
+          fi
+          if [ ! -s test-results-manifest.tsv ]; then
+            echo "::error::No test results manifest found"
+            exit 1
           fi
           
           echo "Uploading test results from manifest..."
+          upload_failed=0
           while IFS=$'\t' read -r suite report exit_code; do
             if [ -f "$report" ]; then
               echo "Uploading $suite results from $report (exit code: $exit_code)"
               SAMANVAYA_TEST_SUITE="$suite" \
               CI_TEST_EXIT_CODE="$exit_code" \
-              python ci/upload_junit_results.py --junit "$report" || echo "Upload failed for $suite"
+              python ci/upload_junit_results.py --junit "$report" || upload_failed=1
             else
-              echo "Warning: Report file $report not found for suite $suite"
+              echo "::error::Report file missing for suite $suite"
+              upload_failed=1
             fi
           done < test-results-manifest.tsv
+          exit "$upload_failed"
       
       # Fail workflow if tests failed
       - name: Fail workflow when tests fail

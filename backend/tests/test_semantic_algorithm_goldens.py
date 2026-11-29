@@ -146,3 +146,15 @@ def test_resolved_call_mutating_separate_collection_does_not_block_iteration():
     source = "def grow(a): a.append(1)\ndef visit():\n a=[1]\n b=[]\n for x in a: grow(b)"
     result = semantic.analyze(semantic.lower(source, "input.py", "python"), "visit")
     assert result["time_complexity"] == "O(1)"
+
+
+@pytest.mark.parametrize("language,source", [
+    ("python", "def visit(callback):\n a=[1]\n box=[a]\n for x in a: callback(box)\n return a"),
+    ("javascript", "function visit(callback){const a=[1];for(const x of a) callback(a);return a;}"),
+    ("typescript", "function visit(){const a=[1];for(const x of a) unknown(a);return a;}"),
+])
+def test_unresolved_call_cannot_be_assumed_read_only_for_iteration_alias(language, source):
+    result = semantic.analyze(semantic.lower(source, "input.ts", language), "visit")
+    assert result["time_complexity"] is None
+    assert result["space_complexity"] is None and result["output_space"] is None
+    assert any("unresolved call may change" in reason for reason in result["unknown_reasons"])

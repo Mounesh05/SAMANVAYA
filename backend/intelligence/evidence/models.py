@@ -96,6 +96,7 @@ class TestingEvidence(BaseModel):
     passed_tests: int = 0
     failed_tests: int = 0
     skipped_tests: int = 0
+    test_count_provenance: Dict[str, Any] = Field(default_factory=dict)
     coverage_percentage: Optional[float] = None
     coverage_status: str = "unavailable"
     coverage_unavailable_reason: Optional[str] = None
@@ -111,6 +112,7 @@ class SecurityEvidence(BaseModel):
     low_count: int = 0
     hardcoded_secrets: List[Dict[str, Any]] = Field(default_factory=list)
     dependency_vulnerabilities: List[Dict[str, Any]] = Field(default_factory=list)
+    dependency_advisory_provenance: Dict[str, Any] = Field(default_factory=dict)
     findings: List[Finding] = Field(default_factory=list)
 
 
@@ -154,9 +156,11 @@ class AnalysisQuality(BaseModel):
     confidence: float = 1.0                     # 0.0 – 1.0
     degraded_dimensions: List[str] = Field(default_factory=list)
     reason: Optional[str] = None                # Human-readable explanation
+    gaps: List[tuple[str, str, float]] = Field(default_factory=list)
 
     def degrade(self, dimension: str, tool: str, penalty: float = 0.2) -> None:
         """Record that a dimension's evidence is degraded due to missing tool."""
+        self.gaps.append((dimension, tool, penalty))
         if dimension not in self.degraded_dimensions:
             self.degraded_dimensions.append(dimension)
         self.confidence = max(0.1, self.confidence - penalty)
@@ -227,6 +231,23 @@ class CodeQualityEvidence(BaseModel):
     tools_skipped: List[str] = Field(default_factory=list)
     analysis_duration_ms: float = 0.0
     execution_provenance: Dict[str, Any] = Field(default_factory=dict)
+
+    def supply_metric(self, tool: str) -> None:
+        if tool not in self.tools_skipped:
+            return
+        self.tools_skipped = [item for item in self.tools_skipped if item != tool]
+        quality = self.analysis_quality
+        # Replay only penalties recorded by a worker whose confidence is fully accounted for.
+        if (not quality.gaps or quality.level != AnalysisLevelEnum.PARTIAL
+                or abs(quality.confidence - max(0.1, 1.0 - sum(gap[2] for gap in quality.gaps))) > 1e-9
+                or set(quality.degraded_dimensions) != {gap[0] for gap in quality.gaps}
+                or quality.confidence <= 0.1):
+            return
+        updated = AnalysisQuality()
+        for dimension, unavailable_tool, penalty in quality.gaps:
+            if unavailable_tool != tool:
+                updated.degrade(dimension, unavailable_tool, penalty)
+        self.analysis_quality = updated
 
     # Convenience helpers ──────────────────────────────────────────────────────
 

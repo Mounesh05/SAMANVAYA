@@ -50,6 +50,20 @@ def test_reported_coverage_is_derived_from_consistent_line_counts():
         parse_archive(archive('coverage.json', json.dumps(document)))
 
 
+def test_dependency_report_rejects_ambiguous_or_unbound_findings():
+    report = {"schema": "samanvaya-dependency-advisories-v1", "complete": True,
+              "manifests": {"requirements.txt": "a" * 64},
+              "findings": [{"id": "TEST-1", "package": "example", "version": "1.0", "manifest": "requirements.txt"}]}
+    parsed = []
+    parse_archive(archive("dependency-advisories.json", json.dumps(report)), dependency_reports=parsed)
+    assert parsed[0]["manifests"] == report["manifests"] and parsed[0]["findings"] == report["findings"]
+    for invalid in ({**report, "complete": False},
+                    {**report, "findings": report["findings"] * 2},
+                    {**report, "manifests": {"../requirements.txt": "a" * 64}}):
+        with pytest.raises(ValueError):
+            parse_archive(archive("dependency-advisories.json", json.dumps(invalid)), dependency_reports=[])
+
+
 @pytest.mark.anyio
 @pytest.mark.parametrize('location', ['https://store.blob.core.windows.net/report', 'http://127.0.0.1/private'])
 async def test_storage_download_never_forwards_github_credentials(monkeypatch, location):

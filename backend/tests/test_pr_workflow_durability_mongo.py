@@ -3,6 +3,7 @@
 import asyncio
 import os
 import sys
+from contextlib import suppress
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
@@ -219,3 +220,49 @@ async def test_actual_ollama_durable_graph_all_five(real, monkeypatch):
         "code_analysis", "algorithm_analysis", "qa_analysis", "cicd_analysis", "devops_analysis"]
     assert all(item["status"] == "SUCCEEDED" for item in outcomes)
     assert row["report"]["collaboration"] == "MULTI_SPECIALIST"
+
+
+@pytest.mark.skipif(not os.getenv("SAMANVAYA_PR_LIVE_MODEL"), reason="Opt-in real inference control tests")
+@pytest.mark.parametrize("interruption", ["cancel", "revoke"])
+async def test_actual_ollama_in_flight_cannot_publish_after_control_change(real, monkeypatch, interruption):
+    from agents import llm_provider
+    from agents.pr_multi_agent import code_specialist
+    from core.config import settings
+
+    db, manual, _, repository, service, _ = real
+    model = os.environ["SAMANVAYA_PR_LIVE_MODEL"]
+    monkeypatch.setattr(settings, "OLLAMA_MODEL", model)
+    manual.model_name = model
+    manual.code_specialist = code_specialist
+    dispatched = asyncio.Event()
+    original = llm_provider.get_ollama_llm
+
+    async def provider_request(request):
+        if request.url.path == "/api/generate":
+            dispatched.set()
+
+    def instrumented(**kwargs):
+        provider = original(**kwargs)
+        provider._async_client._client.event_hooks["request"].append(provider_request)
+        return provider
+
+    monkeypatch.setattr(llm_provider, "get_ollama_llm", instrumented)
+    job = await start(service)
+    running = asyncio.create_task(service.execute(job["job_id"]))
+    try:
+        await asyncio.wait_for(dispatched.wait(), 20)
+        assert not running.done()
+        if interruption == "cancel":
+            await service.cancel(job["job_id"], {"employee_id": "A"})
+        else:
+            await db.users.update_one({"employee_id": "A"}, {"$set": {"is_active": False}})
+        await asyncio.wait_for(running, 130)
+    finally:
+        if not running.done():
+            running.cancel()
+            with suppress(asyncio.CancelledError):
+                await running
+    stored = await repository.collection.find_one({"_id": job["job_id"]})
+    assert stored["status"] == ("CANCELLED" if interruption == "cancel" else "FAILED")
+    assert not stored.get("report") and not stored["step_results"]
+    print(f"{interruption}: {stored['status']} after real Ollama transport dispatch. No committed step or report.")

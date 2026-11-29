@@ -82,6 +82,9 @@ async def measure_quality(evidence, paths, baseline=None):
         "analysis_quality": evidence.analysis_quality.model_dump(mode="json"),
         "analysis_confidence": evidence.analysis_quality.confidence, "analysis_duration_ms": evidence.analysis_duration_ms,
         "testing": evidence.testing.model_dump(mode="json"),
+        "dependency_advisory_provenance": evidence.security.dependency_advisory_provenance or None,
+        "dependency_advisories": (evidence.security.dependency_vulnerabilities
+                                  if evidence.security.dependency_advisory_provenance else None),
         "complexity": evidence.complexity.model_dump(mode="json") if measured and evidence.complexity.is_available else None,
         "duplication": evidence.duplication.model_dump(mode="json") if measured else None,
         "function_discovery": evidence.function_discovery.model_dump(mode="json"),

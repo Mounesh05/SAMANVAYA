@@ -107,6 +107,7 @@ class ActionsReportImporter:
                 raise HTTPException(409, 'Complete bounded artifact listing required')
             pending = []
             coverages = []
+            advisories = []
             trusted = {}
             if settings.RELEASE_TRUSTED_WORKFLOW_PATH and run.get("path") == settings.RELEASE_TRUSTED_WORKFLOW_PATH:
                 try:
@@ -121,9 +122,9 @@ class ActionsReportImporter:
                 except (ValueError, KeyError, TypeError, httpx.HTTPError):
                     pass
             for item in artifacts:
-                # Only explicitly named test/coverage reports; no logs or arbitrary attachments.
+                # Only explicitly named reports; no logs or arbitrary attachments.
                 name = item.get('name', '')
-                if not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9_.-]*(?:test-results|coverage)[A-Za-z0-9_.-]*', name):
+                if not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9_.-]*(?:test-results|coverage|dependency-advisories)[A-Za-z0-9_.-]*', name):
                     continue
                 metadata = item.get('workflow_run') or {}
                 digest = item.get('digest')
@@ -135,7 +136,8 @@ class ActionsReportImporter:
                 raw = await self.client.download_workflow_artifact(owner, repo, item['id'])
                 if len(raw) != item['size_in_bytes'] or hashlib.sha256(raw).hexdigest() != digest[7:]:
                     raise HTTPException(409, 'Artifact integrity verification failed')
-                reports, coverage = parse_archive(raw)
+                dependency_reports = []
+                reports, coverage = parse_archive(raw, dependency_reports=dependency_reports if item["id"] in trusted else None)
                 provenance = {'repository': repository, 'commit_sha': head, 'revision_kind': revision_kind, 'workflow_run_id': run_id,
                     'workflow_conclusion': run['conclusion'],
                     'run_attempt': attempt, 'artifact_id': item['id'], 'artifact_sha256': digest[7:],
@@ -146,6 +148,7 @@ class ActionsReportImporter:
                 if trusted_digest == digest[7:]:
                     provenance["trusted_workflow"] = {"path": run["path"], "sha256": workflow_digest,
                                                       "branch": run["head_branch"]}
+                    advisories.extend({**report, "artifact_provenance": provenance} for report in dependency_reports)
                 for report in reports:
                     identity = f'{project_id}|{repository}|{run_id}|{attempt}|{item["id"]}|{report["report_path"]}|{report["report_sha256"]}'
                     pending.append({**report, 'id': hashlib.sha256(identity.encode()).hexdigest(),
@@ -188,10 +191,14 @@ class ActionsReportImporter:
                     coverage = own or coverages[0]
                     row['reported_coverage'] = public_coverage(coverage)
                     row['quality_coverage_files'] = coverage['_file_counts']
+                if len(advisories) == 1:
+                    row["quality_dependency_report"] = advisories[0]
                 # A later verified import may supply provenance missing from a
                 # historical report. Keep the original observation time on retry.
                 provenance = row.pop('artifact_provenance')
-                coverage_fields = {key: row.pop(key) for key in ('reported_coverage', 'quality_coverage_files') if key in row}
+                coverage_fields = {key: row.pop(key) for key in (
+                    'reported_coverage', 'quality_coverage_files', 'quality_dependency_report',
+                ) if key in row}
                 # CI-01: only a receipt of this project and tenant may be refreshed. A same-id
                 # row elsewhere makes the upsert hit the unique id index instead of being rewritten.
                 try:

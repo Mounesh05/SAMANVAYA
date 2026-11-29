@@ -43,3 +43,57 @@ async def test_imported_coverage_binds_revision_scope_policy_and_digest(mock_db,
     assert evidence.testing.coverage_provenance["paths"] == ["measured.py"]
     assert evidence.testing.coverage_provenance["commit_sha"] == context["commit_sha"]
     assert evidence.tools_skipped == ["dependency-advisories-offline"]
+
+
+@pytest.mark.asyncio
+async def test_complete_and_partial_imported_measurements(mock_db, monkeypatch):
+    from core import database
+    from domain.services.pr_quality_comparison import comparable_delta
+    from domain.services.quality_advisory import report_state, static_reasons_for_run
+    from domain.services.quality_run_results import measure_quality
+
+    monkeypatch.setattr(database, "get_db", lambda: mock_db)
+    workflow = {"path": ".github/workflows/verify.yml", "sha256": "a" * 64, "branch": "main"}
+    monkeypatch.setattr(settings, "RELEASE_TRUSTED_WORKFLOW_PATH", workflow["path"])
+    monkeypatch.setattr(settings, "RELEASE_TRUSTED_WORKFLOW_SHA256", workflow["sha256"])
+    monkeypatch.setattr(settings, "RELEASE_TRUSTED_BUILD_REF", workflow["branch"])
+    monkeypatch.setattr(settings, "RELEASE_REQUIRED_TEST_SUITES", "test-results/unit.xml")
+    manifests = {"requirements.txt": "b" * 64}
+    paths = ["measured.py"]
+    results = []
+    for index, revision in enumerate(("1" * 40, "2" * 40), 1):
+        scope = dict(project_id="p", organization_id="org", repository="owner/repo", commit_sha=revision)
+        context = {**scope, "source_provenance": {"repository": scope["repository"], "source_hashes": manifests}}
+        artifact = {**scope, "trusted_workflow": workflow, "workflow_conclusion": "success",
+                    "verification_scope": "GITHUB_ARTIFACT_BYTES_AT_RUN", "artifact_sha256": "c" * 64,
+                    "workflow_run_id": index, "run_attempt": 1}
+        def report(path, digest):
+            return {"report_path": path, "report_sha256": digest * 64, "artifact_provenance": artifact}
+        await mock_db.test_runs.insert_one({
+            **scope, **report("unit.xml", "d"), "source": "github_actions",
+            "test_suite": f"test-results-{index}-1/unit.xml",
+            "tests_run": 3, "tests_passed": 2, "tests_skipped": 1, "tests_failed": 0,
+            "reported_coverage": report("coverage.json", "e"),
+            "quality_coverage_files": [{"path": paths[0], "covered": 2 * index, "statements": 4}],
+            "quality_dependency_report": {**report("dependency-advisories.json", "f"), "manifests": manifests,
+                                          "findings": []},
+        })
+        missing = {"coverage": "testing", "pytest": "testing", "dependency-advisories-offline": "security"}
+        evidence = CodeQualityEvidence(repository_id="p", commit_sha=revision, primary_language="python",
+                                       files_analyzed=1, tools_executed=["ruff", "bandit"], tools_skipped=list(missing))
+        for tool, dimension in missing.items():
+            evidence.analysis_quality.degrade(dimension, tool, 0.10)
+        partial = evidence.model_copy(deep=True)
+        await attach_imported_coverage(partial, ["unmeasured.py"], {**context, "source_diagnostics": ["incomplete"]})
+        assert (await measure_quality(partial, paths))["quality_analysis_status"] == "partial"
+        assert partial.testing.coverage_percentage is None
+        assert not partial.security.dependency_advisory_provenance
+        await attach_imported_coverage(evidence, paths, context)
+        assert evidence.testing.test_count_provenance["workflow_run_id"] == index
+        assert (evidence.testing.total_tests, evidence.testing.passed_tests, evidence.testing.skipped_tests) == (3, 2, 1)
+        assert evidence.security.dependency_advisory_provenance["manifests"] == manifests
+        result = await measure_quality(evidence, paths)
+        assert result["quality_analysis_status"] == "available"
+        assert report_state(static_reasons_for_run(result), {"status": "completed"}) == ("complete", [])
+        results.append(result)
+    assert comparable_delta(*results)["delta"] > 0
