@@ -123,9 +123,22 @@ def limitations(evidence, omitted=0):
         out.append("Test coverage was not measured.")
     if evidence.get("dependency_audit") in ("not_checked_offline", "not_checked"):
         out.append("Dependency vulnerabilities were not checked.")
+    elif evidence.get("dependency_audit") == "partial":
+        out.append("Verified dependency findings cover only part of the repository's dependency inventory.")
     if omitted:
         out.append(f"{omitted} lower-priority finding(s) were not given to the AI.")
     return [text[:MAX_LIMITATION] for text in out[:MAX_LIMITATIONS]]
+
+
+def dependency_suggestion(item):
+    identifiers = ", ".join(identifier for identifier in item["ids"] if identifier)
+    fixes = ", ".join(item.get("fix_versions") or [])
+    return {
+        "finding_id": item["ref"], "kind": "dependency",
+        "why": f"{item['package']} has published advisories {identifiers}."[:MAX_WHY],
+        "action": (f"The auditor lists these fix versions: {fixes}. Check compatibility and rerun the audit."
+                   if fixes else "Review the cited advisories for a fixed version and rerun the audit.")[:MAX_ACTION],
+    }
 
 
 def advisory_v1(interpretation, evidence):
@@ -147,12 +160,7 @@ def advisory_v1(interpretation, evidence):
                 rejected += 1
                 continue
             used.add(ref)
-            identifiers = ", ".join(identifier for identifier in item["ids"] if identifier)
-            suggestions.append({
-                "finding_id": ref, "kind": "dependency",
-                "why": f"{item['package']} has published advisories {identifiers}."[:MAX_WHY],
-                "action": "Review the cited advisories for a fixed version, update the dependency and lockfile, and rerun the audit.",
-            })
+            suggestions.append(dependency_suggestion(item))
             if len(suggestions) == MAX_SUGGESTIONS:
                 break
             continue
@@ -173,6 +181,11 @@ def advisory_v1(interpretation, evidence):
                             "action": action[:MAX_ACTION]})
         if len(suggestions) == MAX_SUGGESTIONS:
             break
+    for item in dependencies.values():
+        if len(suggestions) == MAX_SUGGESTIONS:
+            break
+        if item.get("components") and item["ref"] not in used:
+            suggestions.append(dependency_suggestion(item))
     model_summary = str(interpretation.get("analysis") or "").strip()
     numbers_ok = set(_NUMBER.findall(model_summary)) <= _allowed_numbers(evidence, findings)
     worst = min((_SEVERITY_RANK.get(f.get("severity"), 5) for f in findings), default=5)

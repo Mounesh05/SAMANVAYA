@@ -137,8 +137,9 @@ def _dependency_advisories(data):
 
 
 
-def _native_advisories(entries):
+def _native_advisories(entries, *, collection=False):
     metadata = json.loads(entries["quality-evidence.json"][0], object_pairs_hook=_unique_object)
+    generated = collection and metadata.get("schema") == "samanvaya-dependency-evidence-v1"
     audit = metadata["audit"]
     tool = audit["tool"]
     if tool not in {"npm-audit", "pip-audit"}:
@@ -156,7 +157,10 @@ def _native_advisories(entries):
         dependencies = report.get("dependencies")
         if not isinstance(dependencies, list) or len(dependencies) > 2000:
             raise ValueError("Incomplete Python dependency audit")
-        if any(manifest.rsplit("/", 1)[-1] not in {"requirements.txt", "requirements-dev.txt"} for manifest in manifests):
+        allowed = {"requirements.txt", "requirements-dev.txt"}
+        if generated:
+            allowed |= {"requirements.lock", "pylock.toml"}
+        if any(manifest.rsplit("/", 1)[-1] not in allowed for manifest in manifests):
             raise ValueError("Unexpected Python audit inputs")
         from packaging.utils import canonicalize_name
         packages, findings = {}, []
@@ -166,28 +170,50 @@ def _native_advisories(entries):
                     or not isinstance(vulns, list) or canonicalize_name(package) in packages):
                 raise ValueError("Incomplete or duplicate Python dependency record")
             packages[canonicalize_name(package)] = version
-            seen = set()
+            seen = {}
             for vuln in vulns:
                 identifier = vuln.get("id")
-                if not _package_token(identifier) or identifier in seen:
+                if not _package_token(identifier) or identifier in seen and not generated:
                     raise ValueError("Invalid or duplicate Python advisory identity")
-                seen.add(identifier)
-                findings.append({"id": identifier, "package": package, "version": version,
-                                 "audit_inputs": sorted(manifests)})
+                finding = {"id": identifier, "package": package, "version": version,
+                           "audit_inputs": sorted(manifests)}
+                if generated:
+                    from packaging.version import InvalidVersion, Version
+
+                    fixes = vuln.get("fix_versions", [])
+                    if not isinstance(fixes, list) or len(fixes) > 50:
+                        raise ValueError("Invalid Python remediation evidence")
+                    try:
+                        finding["fix_versions"] = sorted({str(Version(version)) for version in fixes}, key=Version)
+                    except (InvalidVersion, TypeError):
+                        raise ValueError("Invalid Python remediation version") from None
+                if identifier in seen:
+                    previous = seen[identifier]["fix_versions"]
+                    seen[identifier]["fix_versions"] = [version for version in previous if version in finding["fix_versions"]]
+                else:
+                    seen[identifier] = finding
+                    findings.append(finding)
     else:
         vulnerabilities = report.get("vulnerabilities")
         if report.get("auditReportVersion") != 2 or not isinstance(vulnerabilities, dict) or len(vulnerabilities) > 500:
             raise ValueError("Expected bounded npm audit v2")
         locks = [path for path in manifests if path.rsplit("/", 1)[-1] == "package-lock.json"]
-        if len(locks) != 1 or set(manifests) != {locks[0], locks[0].removesuffix("package-lock.json") + "package.json"}:
+        lock_root = locks[0].removesuffix("package-lock.json") if len(locks) == 1 else None
+        required = {locks[0], lock_root + "package.json"} if lock_root is not None else set()
+        workspaces = set(manifests) - required
+        if (len(locks) != 1 or not required <= set(manifests)
+                or workspaces and (not generated or any(
+                    not path.startswith(lock_root) or not path.endswith("/package.json") for path in workspaces))):
             raise ValueError("An npm audit requires its package and lock file")
+        workspace_nodes = tuple(path[len(lock_root):].removesuffix("package.json") + "node_modules/"
+                                for path in sorted(workspaces))
         findings, linked = [], {}
         observed = dict.fromkeys(("critical", "high", "moderate", "low", "info"), 0)
         for package, item in vulnerabilities.items():
             severity, direct, nodes, via = (item.get(key) for key in ("severity", "isDirect", "nodes", "via"))
             if (not _package_token(package) or item.get("name") != package or not isinstance(severity, str)
                     or severity not in observed or type(direct) is not bool or not isinstance(nodes, list)
-                    or not 1 <= len(nodes) <= 200 or any(not _relative_path(node) or not node.startswith("node_modules/")
+                    or not 1 <= len(nodes) <= 200 or any(not _relative_path(node) or not node.startswith(("node_modules/", *workspace_nodes))
                                                           for node in nodes) or len(set(nodes)) != len(nodes)
                     or not isinstance(via, list) or not 1 <= len(via) <= 100):
                 raise ValueError("Invalid npm advisory measurement")
@@ -235,7 +261,7 @@ def _package_token(value):
     return isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_@./+!:-]{1,180}", value)
 
 
-def parse_archive(data, *, dependency_reports=None, allow_istanbul=False):
+def parse_archive(data, *, dependency_reports=None, allow_istanbul=False, dependency_metadata=None):
     if not 0 < len(data) <= MAX_ARCHIVE_BYTES:
         raise ValueError('Artifact archive exceeds bounds')
     reports, coverage, native_audit = [], None, {}
@@ -270,14 +296,21 @@ def parse_archive(data, *, dependency_reports=None, allow_istanbul=False):
                         raise ValueError("Ambiguous dependency advisory reports")
                     dependency_reports.append({**_dependency_advisories(content),
                                                "report_path": entry.filename, "report_sha256": digest})
-                elif dependency_reports is not None and path.name in {"quality-evidence.json", "pip-audit.json", "npm-audit.json"}:
+                elif (dependency_reports is not None or dependency_metadata is not None) and path.name in {
+                    "quality-evidence.json", "pip-audit.json", "npm-audit.json"
+                }:
                     if path.name in native_audit:
                         raise ValueError("Ambiguous native audit input")
                     native_audit[path.name] = (content, entry.filename, digest)
-            if {"quality-evidence.json"}.intersection(native_audit) and {"pip-audit.json", "npm-audit.json"}.intersection(native_audit):
+            if dependency_metadata is not None:
+                if "quality-evidence.json" not in native_audit:
+                    raise ValueError("Missing dependency evidence metadata")
+                dependency_metadata.update(json.loads(native_audit["quality-evidence.json"][0], object_pairs_hook=_unique_object))
+            if (dependency_reports is not None and "quality-evidence.json" in native_audit
+                    and {"pip-audit.json", "npm-audit.json"}.intersection(native_audit)):
                 if dependency_reports or len(native_audit) != 2:
                     raise ValueError("Ambiguous dependency advisory reports")
-                dependency_reports.append(_native_advisories(native_audit))
+                dependency_reports.append(_native_advisories(native_audit, collection=dependency_metadata is not None))
     except (zipfile.BadZipFile, ET.ParseError, AttributeError, KeyError, TypeError, UnicodeError, json.JSONDecodeError, RuntimeError) as error:
         raise ValueError('Invalid published report') from error
     return reports, coverage

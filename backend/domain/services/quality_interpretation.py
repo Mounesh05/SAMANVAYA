@@ -62,7 +62,8 @@ def build_request(project_id, commit_sha, evidence, findings, result, comparison
                     "ids": (item.get("advisory_ids") or [item.get("id")])[:5],
                     "versions": sorted({v["version"] for v in item.get("installations", [])}
                                        or ({item["version"]} if item.get("version") else set()))[:5],
-                    "severity": item.get("severity"), "direct": item.get("direct")}
+                    "severity": item.get("severity"), "direct": item.get("direct"),
+                    "components": item.get("input_paths", [])[:10], "fix_versions": item.get("fix_versions", [])[:5]}
                    for index, item in enumerate(dependencies[:MAX_OBSERVATIONS], 1)
                ],
                "omitted_findings": max(0, len(observed) - len(observations)),

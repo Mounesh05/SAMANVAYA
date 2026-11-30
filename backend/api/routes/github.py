@@ -12,12 +12,14 @@ from domain.services.qa_workflow_provisioning_service import QAWorkflowProvision
 from domain.models.github_project_config import GitHubProjectConfig
 from core.database import col
 from pydantic import BaseModel
+from api.routes.dependency_collection import router as dependency_evidence_router
 import httpx
 import logging
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+router.include_router(dependency_evidence_router)
 
 
 class PRSyncRequest(BaseModel):

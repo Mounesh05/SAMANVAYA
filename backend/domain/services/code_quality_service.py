@@ -48,6 +48,11 @@ async def attach_imported_coverage(evidence, paths, context):
     if not org or not paths:
         return
     testing = evidence.testing
+    dependency_pending = "dependency-advisories-offline" in evidence.tools_skipped
+    if dependency_pending:
+        from domain.services.dependency_collection import attach_collected_dependencies
+
+        await attach_collected_dependencies(evidence, context)
     path, digests, branches, required = quality_workflow_policy()
     if not branches:
         if "coverage" in evidence.tools_skipped:
@@ -102,7 +107,8 @@ async def attach_imported_coverage(evidence, paths, context):
     collection = col("test_runs")
     if 0 < len(required) <= 20:
         await attach_imported_test_counts(evidence, collection, scope, required, verified)
-    if "dependency-advisories-offline" in evidence.tools_skipped and not context.get("source_diagnostics"):
+    if (dependency_pending and not context.get("source_diagnostics")
+            and not evidence.security.dependency_advisory_provenance):
         manifests = {path: digest for path, digest in context["source_provenance"].get("source_hashes", {}).items()
                      if path.rsplit("/", 1)[-1] in QUALITY_CONTEXT_MANIFESTS - {"tsconfig.json"}}
         if manifests:
@@ -325,21 +331,8 @@ async def attach_imported_advisories(evidence, collection, scope, manifests, ver
         if report.get("tool") != "npm-audit":
             findings.extend(report["findings"])
             continue
-        lock = next(path for path in report["manifests"] if path.endswith("/package-lock.json") or path == "package-lock.json")
         try:
-            packages = json.loads(sources[lock])["packages"]
-            if not isinstance(packages, dict):
-                return
-            for item in report["findings"]:
-                installations = []
-                for node in item["nodes"]:
-                    package = packages[node]
-                    version = package["version"]
-                    name = package.get("name", node.rsplit("node_modules/", 1)[-1])
-                    if name != item["package"] or not isinstance(version, str) or not re.fullmatch(r"[A-Za-z0-9.+-]{1,180}", version):
-                        return
-                    installations.append({"path": node, "version": version})
-                findings.append({**item, "installations": installations})
+            findings.extend(resolve_npm_advisories(report, sources))
         except (KeyError, AttributeError, ValueError, TypeError):
             return
     evidence.security.dependency_vulnerabilities = findings
@@ -351,6 +344,25 @@ async def attach_imported_advisories(evidence, collection, scope, manifests, ver
     }
     evidence.supply_metric("dependency-advisories-offline")
     evidence.tools_executed.append("dependency-advisories:github-actions")
+
+
+def resolve_npm_advisories(report, sources):
+    lock = next(path for path in report["manifests"] if path.rsplit("/", 1)[-1] == "package-lock.json")
+    packages = json.loads(sources[lock])["packages"]
+    if not isinstance(packages, dict):
+        raise ValueError("A resolved npm lock inventory is required")
+    findings = []
+    for item in report["findings"]:
+        installations = []
+        for node in item["nodes"]:
+            package = packages[node]
+            version = package["version"]
+            name = package.get("name", node.rsplit("node_modules/", 1)[-1])
+            if name != item["package"] or not isinstance(version, str) or not re.fullmatch(r"[A-Za-z0-9.+-]{1,180}", version):
+                raise ValueError("npm report does not match the locked package version")
+            installations.append({"path": node, "version": version})
+        findings.append({**item, "installations": installations})
+    return findings
 
 
 class CodeQualityService:

@@ -310,10 +310,76 @@ class GitHubClient:
         )
         return response.json(), "next" in response.links
 
-    async def get_workflow_artifacts(self, owner: str, repo: str, run_id: int) -> dict:
+    async def get_workflow_artifacts(self, owner: str, repo: str, run_id: int, *, page=None) -> dict:
         response = await self._make_request('GET', f'{self.base_url}/repos/{owner}/{repo}/actions/runs/{run_id}/artifacts',
-                                            params={'per_page': 20})
+                                            params={'per_page': 20} if page is None else {'per_page': 100, 'page': page})
         return response.json()
+
+    async def dependency_blob(self, owner, repo, sha):
+        response = await self._make_request("GET", f"{self.base_url}/repos/{owner}/{repo}/git/blobs/{sha}")
+        return response.json()
+
+    async def dependency_actions(self, owner, repo, route, *, params=None):
+        response = await self._make_request("GET", f"{self.base_url}/repos/{owner}/{repo}/actions/{route}", params=params)
+        return response.json(), "next" in response.links
+
+    async def dependency_branch(self, owner, repo, branch):
+        from urllib.parse import quote
+
+        response = await self._make_request("GET", f"{self.base_url}/repos/{owner}/{repo}/branches/{quote(branch, safe='')}")
+        return response.json()
+
+    async def create_dependency_setup_pr(self, owner, repo, default, base, branch, path, encoded):
+        from urllib.parse import quote
+
+        root = f"{self.base_url}/repos/{owner}/{repo}"
+        params = {"head": f"{owner}:{branch}", "base": default, "state": "open", "per_page": 2}
+        opened = (await self._make_request("GET", f"{root}/pulls", params=params)).json()
+        if len(opened) > 1:
+            raise ValueError("Ambiguous setup pull request")
+        try:
+            existing = await self.dependency_branch(owner, repo, branch)
+        except httpx.HTTPStatusError as error:
+            if error.response.status_code != 404 or opened:
+                raise
+            await self._make_request("POST", f"{root}/git/refs", json={"ref": f"refs/heads/{branch}", "sha": base})
+            existing = {"commit": {"sha": base}}
+        head = existing["commit"]["sha"]
+        if head == base and not opened:
+            await self._make_request("PUT", f"{root}/contents/{quote(path, safe='/')}", json={
+                "message": "Add Samanvaya dependency evidence workflow", "content": encoded, "branch": branch,
+            })
+            head = (await self.dependency_branch(owner, repo, branch))["commit"]["sha"]
+        commit = await self.get_commit(owner, repo, head)
+        files = commit.get("files", [])
+        file = await self.get_file(owner, repo, path, ref=head)
+        if ([parent.get("sha") for parent in commit.get("parents", [])] != [base]
+                or len(files) != 1 or files[0].get("filename") != path or files[0].get("status") != "added"
+                or not file or file.get("type") != "file" or file.get("encoding") != "base64"
+                or "".join(file.get("content", "").split()) != encoded):
+            raise ValueError("Existing setup branch contains unexpected changes")
+        if opened:
+            if opened[0].get("head", {}).get("sha") != head:
+                raise ValueError("Setup pull request head changed")
+            return opened[0]
+        result = await self._make_request("POST", f"{root}/pulls", json={
+            "title": "Set up Samanvaya dependency evidence", "head": branch, "base": default,
+            "body": "Review the dependency audit workflow and its read-only permissions before merging.",
+        })
+        return result.json()
+
+    async def dependency_pr_files(self, owner, repo, number):
+        response = await self._make_request("GET", f"{self.base_url}/repos/{owner}/{repo}/pulls/{number}/files",
+                                            params={"per_page": 2})
+        if "next" in response.links:
+            raise ValueError("Setup pull request includes additional files")
+        return response.json()
+
+    async def dependency_repository_admin(self, owner, repo, login):
+        response = await self._make_request(
+            "GET", f"{self.base_url}/repos/{owner}/{repo}/collaborators/{login}/permission",
+        )
+        return response.json().get("permission") == "admin"
 
     async def download_workflow_artifact(self, owner: str, repo: str, artifact_id: int) -> bytes:
         """Bounded download; never forward the GitHub token to artifact storage."""

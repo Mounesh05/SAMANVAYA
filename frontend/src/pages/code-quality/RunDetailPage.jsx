@@ -265,8 +265,10 @@ function AnalysisScope({ run, discoveryOnly }) {
       {counts?.missing_suites?.length > 0 && <p>Configured suites without a report: {counts.missing_suites.join(', ')}.</p>}
       {tests?.coverage_percentage == null && !tests?.coverage_unavailable_reason && run?.execution_provenance?.method === 'quality-snapshot-v1' &&
         <p>The static worker does not run repository tests. Measuring coverage requires a coverage report for this revision.</p>}
-      {run?.tools_skipped?.includes('dependency-advisories-offline') &&
+      {run?.tools_skipped?.includes('dependency-advisories-offline') && advisoryCount == null &&
         <p>Dependency vulnerabilities were not checked because the isolated worker cannot reach advisory databases.</p>}
+      {run?.dependency_advisory_provenance?.scope === 'partial' &&
+        <p>Verified findings cover part of the dependency inventory. Other dependencies remain unmeasured.</p>}
       {advisoryCount != null && <p>
         Imported dependency advisories: {advisoryCount} for the pinned manifests. Workflow run{' '}
         {run.dependency_advisory_provenance.workflow_run_id}, attempt {run.dependency_advisory_provenance.run_attempt}.
@@ -281,6 +283,8 @@ function AnalysisScope({ run, discoveryOnly }) {
           {item.direct != null && (item.direct ? ' · direct' : ' · transitive')}
           {(item.advisory_ids?.length || item.id) && ` · ${item.advisory_ids?.join(', ') || item.id}`}
           {item.manifest && <><br />{item.manifest}</>}
+          {item.input_paths?.length > 0 && <><br />{item.input_paths.join(', ')}</>}
+          {item.fix_versions?.length > 0 && <><br />Published fixes {item.fix_versions.join(', ')}</>}
         </li>)}</ul>
       </details>}
       {run?.is_truncated && <p>Analysis was limited to {run.changed_files?.length ?? 0} of {run.source_selection_count} selected files.</p>}

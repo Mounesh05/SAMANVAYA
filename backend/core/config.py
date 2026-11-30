@@ -91,6 +91,7 @@ class Settings(BaseSettings):
 
     # ── GitHub ────────────────────────────────────────────────────
     GITHUB_TOKEN: str = ""
+    GITHUB_EVIDENCE_SETUP_TOKEN: str = ""
     GITHUB_TIMEOUT: int = 15
     GITHUB_WEBHOOK_SECRET: str = ""  # Set to your webhook secret from GitHub
     # Background check of linked repositories for new or changed pull requests,

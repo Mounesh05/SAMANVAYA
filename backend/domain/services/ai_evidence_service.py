@@ -42,7 +42,8 @@ async def _repository(project_id, organization_id):
     return owner, name
 
 
-async def _file(client, owner, name, reference, *, allowed_digests=None):
+async def _file(client, owner, name, reference, *, allowed_digests=None, allow_unpinned=False,
+                max_source_bytes=MAX_SOURCE_BYTES):
     revision, path = reference.source_revision, reference.path
     commit = await client.get_commit(owner, name, revision)
     if not isinstance(commit, dict) or commit.get("sha") != revision:
@@ -57,8 +58,8 @@ async def _file(client, owner, name, reference, *, allowed_digests=None):
     data = await client.get_file(owner, name, path, ref=revision)
     if (not isinstance(data, dict) or data.get("type") != "file" or data.get("encoding") != "base64"
             or data.get("path") != path or type(data.get("size")) is not int
-            or not 0 <= data["size"] <= MAX_SOURCE_BYTES or not isinstance(data.get("content"), str)
-            or len(data["content"]) > MAX_SOURCE_BYTES * 2):
+            or not 0 <= data["size"] <= max_source_bytes or not isinstance(data.get("content"), str)
+            or len(data["content"]) > max_source_bytes * 2):
         raise HTTPException(409, "Unsupported or oversized source response")
     try:
         raw = base64.b64decode("".join(data["content"].split()), validate=True)
@@ -72,7 +73,7 @@ async def _file(client, owner, name, reference, *, allowed_digests=None):
     if allowed_digests is not None:
         if not any(hmac.compare_digest(digest, expected) for expected in allowed_digests):
             raise HTTPException(409, "Pinned workflow digest mismatch")
-    elif not hmac.compare_digest(digest, reference.content_sha256):
+    elif not allow_unpinned and not hmac.compare_digest(digest, reference.content_sha256):
         raise HTTPException(409, "Source integrity or expected evidence hash mismatch")
     return {"kind": "github_file", "repository": owner + "/" + name, "path": path,
             "source_revision": revision, "content_sha256": digest, "blob_sha": blob,

@@ -140,6 +140,7 @@ _DEPENDENCY_FACTS = {
     "not_checked_offline": "Dependency vulnerabilities were not checked: the isolated worker cannot reach advisory databases.",
     "not_checked": "Dependency vulnerabilities were not checked: no dependency auditor ran.",
     "checked": "Dependency vulnerabilities were checked by an auditing tool.",
+    "partial": "Verified advisories cover part of the dependency inventory.",
 }
 
 

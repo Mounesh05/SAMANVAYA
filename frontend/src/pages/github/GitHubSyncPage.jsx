@@ -11,6 +11,7 @@ import { RiskBadge } from '../../components/common/RiskBadge';
 import { LoadingState } from '../../components/common/LoadingState';
 import { ManualPRAnalysisPanel } from '../../components/github/ManualPRAnalysisPanel';
 import { ReleaseGateSettings } from './ReleaseGateSettings';
+import { DependencyEvidenceSettings } from './DependencyEvidenceSettings';
 
 import { GitPullRequest, RefreshCw, ShieldCheck } from 'lucide-react';
 
@@ -237,6 +238,9 @@ export function GitHubSyncPage() {
         )}
       </Card>
 
+      {projectConfigQuery.data?.project_id && <DependencyEvidenceSettings
+        key={JSON.stringify([user.org_id, user.employee_id, projectConfigQuery.data.project_id])}
+        projectId={projectConfigQuery.data.project_id} canManage={canManageCi} />}
       {hasPermission(user, PERMISSIONS.RECORD_RELEASE_DECISION) && (
         <ReleaseGateSettings key={JSON.stringify([user.org_id, user.employee_id, projectConfigForm.project_id])}
           projectId={projectConfigForm.project_id} />

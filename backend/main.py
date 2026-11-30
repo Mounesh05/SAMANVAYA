@@ -40,6 +40,7 @@ async def _index_initializers():
     from core.security import ensure_revocation_indexes
     from domain.services.pm_blocked_work import ensure_blocked_work_indexes
     from domain.services.release_management import ensure_indexes as ensure_release_indexes
+    from domain.services.dependency_collection import ensure_indexes as ensure_dependency_evidence_indexes
     return [
         ("repository_baseline", RepositoryBaseline().ensure_index),
         ("hitl", hitl_service._ensure_indexes),
@@ -47,6 +48,7 @@ async def _index_initializers():
         ("token_revocation", ensure_revocation_indexes),
         ("blocked_work", ensure_blocked_work_indexes),
         ("release", ensure_release_indexes),
+        ("dependency_collection", ensure_dependency_evidence_indexes),
     ]
 
 
@@ -89,7 +91,9 @@ async def lifespan(app: FastAPI):
     import asyncio
     from contextlib import suppress
     from domain.services.algorithm_approval_recovery import run_recovery
+    from domain.services.dependency_collection import run_dependency_collection
     approval_recovery = asyncio.create_task(run_recovery())
+    dependency_recovery = asyncio.create_task(run_dependency_collection())
     workflow_runtime = PRWorkflowRuntime()
     app.state.pr_workflow_runtime = workflow_runtime
     try:
@@ -102,8 +106,11 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         approval_recovery.cancel()
+        dependency_recovery.cancel()
         with suppress(asyncio.CancelledError):
             await approval_recovery
+        with suppress(asyncio.CancelledError):
+            await dependency_recovery
         await code_quality_recovery.stop()
         await pr_poller.stop()
         await workflow_runtime.stop()

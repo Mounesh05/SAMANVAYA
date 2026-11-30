@@ -152,6 +152,8 @@ _DEPENDENCY_AUDITORS = frozenset({"pip-audit", "safety", "npm-audit", "dependenc
 
 def dependency_audit(record):
     """How a revision's dependencies were audited. Never reported as passing unless a tool ran."""
+    if "dependency-advisories:github-actions-partial" in (record.get("tools_executed") or []):
+        return "partial"
     skipped = set(record.get("tools_skipped") or [])
     if "dependency-advisories-offline" in skipped:
         return "not_checked_offline"

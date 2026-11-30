@@ -57,7 +57,8 @@ def _time(value):
 
 
 async def verify_trusted_run(client, owner, name, repository_id, target_sha, run_id, *,
-                             required_conclusion="success", workflow=None):
+                             required_conclusion="success", workflow=None, allowed_events=("push",),
+                             source_limit=None):
     path, expected_sha, branch = workflow or (
         settings.RELEASE_TRUSTED_WORKFLOW_PATH,
         settings.RELEASE_TRUSTED_WORKFLOW_SHA256,
@@ -77,7 +78,7 @@ async def verify_trusted_run(client, owner, name, repository_id, target_sha, run
     if (not _id(run.get("id")) or run["id"] != run_id or not _id(run.get("run_attempt"))
             or not _id(run.get("workflow_id")) or run.get("head_sha") != target_sha
             or run.get("head_branch") != branch or run.get("path") != path
-            or run.get("event") != "push" or run.get("status") != "completed"
+            or run.get("event") not in allowed_events or run.get("status") != "completed"
             or run.get("conclusion") not in allowed_results
             or not _repository_matches(run.get("repository"), repository_id, repository)
             or not _repository_matches(run.get("head_repository"), repository_id, repository)):
@@ -86,21 +87,24 @@ async def verify_trusted_run(client, owner, name, repository_id, target_sha, run
         raise ValueError("Workflow attempt times are inconsistent")
 
     source = SimpleNamespace(source_revision=target_sha, path=path, content_sha256=digests[0])
-    pinned = (await _file(client, owner, name, source, allowed_digests=digests) if workflow is not None
+    file_limits = {"max_source_bytes": source_limit} if source_limit else {}
+    pinned = (await _file(client, owner, name, source, allowed_digests=digests, **file_limits) if workflow is not None
               else await _file(client, owner, name, source))
     if pinned["content_sha256"] not in digests:
         raise HTTPException(409, "Pinned workflow digest mismatch")
     return run, pinned["content_sha256"]
 
 
-async def artifact_inventory(client, owner, name, repository_id, target_sha, run, *, first_attempt_names=()):
+async def artifact_inventory(client, owner, name, repository_id, target_sha, run, *, first_attempt_names=(),
+                             listing=None, maximum=20):
     """Normalize GitHub-reported artifacts scoped to the current attempt window."""
     run_id, attempt = run["id"], run["run_attempt"]
     started, updated = _time(run.get("run_started_at")), _time(run.get("updated_at"))
-    listing = await client.get_workflow_artifacts(owner, name, run_id)
+    if listing is None:
+        listing = await client.get_workflow_artifacts(owner, name, run_id)
     artifacts = listing.get("artifacts")
     if (not isinstance(artifacts, list) or type(listing.get("total_count")) is not int
-            or listing["total_count"] != len(artifacts) or len(artifacts) > 20):
+            or listing["total_count"] != len(artifacts) or len(artifacts) > maximum):
         raise ValueError("The complete bounded workflow artifact list is required")
     output = []
     seen = set()

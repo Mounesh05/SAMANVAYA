@@ -34,6 +34,7 @@ const REPORT_REASONS = {
 const DEPENDENCY_AUDIT = {
   not_checked_offline: 'not checked (the isolated worker cannot reach advisory databases)',
   not_checked: 'not checked (no dependency auditor ran)',
+  partial: 'partially measured (verified findings cover part of the inventory)',
   checked: 'checked',
 };
 
