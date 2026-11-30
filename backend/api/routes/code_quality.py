@@ -264,6 +264,11 @@ async def get_run(run_id: str, user: dict = Depends(get_current_user)):
     
     # Authorization: verify user has access to the run's repository
     await verify_code_quality_access(user, run.get("repository_id"), run)
+    from domain.services.dependency_collection import historical_dependency_components
+
+    components = await historical_dependency_components(run)
+    if components:
+        run["dependency_advisory_provenance"] = {**run["dependency_advisory_provenance"], "components": components}
     
     result = await _visible_ai_result(run, user)
     result["can_cancel"] = _cancellable(result, user)
@@ -681,6 +686,7 @@ async def supported_languages():
 
 async def _visible_ai_result(run, user):
     """Apply the AI tenant/permission boundary to optional interpretation fields."""
+    observations = ((run.get("ai_request") or {}).get("package") or {}).get("dependency_advisories") or []
     run = analysis_scope(run)
     if "ai_analysis" not in run:
         return run
@@ -696,6 +702,13 @@ async def _visible_ai_result(run, user):
         try:
             current = await invocation_scope(user, {"project_id": scope["project_id"]})
             if current["organization_id"] == scope.get("organization_id"):
+                ai = run.get("ai_analysis")
+                if isinstance(ai, dict) and ai.get("status") == "completed" and observations:
+                    permitted = ("ref", "package", "versions", "ids", "severity", "direct", "components", "fix_versions", "npm_fix")
+                    run["ai_analysis"] = {**ai, "dependency_evidence": [
+                        {key: item[key] for key in permitted if key in item}
+                        for item in observations if isinstance(item, dict) and item.get("package")
+                    ]}
                 return run
         except HTTPException:
             pass

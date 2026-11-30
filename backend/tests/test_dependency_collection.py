@@ -172,6 +172,34 @@ def zero_npm():
 
 
 @pytest.mark.asyncio
+async def test_retained_npm_remediation_requires_exact_artifact_and_report_bytes():
+    found = await inventory(Tree(npm_files()), "owner", "repo", REV)
+    component = found["components"][0]
+    _, _, metadata = run_metadata(component)
+    native = zero_npm()
+    native["vulnerabilities"]["lodash"] = {
+        "name": "lodash", "severity": "high", "isDirect": True, "nodes": ["node_modules/lodash"],
+        "via": [{"source": 1}], "fixAvailable": {"name": "lodash", "version": "5.0.0", "isSemVerMajor": True},
+    }
+    native["metadata"]["vulnerabilities"].update(high=1, total=1)
+    raw = archive({"quality-evidence.json": metadata, "npm-audit.json": native})
+    reports = []
+    parse_archive(raw, dependency_reports=reports, dependency_metadata={})
+    parsed = reports[0]
+    fix = {"package": "lodash", "version": "5.0.0", "major": True}
+    assert parsed["findings"][0]["npm_fix"] == fix
+    older = {**parsed, "findings": [{"package": "lodash"}],
+             "artifact_provenance": {"artifact_id": 1, "artifact_sha256": collector.digest(raw)}}
+    older.pop("remediation_checked")
+    client = SimpleNamespace(download_workflow_artifact=AsyncMock(return_value=raw))
+    enriched = await collector.retained_npm_remediation(client, "owner", "repo", older)
+    assert enriched["findings"][0]["npm_fix"] == fix
+    assert "npm_fix" not in older["findings"][0]
+    client.download_workflow_artifact.return_value = raw + b"changed"
+    assert await collector.retained_npm_remediation(client, "owner", "repo", older) == older
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("status,mutate,expect", [
     ("complete", None, "complete"),
     ("unavailable", None, "unavailable"),

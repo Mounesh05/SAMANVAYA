@@ -47,7 +47,7 @@ def score_explanation(quality, policy):
     weighted = sum(weights[dim] * penalties[dim] for dim in measured) / total if total else None
     return {"formula": "quality = round(100 - sum(effective_weight * penalty)) over measured dimensions, clamped to 0..100",
             "renormalized": len(measured) < len(weights), "weighted_penalty": round(weighted, 2) if weighted is not None else None,
-            "dimensions": dimensions}
+            "dimensions": dimensions, "static_security_components": quality.get("static_security_components")}
 
 
 async def measure_quality(evidence, paths, baseline=None):
@@ -75,6 +75,7 @@ async def measure_quality(evidence, paths, baseline=None):
         "risk_factors": risk.get("risk_factors", []), "commit_sha": evidence.commit_sha,
         "quality_policy": quality_policy, "risk_policy": risk_policy,
         "score_explanation": score_explanation(quality, quality_policy),
+        "risk_score_explanation": risk.get("explanation"),
         "policy_digest": policy_digest(quality_policy, risk_policy),
         "files_analyzed": evidence.files_analyzed, "language": evidence.primary_language,
         "detected_languages": evidence.detected_languages, "tools_executed": evidence.tools_executed,

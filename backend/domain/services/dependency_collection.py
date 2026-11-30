@@ -579,7 +579,30 @@ def unique_findings(reports):
                 previous["severity"] = item["severity"]
             if "direct" in previous and previous["direct"] != item.get("direct"):
                 previous["direct"] = None
+            if previous.get("npm_fix") != item.get("npm_fix"):
+                previous.pop("npm_fix", None)
     return list(groups.values())
+
+
+async def retained_npm_remediation(client, owner, repo, report):
+    """Read remediation from the same artifact for receipts saved before it was persisted."""
+    if report["tool"] != "npm-audit" or report.get("remediation_checked") or not report["findings"]:
+        return report
+    provenance = report["artifact_provenance"]
+    try:
+        raw = await client.download_workflow_artifact(owner, repo, provenance["artifact_id"])
+        if not hmac.compare_digest(digest(raw), provenance["artifact_sha256"]):
+            return report
+        native = []
+        parse_archive(raw, dependency_reports=native, dependency_metadata={})
+        if len(native) != 1 or native[0]["report_sha256"] != report["report_sha256"]:
+            return report
+        fixes = {item["package"]: item["npm_fix"] for item in native[0]["findings"] if "npm_fix" in item}
+        return {**report, "findings": [{**item, "npm_fix": fixes[item["package"]]} if item["package"] in fixes else item
+                                       for item in report["findings"]]}
+    except (httpx.HTTPError, ValueError, KeyError, AttributeError, TimeoutError):
+        # Artifact expiry must not remove already verified dependency measurements.
+        return report
 
 
 async def attach_collected_dependencies(evidence, context, *, client=None):
@@ -611,7 +634,8 @@ async def attach_collected_dependencies(evidence, context, *, client=None):
         return
     try:
         owner, name = linked.split("/")
-        current = await (client or GitHubClient()).get_repository(owner, name)
+        reader = client or GitHubClient()
+        current = await reader.get_repository(owner, name)
         if current.get("id") != config["repository_id"] or current.get("full_name", "").casefold() != repository.casefold():
             return
     except (httpx.HTTPError, ValueError, TypeError, AttributeError):
@@ -621,6 +645,7 @@ async def attach_collected_dependencies(evidence, context, *, client=None):
     if any(source_hashes[path] != checksum for report in reports for path, checksum in report["manifests"].items()
            if path in source_hashes):
         return
+    reports = [await retained_npm_remediation(reader, owner, name, report) for report in reports]
     findings = unique_findings(reports)
     complete = receipt["status"] == "available"
     if not complete and not findings:
@@ -629,6 +654,7 @@ async def attach_collected_dependencies(evidence, context, *, client=None):
     evidence.security.dependency_advisory_provenance = {
         **reports[0]["artifact_provenance"], "report_sha256": reports[0]["report_sha256"],
         "scope": "complete" if complete else "partial",
+        "components": dependency_component_statuses(receipt),
         "reports": [{**report["artifact_provenance"], "report_sha256": report["report_sha256"],
                      "report_path": report["report_path"], "manifests": report["manifests"],
                      "component_id": report["component_id"], "status": report["status"]} for report in reports],
@@ -638,6 +664,25 @@ async def attach_collected_dependencies(evidence, context, *, client=None):
         evidence.tools_executed.append("dependency-advisories:github-actions")
     else:
         evidence.tools_executed.append("dependency-advisories:github-actions-partial")
+
+
+def dependency_component_statuses(receipt):
+    return [{**{key: item[key] for key in ("id", "tool", "status", "reason", "artifact_id") if key in item},
+             "manifests": list(item.get("inputs", {}))} for item in receipt.get("components", [])]
+
+
+async def historical_dependency_components(run):
+    provenance = run.get("dependency_advisory_provenance") or {}
+    if (provenance.get("scope") != "partial" or provenance.get("components")
+            or not all(provenance.get(key) for key in ("repository_id", "workflow_run_id", "run_attempt", "artifact_sha256"))):
+        return []
+    receipt = await col(RECEIPTS).find_one({
+        "project_id": run.get("repository_id"), "organization_id": run.get("org_id"),
+        "repository_id": provenance["repository_id"], "revision": run.get("commit_sha"),
+        "workflow_run_id": provenance["workflow_run_id"], "run_attempt": provenance["run_attempt"],
+        "reports.artifact_provenance.artifact_sha256": provenance["artifact_sha256"],
+    }, {"_id": 0, "components": 1})
+    return dependency_component_statuses(receipt or {})
 
 
 async def run_dependency_collection():

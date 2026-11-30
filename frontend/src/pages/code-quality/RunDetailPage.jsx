@@ -18,7 +18,7 @@ import { fileScopeLabel, qualityStatus, qualityTone } from './qualityStatus';
 
 const TONE_COLOR = { success: 'var(--success)', warning: 'var(--warning)', danger: 'var(--danger)', active: 'var(--text-secondary)' };
 import { DiscoveredFunctions } from './DiscoveredFunctions';
-import { AIInterpretation, ReportStatusNotice, ScoreExplanation, dependencyAuditLabel } from './AIInterpretation';
+import { AIInterpretation, DependencyDetails, ReportStatusNotice, RiskExplanation, ScoreExplanation, dependencyAuditLabel } from './AIInterpretation';
 
 // CQ-02: why a before/after quality change is not shown.
 const WITHHELD_REASONS = {
@@ -100,7 +100,7 @@ const FINDING_COLUMNS = [
   { key: 'severity', header: 'Severity', render: (f) => <Severity value={f.severity} /> },
   { key: 'file', header: 'Location', render: (f) => <Location finding={f} /> },
   { key: 'rule', header: 'Rule', render: (f) => <span style={{ fontSize: '0.8125rem' }}>{f.rule_id}{f.source_tool && <small style={{ color: 'var(--text-muted)' }}> ({f.source_tool})</small>}</span> },
-  { key: 'description', header: 'Finding', render: (f) => <>{f.message || f.description}{f.scope === 'project_context' && <small> (project context)</small>}{f.comparison_status && <small> · {f.comparison_status}</small>}</> },
+  { key: 'description', header: 'Finding', render: (f) => <>{f.message || f.description}{f.scope === 'project_context' && <small> · Contextual diagnostic, excluded from scoring</small>}{f.comparison_status && <small> · {f.comparison_status}</small>}</> },
   // The analyzer's own fix, when it provides one. AI advice is shown separately and never presented as a fix.
   { key: 'fix', header: 'Analyzer fix', render: (f) => <span style={{ fontSize: '0.8125rem' }}>{f.suggested_fix || f.recommendation || 'None provided'}</span> },
 ];
@@ -164,10 +164,12 @@ function ScoreCards({ run, findingsTotal, qualityRan, findingsError }) {
         </div>
       </Card>
       <Card padding="md">
-        <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-muted)' }}>Detected language</span>
+        <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-muted)' }}>Detected languages</span>
         <div style={{ fontSize: '1.25rem', fontWeight: 600, color: 'var(--text-primary)', marginTop: '0.35rem', textTransform: 'capitalize' }}>
-          {run?.language && run.language !== 'unknown' ? run.language : 'Undetermined'}
+          {run?.detected_languages?.length ? run.detected_languages.join(', ')
+            : run?.language && run.language !== 'unknown' ? run.language : 'Undetermined'}
         </div>
+        {run?.detected_languages?.length > 1 && run.language !== 'unknown' && <small>Primary language: {run.language}</small>}
       </Card>
       {!run?.quality_comparison && <Card padding="md">
         <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-muted)' }}>Total findings</span>
@@ -208,7 +210,7 @@ const COVERAGE_UNITS = {
 };
 
 const COVERAGE_GAPS = {
-  missing_trust_configuration: 'Code Quality workflow trust is not configured.',
+  missing_trust_configuration: 'Coverage and CI test-report workflow trust is not configured.',
   workflow_identity_mismatch: 'The workflow path or branch does not match the trusted configuration.',
   workflow_digest_mismatch: 'The workflow file digest does not match the trusted configuration.',
   workflow_provenance_unverified: 'GitHub workflow provenance could not be verified.',
@@ -247,16 +249,23 @@ function CoverageEvidence({ tests }) {
 function AnalysisScope({ run, discoveryOnly }) {
   const tests = run?.testing;
   const counts = tests?.test_count_provenance;
-  const advisoryCount = run?.dependency_advisory_provenance && Array.isArray(run.dependency_advisories)
+  const provenance = run?.dependency_advisory_provenance;
+  const advisoryCount = provenance && Array.isArray(run.dependency_advisories)
     ? run.dependency_advisories.length : null;
+  const skipped = [...new Set(run?.tools_skipped || [])];
+  const otherSkips = skipped.filter(tool => !['dependency-advisories-offline', 'coverage'].includes(tool));
+  const reason = [...new Set((run?.quality_unavailable_reason || '').split(/;\s*/))]
+    .filter(part => !part.includes('dependency-advisories-offline') && !/['"]coverage['"] not available/i.test(part))
+    .join('; ');
+  const advisoryIds = new Set((run?.dependency_advisories || []).flatMap(item => item.advisory_ids || [item.id]).filter(Boolean));
   return (
     <Card title="Analysis scope" style={{ marginBottom: 24 }}>
       <p>Source scope: {fileScopeLabel(run)}</p>
-      {(run?.quality_unavailable_reason || discoveryOnly || run?.error) && <p>
-        {run?.quality_unavailable_reason || (discoveryOnly ? 'Static function discovery only. Quality and risk were not measured.' : run?.error)}
+      {(reason || discoveryOnly || run?.error) && <p>
+        {reason || (discoveryOnly ? 'Static function discovery only. Quality and risk were not measured.' : run?.error)}
       </p>}
       <p>Tools executed: {run?.tools_executed?.join(', ') || 'None recorded'}</p>
-      <p>Tools skipped or unavailable: {run?.tools_skipped?.join(', ') || 'None recorded'}</p>
+      {otherSkips.length > 0 && <p>Other tools skipped or unavailable: {otherSkips.join(', ')}</p>}
       <CoverageEvidence tests={tests} />
       {counts?.workflow_run_id != null && <p>
         Published CI suites: {tests.total_tests} tests, {tests.passed_tests} passed, {tests.failed_tests} failed, {tests.skipped_tests} skipped.
@@ -265,27 +274,19 @@ function AnalysisScope({ run, discoveryOnly }) {
       {counts?.missing_suites?.length > 0 && <p>Configured suites without a report: {counts.missing_suites.join(', ')}.</p>}
       {tests?.coverage_percentage == null && !tests?.coverage_unavailable_reason && run?.execution_provenance?.method === 'quality-snapshot-v1' &&
         <p>The static worker does not run repository tests. Measuring coverage requires a coverage report for this revision.</p>}
-      {run?.tools_skipped?.includes('dependency-advisories-offline') && advisoryCount == null &&
-        <p>Dependency vulnerabilities were not checked because the isolated worker cannot reach advisory databases.</p>}
-      {run?.dependency_advisory_provenance?.scope === 'partial' &&
-        <p>Verified findings cover part of the dependency inventory. Other dependencies remain unmeasured.</p>}
+      {skipped.includes('dependency-advisories-offline') && <p>Local dependency auditing is disabled in the network-isolated worker.</p>}
+      {skipped.includes('dependency-advisories-offline') && advisoryCount == null && <p>Dependency evidence: Not measured.</p>}
+      {provenance?.scope === 'partial' && <p>Dependency evidence: Partial. Unmeasured components remain outside the verified inventory.</p>}
       {advisoryCount != null && <p>
-        Imported dependency advisories: {advisoryCount} for the pinned manifests. Workflow run{' '}
-        {run.dependency_advisory_provenance.workflow_run_id}, attempt {run.dependency_advisory_provenance.run_attempt}.
+        Trusted dependency workflow evidence: {advisoryCount} affected package records across {advisoryIds.size} unique advisory IDs.
       </p>}
-      {advisoryCount > 0 && <details>
+      {provenance?.components?.map(item => <p key={item.id}>
+        {item.tool} · {item.manifests?.join(', ')} · {item.status === 'complete' ? 'Verified external evidence available' : item.status}
+        {item.reason === 'no_exact_python_pins' && ' (no exact Python pins)'}
+      </p>)}
+      {advisoryCount != null && <details>
         <summary>Dependency advisory details</summary>
-        <ul>{run.dependency_advisories.map((item, index) => <li key={`${item.manifest || ''}-${item.package}-${item.id || index}`}>
-          {item.package}
-          {item.version && ` ${item.version}`}
-          {!item.version && item.installations?.length > 0 && ` ${[...new Set(item.installations.map(entry => entry.version))].join(', ')}`}
-          {item.severity && ` · ${item.severity}`}
-          {item.direct != null && (item.direct ? ' · direct' : ' · transitive')}
-          {(item.advisory_ids?.length || item.id) && ` · ${item.advisory_ids?.join(', ') || item.id}`}
-          {item.manifest && <><br />{item.manifest}</>}
-          {item.input_paths?.length > 0 && <><br />{item.input_paths.join(', ')}</>}
-          {item.fix_versions?.length > 0 && <><br />Published fixes {item.fix_versions.join(', ')}</>}
-        </li>)}</ul>
+        <DependencyDetails items={run.dependency_advisories} provenance={provenance} />
       </details>}
       {run?.is_truncated && <p>Analysis was limited to {run.changed_files?.length ?? 0} of {run.source_selection_count} selected files.</p>}
     </Card>
@@ -413,7 +414,8 @@ export function RunDetailPage() {
           {topData?.total > (topData?.findings?.length || 0) &&
             <Button variant="secondary" size="sm" onClick={() => setTab('findings')}>View all {topData.total} findings</Button>}
         </Card>}
-        <AIInterpretation ai={run?.ai_analysis} runId={runId} attempts={run?.ai_attempts} />
+        <AIInterpretation ai={run?.ai_analysis} runId={runId} attempts={run?.ai_attempts}
+          dependencyProvenance={run?.dependency_advisory_provenance} />
         {isCompleted && !run?.ai_analysis && !run?.ai_required && <p>AI interpretation: legacy run, not recorded.</p>}
         {run?.commit_sha && !ACTIVE.includes(run.status) &&
           <PermissionGuard permission={PERMISSIONS.TRIGGER_CODE_ANALYSIS}><Button variant="secondary"
@@ -467,6 +469,7 @@ export function RunDetailPage() {
         </Card> : <p>No source metrics were recorded for this run.</p>}
         <p>Test coverage: {run?.testing?.coverage_percentage != null ? `${run.testing.coverage_percentage}%` : 'Not measured'}</p>
         <ScoreExplanation explanation={run?.score_explanation} policyDigest={run?.policy_digest} />
+        <RiskExplanation run={run} />
       </div>}
 
       {tab === 'evidence' && <div role="tabpanel" id="panel-evidence" aria-labelledby="tab-evidence">

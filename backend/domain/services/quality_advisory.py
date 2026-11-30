@@ -130,15 +130,45 @@ def limitations(evidence, omitted=0):
     return [text[:MAX_LIMITATION] for text in out[:MAX_LIMITATIONS]]
 
 
-def dependency_suggestion(item):
-    identifiers = ", ".join(identifier for identifier in item["ids"] if identifier)
+def dependency_suggestion(item, related=()):
+    versions = ", ".join(item.get("versions") or [])
+    label = " ".join(filter(None, (item["package"], versions)))
+    relationship = {True: "direct", False: "transitive"}.get(item.get("direct"))
+    scope = ", ".join(filter(None, (item.get("severity"), relationship)))
+    identifiers = ", ".join(dict.fromkeys(identifier for entry in (item, *related)
+                                          for identifier in entry["ids"] if identifier))
     fixes = ", ".join(item.get("fix_versions") or [])
+    related_packages = ", ".join(" ".join([entry["package"], *entry.get("versions", [])]) for entry in related)
+    fix = item.get("npm_fix")
+    if isinstance(fix, dict) and fix.get("package") == item["package"] and fix.get("version"):
+        compatibility = "This is a major-version change, so review compatibility before adoption." if fix.get("major") else "Verify compatibility before adoption."
+        action = f"npm reports {fix['package']} {fix['version']} as a remediation candidate. {compatibility} Rerun the audit."
+    elif fixes:
+        action = f"The auditor lists fix versions {fixes} for {label}. Check compatibility and rerun the audit."
+    elif item.get("direct") is False:
+        action = f"Trace the lockfile path that brings in {label}. Check its parent dependency for a verified fix, then rerun the audit."
+    else:
+        action = f"Check the published advisories for {label} before updating the lockfile, then rerun the audit."
     return {
         "finding_id": item["ref"], "kind": "dependency",
-        "why": f"{item['package']} has published advisories {identifiers}."[:MAX_WHY],
-        "action": (f"The auditor lists these fix versions: {fixes}. Check compatibility and rerun the audit."
-                   if fixes else "Review the cited advisories for a fixed version and rerun the audit.")[:MAX_ACTION],
+        "why": (f"{label}{f' ({scope})' if scope else ''}"
+                f"{f' shares advisories with {related_packages}' if related else ' has published advisories'}. "
+                f"{identifiers}.")[:MAX_WHY],
+        "action": action[:MAX_ACTION],
     }
+
+
+def shared_dependency_groups(entries):
+    pending = sorted(entries, key=lambda item: (item.get("direct") is not True,
+                                                _SEVERITY_RANK.get(item.get("severity"), 5)))
+    while pending:
+        item, *pending = pending
+        ids = set(filter(None, item["ids"]))
+        group = [entry for entry in pending if item.get("components")
+                 and item["components"] == entry.get("components")
+                 and ids.intersection(entry["ids"])]
+        pending = [entry for entry in pending if entry not in group]
+        yield item, group
 
 
 def advisory_v1(interpretation, evidence):
@@ -148,7 +178,7 @@ def advisory_v1(interpretation, evidence):
     findings = [f for f in ((evidence.get("static_analysis") or {}).get("findings") or []) if isinstance(f, dict)]
     by_citation = {_citation(f): f for f in findings if f.get("id")}
     dependencies = {f"[{entry['ref']}]": entry for entry in evidence.get("dependency_advisories", [])}
-    suggestions, used, rejected = [], set(), 0
+    suggestions, used, dependency_refs, rejected = [], set(), set(), 0
     for text in [*(interpretation.get("critical_issues") or []), *(interpretation.get("recommendations") or [])]:
         text = str(text).strip()
         prefix, close, remainder = text.partition("]")
@@ -156,13 +186,10 @@ def advisory_v1(interpretation, evidence):
         if dependency_ref in dependencies and "[" not in remainder:
             item = dependencies[dependency_ref]
             ref = item["ref"]
-            if ref in used:
+            if ref in dependency_refs:
                 rejected += 1
                 continue
-            used.add(ref)
-            suggestions.append(dependency_suggestion(item))
-            if len(suggestions) == MAX_SUGGESTIONS:
-                break
+            dependency_refs.add(ref)
             continue
         cited = [c for c in by_citation if c in text]
         if len(cited) != 1:
@@ -181,11 +208,11 @@ def advisory_v1(interpretation, evidence):
                             "action": action[:MAX_ACTION]})
         if len(suggestions) == MAX_SUGGESTIONS:
             break
-    for item in dependencies.values():
+    eligible = [item for item in dependencies.values() if item.get("components") or item["ref"] in dependency_refs]
+    for item, related in shared_dependency_groups(eligible):
         if len(suggestions) == MAX_SUGGESTIONS:
             break
-        if item.get("components") and item["ref"] not in used:
-            suggestions.append(dependency_suggestion(item))
+        suggestions.append(dependency_suggestion(item, related))
     model_summary = str(interpretation.get("analysis") or "").strip()
     numbers_ok = set(_NUMBER.findall(model_summary)) <= _allowed_numbers(evidence, findings)
     worst = min((_SEVERITY_RANK.get(f.get("severity"), 5) for f in findings), default=5)

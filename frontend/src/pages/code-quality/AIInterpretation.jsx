@@ -86,11 +86,43 @@ function RetryButton({ runId }) {
 }
 
 /** Advisory AI interpretation: short summary, at most three finding-bound suggestions, limitations, evidence. */
-export function AIInterpretation({ ai, runId, attempts }) {
+export function DependencyDetails({ items, provenance }) {
+  const workflow = provenance?.trusted_workflow;
+  return <div style={{ overflowWrap: 'anywhere', marginTop: '0.5rem' }}>
+    {provenance?.workflow_run_id != null && <p>
+      {provenance.repository ? <a href={`https://github.com/${provenance.repository}/actions/runs/${provenance.workflow_run_id}/attempts/${provenance.run_attempt}`}>
+        Workflow run {provenance.workflow_run_id}, attempt {provenance.run_attempt}
+      </a> : <>Workflow run {provenance.workflow_run_id}, attempt {provenance.run_attempt}</>}
+      {workflow?.path && <> · {workflow.path} · {workflow.branch}</>}
+      {provenance.artifact_id && <> · Artifact {provenance.artifact_id}</>}
+    </p>}
+    {workflow?.sha256 && <p>Approved workflow SHA-256 <code>{workflow.sha256}</code></p>}
+    {items.filter(item => item?.package).map((item, index) => {
+      const versions = item.versions || (item.version ? [item.version] : item.installations?.map(entry => entry.version) || []);
+      const ids = item.ids || item.advisory_ids || (item.id ? [item.id] : []);
+      const paths = item.input_paths || item.components || (item.manifest ? [item.manifest] : []);
+      return <article key={item.ref || `${item.package}-${index}`} style={{ padding: '0.5rem 0' }}>
+        <p><strong>{item.package} {[...new Set(versions)].join(', ')}</strong>
+          {item.severity && <> · {item.severity}</>}
+          {item.direct != null && <> · {item.direct ? 'direct' : 'transitive'}</>}
+        </p>
+        {ids.filter(Boolean).length > 0 && <p>Advisories {ids.filter(Boolean).join(', ')}</p>}
+        {paths.length > 0 && <p>Manifests {paths.join(', ')}</p>}
+        {item.fix_versions?.length > 0 && <p>Published fixes {item.fix_versions.join(', ')}</p>}
+        {item.npm_fix && <p>npm remediation candidate: {item.npm_fix.package} {item.npm_fix.version}
+          {item.npm_fix.major && ' · major-version change'}</p>}
+      </article>;
+    })}
+  </div>;
+}
+
+export function AIInterpretation({ ai, runId, attempts, dependencyProvenance }) {
   if (!ai || ai.status === 'skipped') return null;
   const completed = ai.status === 'completed';
   const reason = (ai.errors || []).map((code) => AI_ERRORS[code] || code).join('; ');
   const advisory = ai.advisory;
+  const facts = (ai.evidence_basis || []).filter(fact => typeof fact === 'string' && fact.trim());
+  const dependencyEvidence = (ai.dependency_evidence || []).filter(item => item?.package);
   const legacyPoints = [...(ai.critical_issues || []), ...(ai.recommendations || [])];
   const canRetry = ['failed', 'unavailable'].includes(ai.status) && runId && (attempts || 1) < 3;
   return (
@@ -104,12 +136,13 @@ export function AIInterpretation({ ai, runId, attempts }) {
       </>}
       {completed && advisory && <>
         <p style={{ lineHeight: 1.5 }}>{advisory.summary}</p>
+        {advisory.summary_source && <p>{advisory.summary_source === 'model' ? 'Model explanation' : 'Deterministic evidence summary'}</p>}
         {advisory.suggestions.length > 0
           ? <ol style={{ paddingLeft: '1.25rem', lineHeight: 1.5 }}>
             {advisory.suggestions.map((item) => <li key={item.finding_id} style={{ marginBottom: '0.5rem' }}>
               <div>{item.action}</div>
               <div style={{ color: 'var(--text-muted)', fontSize: '0.8125rem' }}>
-                {item.kind === 'dependency' ? 'Dependency advisory' : <>Finding <code>{item.finding_id}</code></>}: {item.why}
+                {item.kind === 'dependency' ? 'Deterministic dependency recommendation' : <>Model recommendation for <code>{item.finding_id}</code></>}: {item.why}
               </div>
             </li>)}
           </ol>
@@ -130,14 +163,55 @@ export function AIInterpretation({ ai, runId, attempts }) {
           </ul>
           : <p>No recommendations.</p>}
       </>}
-      {completed && ai.evidence_basis?.length > 0 && <details style={{ marginTop: '0.75rem' }}>
-        <summary style={{ cursor: 'pointer' }}>Evidence used ({ai.evidence_basis.length})</summary>
-        <ul style={{ paddingLeft: '1.25rem', marginTop: '0.5rem', lineHeight: 1.5 }}>
-          {ai.evidence_basis.map((fact, index) => <li key={index}>{fact}</li>)}
-        </ul>
+      {completed && facts.length + dependencyEvidence.length > 0 && <details style={{ marginTop: '0.75rem' }}>
+        <summary style={{ cursor: 'pointer' }}>Evidence used ({facts.length + dependencyEvidence.length})</summary>
+        {facts.map((fact, index) => <p key={index}>{fact}</p>)}
+        {dependencyEvidence.length > 0 && <DependencyDetails items={dependencyEvidence} provenance={dependencyProvenance} />}
       </details>}
     </Card>
   );
+}
+
+const RISK_DIMENSIONS = {
+  size_deviation: ['Size deviation', 'alpha_size_zscore'],
+  hotspot_files: ['Hotspot files', 'beta_hotspot'],
+  dependency_vulnerabilities: ['Dependency vulnerabilities', 'gamma_dependency'],
+  test_coverage_gap: ['Test coverage gap', 'delta_missing_tests'],
+  security_findings: ['Security findings', 'epsilon_security'],
+  complexity_spike: ['Complexity spike', 'zeta_complexity'],
+};
+
+export function RiskExplanation({ run }) {
+  const explanation = run?.risk_score_explanation;
+  const policy = run?.risk_policy;
+  if (!explanation && !policy?.weights) return null;
+  const dimensions = explanation?.dimensions || Object.entries(run.risk_dimensions || {}).flatMap(([dimension, signal]) => {
+    const weight = policy.weights[RISK_DIMENSIONS[dimension]?.[1]];
+    if (weight == null) return [];
+    return [{ dimension, configured_weight: weight, signal, contribution: signal == null ? null : weight * signal / 100,
+      measured: signal != null && (dimension !== 'test_coverage_gap' || run.testing?.coverage_percentage != null) }];
+  });
+  const points = value => value == null ? '—' : Number(value.toFixed(4));
+  return <details style={{ marginBottom: 24 }}>
+    <summary>How the risk score was calculated</summary>
+    <p>Base risk {explanation?.base_risk ?? policy?.base_risk}. Each signal contributes its weight multiplied by the signal divided by 100.</p>
+    <div style={{ overflowX: 'auto' }}><table>
+      <thead><tr>{['Dimension', 'Measurement', 'Weight', 'Signal', 'Risk points'].map(label =>
+        <th key={label} scope="col">{label}</th>)}</tr></thead>
+      <tbody>{dimensions.map(row => <tr key={row.dimension}>
+        <td>{RISK_DIMENSIONS[row.dimension]?.[0] || row.dimension}</td>
+        <td>{row.dimension === 'dependency_vulnerabilities' && run.dependency_advisory_provenance?.scope === 'partial'
+          ? 'Partially measured' : row.measured ? 'Measured' : 'Unavailable'}
+          {row.dimension === 'test_coverage_gap' && !row.measured ? ' (policy fallback)' : ''}</td>
+        <td>{row.configured_weight}</td><td>{points(row.signal)}</td><td>{points(row.contribution)}</td>
+      </tr>)}</tbody>
+    </table></div>
+    {explanation && <p>Weighted points {points(explanation.weighted_points)} · change adjustment {points(explanation.change_points)}
+      {' · '}CI adjustment {points(explanation.ci_points)} · confidence adjustment {points(explanation.confidence_points)}.
+      The engine clamps the base, weighted and adjustment points to 0–100 and truncates to a whole number before applying the confidence adjustment.
+    </p>}
+    {!explanation && <p>Historical report. Contributions are shown from recorded signals and weights.</p>}
+  </details>;
 }
 
 const DIMENSION_LABELS = {
@@ -173,6 +247,11 @@ export function ScoreExplanation({ explanation, policyDigest }) {
       <p style={{ color: 'var(--text-muted)', fontSize: '0.8125rem' }}>
         Weighted penalty {explanation.weighted_penalty}{policyDigest ? ` · policy ${policyDigest}` : ''}
       </p>
+      {explanation.static_security_components && <p>
+        Static and security penalty before the 100-point cap · static findings {explanation.static_security_components.static_findings}
+        {' · '}security findings {explanation.static_security_components.security_findings}
+        {' · '}dependency package exposures {explanation.static_security_components.dependency_exposures}
+      </p>}
     </details>
   );
 }

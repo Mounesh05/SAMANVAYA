@@ -678,10 +678,25 @@ class RiskEngine:
             risk_score = min(100, risk_score + 5)  # slight conservative bump
             confidence_note = f" (confidence: {evidence.analysis_quality.confidence:.1f})"
 
+        dimensions = [
+            {"dimension": dimension, "configured_weight": weights[key], "signal": signal,
+             "measured": measured, "contribution": weights[key] * (signal / 100)}
+            for dimension, key, signal, measured in (
+                ("size_deviation", "alpha_size_zscore", alpha_score, True),
+                ("hotspot_files", "beta_hotspot", beta_score, True),
+                ("dependency_vulnerabilities", "gamma_dependency", gamma_score, not dependency_unmeasured),
+                ("test_coverage_gap", "delta_missing_tests", delta_score, coverage is not None),
+                ("security_findings", "epsilon_security", epsilon_score, True),
+                ("complexity_spike", "zeta_complexity", zeta_score, avg_complexity is not None),
+            )
+        ]
         return {
             "risk_score": risk_score,
             "risk_level": RiskRules.classify_risk_level(risk_score),
             "risk_factors": risk_factors,
             "dimension_scores": dimension_scores,
             "confidence_note": confidence_note,
+            "explanation": {"base_risk": BASE_RISK, "weighted_points": weighted, "dimensions": dimensions,
+                            "change_points": bonus, "ci_points": cicd_bonus,
+                            "confidence_points": 5 if confidence_note else 0},
         }

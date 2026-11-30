@@ -22,7 +22,9 @@ from domain.services.risk_config_service import get_risk_config_service
 
 def snapshot_context_diagnostic(source_tool, rule_id):
     """Offline type-checker resolution and project-wide diagnostics are context for review."""
-    return source_tool == "tsc-repo-wide" or rule_id in {"MYPY-import-not-found", "MYPY-import-untyped"}
+    return source_tool == "tsc-repo-wide" or rule_id in {
+        "TSC-TS2688", "MYPY-import-not-found", "MYPY-import-untyped",
+    }
 
 
 class QualityEngine:
@@ -64,9 +66,10 @@ class QualityEngine:
         )
         
         w = self._weights(config)
+        static_components = self._static_security_components(evidence)
 
         penalties = {
-            "static_security": self._static_security_penalty(evidence),
+            "static_security": min(100.0, sum(static_components.values())),
             "testing":         self._testing_penalty(evidence),
             "complexity":      self._complexity_penalty(evidence),
             "architecture":    self._architecture_penalty(evidence),
@@ -92,6 +95,7 @@ class QualityEngine:
             "quality_grade": self._grade(quality_score),
             "dimension_scores": dimension_scores,
             "penalties": {k: None if k in missing else round(v, 2) for k, v in penalties.items()},
+            "static_security_components": static_components if "static_security" not in missing else None,
         }
 
     @staticmethod
@@ -145,6 +149,9 @@ class QualityEngine:
         S_pen = 10*critical + 5*high + 2*medium + 0.5*warnings
         Normalized to [0, 100].
         """
+        return min(100.0, sum(self._static_security_components(evidence).values()))
+
+    def _static_security_components(self, evidence: CodeQualityEvidence) -> dict:
         findings = evidence.static_findings
         if evidence.execution_provenance.get("method") == "quality-snapshot-v1":
             findings = [f for f in findings if not snapshot_context_diagnostic(f.source_tool, f.rule_id)]
@@ -153,17 +160,15 @@ class QualityEngine:
         medium   = sum(1 for f in findings if f.severity == SeverityEnum.MEDIUM)
         low      = sum(1 for f in findings if f.severity == SeverityEnum.LOW)
 
-        # Also add security-specific counts
-        critical += evidence.security.critical_count
-        high     += evidence.security.high_count
-        medium   += evidence.security.medium_count
-
-        raw = 10 * critical + 5 * high + 2 * medium + 0.5 * low
+        security = evidence.security
+        aggregate = 10 * security.critical_count + 5 * security.high_count + 2 * security.medium_count
+        dependency = 0
         if evidence.security.dependency_advisory_provenance:
             severity_penalty = {"critical": 10, "high": 5, "medium": 2, "low": 0.5}
-            raw += sum(severity_penalty.get(item.get("severity"), 0)
+            dependency = sum(severity_penalty.get(item.get("severity"), 0)
                        for item in evidence.security.dependency_vulnerabilities)
-        return min(100.0, raw)
+        return {"static_findings": 10 * critical + 5 * high + 2 * medium + 0.5 * low,
+                "security_findings": aggregate, "dependency_exposures": dependency}
 
     def _testing_penalty(self, evidence: CodeQualityEvidence) -> float:
         """

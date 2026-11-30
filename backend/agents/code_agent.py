@@ -137,6 +137,10 @@ def _build_evidence_text(evidence: Dict[str, Any], context: Dict[str, Any]) -> s
     for entry in evidence.get("dependency_advisories", []):
         parts.append(f"[{entry['ref']}] {entry['package']}, observed versions {entry['versions']}, "
                      f"advisories {entry['ids']}, severity {entry['severity']}, direct dependency {entry['direct']}.")
+        if entry.get("components"):
+            parts.append(f"Manifests for [{entry['ref']}]: {entry['components']}.")
+        if entry.get("npm_fix"):
+            parts.append(f"Published npm remediation candidate for [{entry['ref']}]: {entry['npm_fix']}.")
     if evidence.get("dependency_audit") in ("not_checked_offline", "not_checked"):
         parts.append("Dependency vulnerabilities: NOT CHECKED in this run (unknown, not passing).")
     comparison = evidence.get("pr_comparison")

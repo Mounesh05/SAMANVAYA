@@ -533,9 +533,9 @@ class EvidenceMerger:
         for q in valid:
             all_degraded.update(q.degraded_dimensions)
             if q.reason:
-                reasons.append(q.reason)
+                reasons.extend(q.reason.split("; "))
         
-        combined_reason = "; ".join(reasons) if reasons else None
+        combined_reason = "; ".join(dict.fromkeys(reasons)) if reasons else None
         
         return AnalysisQuality(
             level=worst_level,

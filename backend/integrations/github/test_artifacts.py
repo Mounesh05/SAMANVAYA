@@ -231,6 +231,15 @@ def _native_advisories(entries, *, collection=False):
             linked[package] = (identifiers, dependencies)
             findings.append({"package": package, "severity": "medium" if severity == "moderate" else severity,
                              "direct": direct, "manifest": locks[0], "nodes": nodes})
+            fix = item.get("fixAvailable")
+            if generated and isinstance(fix, dict):
+                target, version = fix.get("name"), fix.get("version")
+                if (isinstance(target, str) and target in vulnerabilities
+                        and (target == package or vulnerabilities[target].get("isDirect") is True)
+                        and isinstance(version, str)
+                        and re.fullmatch(r"[0-9]+(?:\.[0-9]+){2}(?:-[A-Za-z0-9.-]+)?", version)
+                        and len(version) <= 80 and type(fix.get("isSemVerMajor")) is bool):
+                    findings[-1]["npm_fix"] = {"package": target, "version": version, "major": fix["isSemVerMajor"]}
         expected = {**observed, "total": sum(observed.values())}
         totals = (report.get("metadata") or {}).get("vulnerabilities")
         if not isinstance(totals, dict) or any(type(totals.get(k)) is not int or totals[k] != v for k, v in expected.items()):
@@ -254,6 +263,8 @@ def _native_advisories(entries, *, collection=False):
               "audit_metadata_sha256": entries["quality-evidence.json"][2]}
     if tool == "pip-audit":
         result["audited_versions"] = packages
+    elif generated:
+        result["remediation_checked"] = True
     return result
 
 

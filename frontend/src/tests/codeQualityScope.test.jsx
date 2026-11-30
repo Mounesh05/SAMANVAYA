@@ -122,8 +122,9 @@ it('shows imported tests and advisory results with their workflow attempt', asyn
   fireEvent.click(await screen.findByRole('tab', { name: /evidence/i }));
   expect(screen.getByText(/Published CI suites: 3 tests, 2 passed, 0 failed, 1 skipped. Workflow run 45, attempt 2/))
     .toBeInTheDocument();
-  expect(screen.getByText(/Imported dependency advisories: 0 for the pinned manifests. Workflow run 45, attempt 2/))
-    .toBeInTheDocument();
+  expect(screen.getByText(/Trusted dependency workflow evidence: 0 affected package records/)).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Dependency advisory details'));
+  expect(screen.getByText('Workflow run 45, attempt 2')).toBeVisible();
 });
 
 it('does not present discovery-only snapshots as clean quality analysis', async () => {
@@ -152,11 +153,38 @@ it('shows partial tools and unavailable coverage with recorded findings', async 
   expect(screen.getByText('Bandit unavailable')).toBeInTheDocument();
   expect(screen.getByText('Test coverage: Not measured')).toBeInTheDocument();
   expect(screen.getByText(/coverage report for this revision/)).toBeInTheDocument();
-  expect(screen.getByText(/cannot reach advisory databases/)).toBeInTheDocument();
+  expect(screen.getByText(/Local dependency auditing is disabled/)).toBeInTheDocument();
+  expect(screen.getByText('Dependency evidence: Not measured.')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: 'Findings' }));
   expect(await screen.findByText('Unused binding')).toBeInTheDocument();
   expect(screen.getByText('module.py')).toBeInTheDocument();
   expect(screen.getByText('Showing 1–1 of 1')).toBeInTheDocument();
+});
+
+it('shows verified package details and skipped Python coverage independently of coverage trust', async () => {
+  codeQualityApi.getRun.mockResolvedValue({
+    run_id: 'fixture', status: 'completed', language: 'python', detected_languages: ['python', 'typescript'],
+    quality_analysis_status: 'partial', tools_skipped: ['coverage', 'dependency-advisories-offline'],
+    quality_unavailable_reason: "Tool 'dependency-advisories-offline' not available in isolated worker; 'coverage' not available",
+    testing: { coverage_unavailable_reason: 'missing_trust_configuration' },
+    dependency_advisory_provenance: { scope: 'partial', workflow_run_id: 45, run_attempt: 1, components: [
+      { id: 'py', tool: 'pip-audit', status: 'skipped', reason: 'no_exact_python_pins', manifests: ['requirements.txt'] },
+      { id: 'npm', tool: 'npm-audit', status: 'complete', manifests: ['frontend/package-lock.json'] },
+    ] },
+    dependency_advisories: [{ package: 'vitest', severity: 'critical', direct: true,
+      installations: [{ version: '3.2.7' }], advisory_ids: ['GHSA-1'], input_paths: ['frontend/package-lock.json'] }],
+  });
+  show();
+  expect(await screen.findByText('python, typescript')).toBeVisible();
+  expect(screen.getByText(/Primary language: python/)).toBeVisible();
+  fireEvent.click(screen.getByRole('tab', { name: 'Evidence' }));
+  expect(screen.getByText(/Coverage and CI test-report workflow trust/)).toBeVisible();
+  expect(screen.getByText(/pip-audit .*\(no exact Python pins\)/)).toBeVisible();
+  expect(screen.getByText(/npm-audit .* Verified external evidence available/)).toBeVisible();
+  expect(screen.queryByText(/dependency-advisories-offline/)).toBeNull();
+  fireEvent.click(screen.getByText('Dependency advisory details'));
+  expect(screen.getByText('vitest 3.2.7')).toBeVisible();
+  expect(screen.getByText('Advisories GHSA-1')).toBeVisible();
 });
 
 it('does not replace retrieval failures with zero findings', async () => {
