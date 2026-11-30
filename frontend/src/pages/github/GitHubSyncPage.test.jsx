@@ -67,6 +67,63 @@ describe('GitHubSyncPage report compatibility', () => {
     expect(projectInput).toHaveValue('P1');
   });
 
+  it.each([false, true])('saves a repository with a developer mapping present: %s', async (withMapping) => {
+    const config = {
+      project_id: 'P1',
+      repository_owner: 'owner',
+      repository_name: 'repo',
+      repository_url: 'https://github.com/owner/repo',
+      default_branch: 'main',
+      developer_mappings: withMapping ? [{ employee_id: 'E1', github_username: 'dev', branch: 'feature' }] : [],
+    };
+    githubApi.saveProjectConfig.mockClear();
+    githubApi.saveProjectConfig.mockResolvedValue(config);
+    renderWithProviders(<GitHubSyncPage />);
+    const save = screen.getByRole('button', { name: 'Validate & Save Configuration' });
+    const form = within(save.closest('form'));
+    for (const [label, value] of [
+      ['Project ID', config.project_id],
+      ['Repository Owner', config.repository_owner],
+      ['Repository Name', config.repository_name],
+      ['Repository URL', config.repository_url],
+    ]) {
+      fireEvent.change(form.getByLabelText(label, { exact: false }), { target: { value } });
+    }
+    await waitFor(() => expect(save).toBeEnabled());
+    if (withMapping) {
+      fireEvent.change(form.getByLabelText(/Employee ID/), { target: { value: ' E1 ' } });
+      expect(save).toBeDisabled();
+      fireEvent.change(form.getByLabelText(/GitHub Username/), { target: { value: 'dev' } });
+      fireEvent.change(form.getByLabelText(/Developer Branch/), { target: { value: ' feature ' } });
+    } else {
+      fireEvent.change(form.getByLabelText(/Developer Branch/), { target: { value: '   ' } });
+    }
+    fireEvent.click(save);
+    await waitFor(() => expect(githubApi.saveProjectConfig).toHaveBeenCalledExactlyOnceWith('P1', config));
+  });
+
+  it('loads a connected project without re-entering repository or developer details', async () => {
+    githubApi.getProjectConfig.mockResolvedValue({
+      project_id: 'P1', repository_owner: 'owner', repository_name: 'repo', repository_url: 'https://github.com/owner/repo',
+      default_branch: 'main', developer_mappings: [{ employee_id: 'E1', github_username: 'dev', branch: 'feature' }],
+    });
+    renderWithProviders(<GitHubSyncPage />);
+    const save = screen.getByRole('button', { name: 'Validate & Save Configuration' });
+    const form = within(save.closest('form'));
+    fireEvent.change(form.getByLabelText('Project ID', { exact: false }), { target: { value: 'P1' } });
+    expect(await screen.findByText(/Saved repository configuration loaded/)).toBeVisible();
+    expect(form.getByLabelText(/Repository Name/)).toHaveValue('repo');
+    expect(form.getByLabelText(/GitHub Username/)).toHaveValue('dev');
+  });
+
+  it('explains when a project has no connected repository yet', async () => {
+    githubApi.getProjectConfig.mockRejectedValue(Object.assign(new Error('Not found'), { response: { status: 404 } }));
+    renderWithProviders(<GitHubSyncPage />);
+    const save = screen.getByRole('button', { name: 'Validate & Save Configuration' });
+    fireEvent.change(within(save.closest('form')).getByLabelText('Project ID', { exact: false }), { target: { value: 'P9' } });
+    expect(await screen.findByText(/No repository is connected to this project yet/)).toBeVisible();
+  });
+
   it('renders versioned engine values with a null legacy breakdown', async () => {
     const analysis = { status: 'completed', analysis: 'Advisory review', recommendations: [], engine_results_v1: engineResults };
     const report = {

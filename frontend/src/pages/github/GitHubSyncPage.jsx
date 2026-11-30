@@ -56,13 +56,20 @@ export function GitHubSyncPage() {
       setProjectConfigForm((current) => ({
         ...current,
         ...projectConfigQuery.data,
-        employee_id: mapping.employee_id || current.employee_id,
-        github_username: mapping.github_username || current.github_username,
-        branch: mapping.branch || current.branch,
+        employee_id: mapping.employee_id || '',
+        github_username: mapping.github_username || '',
+        branch: mapping.branch || '',
       }));
     }
   }, [projectConfigQuery.data]);
 
+  const mapping = {
+    employee_id: projectConfigForm.employee_id.trim(),
+    github_username: projectConfigForm.github_username.trim(),
+    branch: projectConfigForm.branch.trim(),
+  };
+  const hasMapping = Object.values(mapping).some(Boolean);
+  const incompleteMapping = hasMapping && !Object.values(mapping).every(Boolean);
   const projectConfigMutation = useMutation({
     mutationFn: (form) =>
       githubApi.saveProjectConfig(form.project_id, {
@@ -71,11 +78,7 @@ export function GitHubSyncPage() {
         repository_name: form.repository_name,
         repository_url: form.repository_url,
         default_branch: form.default_branch,
-        developer_mappings: [{
-          employee_id: form.employee_id,
-          github_username: form.github_username,
-          branch: form.branch,
-        }],
+        developer_mappings: form.developer_mappings,
       }),
     onSuccess: (data) => {
       projectConfigQuery.refetch();
@@ -194,13 +197,20 @@ export function GitHubSyncPage() {
       {/* Sync PR Form & Result */}
       <Card
         title="Project Repository Configuration"
-        subtitle="Validate and persist the repository and verified developer branch mapping."
+        subtitle="Save the repository link and, optionally, a verified developer branch mapping."
         style={{ marginBottom: '1.5rem' }}
       >
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            projectConfigMutation.mutate(projectConfigForm);
+            if (incompleteMapping || projectConfigQuery.isLoading) return;
+            projectConfigMutation.mutate({
+              ...projectConfigForm,
+              developer_mappings: [
+                ...(hasMapping ? [mapping] : []),
+                ...(projectConfigQuery.data?.developer_mappings?.slice(1) || []),
+              ],
+            });
           }}
           style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '1rem' }}
         >
@@ -218,17 +228,31 @@ export function GitHubSyncPage() {
               key={field}
               label={label}
               value={projectConfigForm[field]}
-              onChange={(e) => setProjectConfigForm({ ...projectConfigForm, [field]: e.target.value })}
-              required
+              onChange={(e) => setProjectConfigForm({
+                ...projectConfigForm,
+                ...(field === 'project_id' ? { employee_id: '', github_username: '', branch: '' } : {}),
+                [field]: e.target.value,
+              })}
+              required={!Object.hasOwn(mapping, field) || hasMapping}
             />
           ))}
-          <Button type="submit" variant="primary" isLoading={projectConfigMutation.isPending}>
+          <Button type="submit" variant="primary" isLoading={projectConfigMutation.isPending}
+            disabled={incompleteMapping || projectConfigQuery.isLoading}>
             Validate & Save Configuration
           </Button>
         </form>
+        {incompleteMapping && <p role="status">Complete all three developer mapping fields or leave them blank.</p>}
+        {projectConfigForm.project_id && <p role="status" style={{ fontSize: '0.875rem', color: 'var(--text-muted)' }}>
+          {projectConfigQuery.isFetching ? 'Loading the saved repository configuration…'
+            : projectConfigQuery.data?.project_id ? 'Saved repository configuration loaded. Dependency evidence settings are shown below.'
+              : projectConfigQuery.error?.response?.status === 404
+                ? 'No repository is connected to this project yet. Save the repository configuration to enable dependency evidence.'
+                : projectConfigQuery.isError ? `Could not load the saved configuration: ${projectConfigQuery.error?.response?.data?.detail || projectConfigQuery.error?.message}`
+                  : null}
+        </p>}
         {projectConfigMutation.isSuccess && (
           <div style={{ marginTop: '1rem', color: 'var(--success)', fontSize: '0.875rem' }}>
-            Repository and branch mapping saved.
+            Repository configuration saved.
           </div>
         )}
         {projectConfigMutation.isError && (
