@@ -148,3 +148,81 @@ def test_recorded_good_live_remediations_survive_the_full_evidence_set():
     ]), evidence)
     assert [s["rule_id"] for s in advisory["suggestions"]] == ["MYPY-assignment", "MYPY-call-overload", "BANDIT-B314"]
     assert advisory["rejected_suggestions"] == 0
+
+
+DEPENDENCY = {"ref": "dependency:2", "package": "vitest", "ids": ["GHSA-5gmw-xhrv-c9v3"], "versions": ["3.2.7"],
+              "severity": "critical", "direct": True, "components": ["frontend/package-lock.json"],
+              "npm_fix": {"package": "vitest", "version": "5.1.2", "major": True}}
+
+
+def test_three_model_recommendations_never_displace_critical_dependency_guidance():
+    """RUN-5F1A45596714: three accepted model suggestions removed the Vitest guidance."""
+    evidence = {**EVIDENCE, "dependency_advisories": [DEPENDENCY],
+                "static_analysis": {**EVIDENCE["static_analysis"], "findings": [MYPY, CALL, B314]}}
+    advisory = advisory_v1(answer(recommendations=[
+        f"{C1} Change the type of the assigned variable to match the expected type",
+        f"{C3} Use an overload variant of the update method that accepts the correct types",
+        f"{C2} Use defusedxml.ElementTree.parse instead of xml.etree.ElementTree"]), evidence)
+    assert [s["kind"] for s in advisory["suggestions"]] == ["source", "source", "source", "dependency"]
+    assert advisory["recommendation_source"] == "model_and_deterministic"
+
+
+def test_truncated_analyzer_messages_are_marked():
+    advisory = advisory_v1(answer(recommendations=[
+        f"{C2} Use defusedxml.ElementTree.parse instead of xml.etree.ElementTree"]), EVIDENCE)
+    why = advisory["suggestions"][0]["why"]
+    assert len(why) <= 180 and why.endswith("…") and B314["message"].startswith(why[:-1])
+
+
+def test_cited_source_line_grounds_identifiers_and_never_carries_credentials():
+    from domain.services.quality_interpretation import source_line
+    source = 'import os\nresult["run_attempt"] = int(attempt)\npassword = "hunter2secret"\n'
+    sources = {"ci/upload_junit_results.py": source}
+    assert source_line(sources, "ci/upload_junit_results.py", 2) == 'result["run_attempt"] = int(attempt)'
+    assert source_line(sources, "ci/upload_junit_results.py", 3) is None          # credential-like content
+    assert source_line(sources, "ci/upload_junit_results.py", 1, "BANDIT-B105") is None  # secret rule
+    assert source_line(sources, "ci/upload_junit_results.py", 9) is None and source_line({}, "x.py", 1) is None
+    grounded = {**MYPY, "code": 'result["run_attempt"] = int(attempt)'}
+    evidence = {**EVIDENCE, "static_analysis": {**EVIDENCE["static_analysis"], "findings": [grounded]}}
+    text = f"{C1} Annotate 'result' as dict[str, int | str | None] so the int assignment type checks"
+    assert len(advisory_v1(answer(recommendations=[text]), evidence)["suggestions"]) == 1
+    assert advisory_v1(answer(recommendations=[text]), EVIDENCE)["suggestions"] == []  # ungrounded without the line
+
+
+def test_build_request_attaches_only_the_cited_line():
+    from intelligence.evidence.models import CodeQualityEvidence, Finding, SeverityEnum
+    from domain.services.quality_interpretation import build_request
+    finding = Finding(id="F", rule_id="MYPY-assignment", source_tool="mypy", severity=SeverityEnum.HIGH,
+                      category="type", file_path="a.py", line_number=2, message="Incompatible types")
+    evidence = CodeQualityEvidence(repository_id="P", primary_language="python", files_analyzed=1)
+    package = build_request("P", "a" * 40, evidence, [finding], {"quality_score": 90},
+                            sources={"a.py": "x = 1\ny: str = 2\nz = 3\n"})["package"]
+    assert package["static_analysis"]["findings"][0]["code"] == "y: str = 2"
+
+
+@pytest.mark.parametrize("text, expected", [
+    # Recorded live output after the cited line was added to the input.
+    (f'{C1} Incompatible types in assignment (expression has type "int", target has type "str | None"). '
+     'Remediation: Change the line to result["run_attempt"] = str(attempt) to ensure compatibility',
+     'Change the line to result["run_attempt"] = str(attempt) to ensure compatibility'),
+    (f'{C1} Incompatible types in assignment (expression has type "int", target has type "str | None")', None),
+])
+def test_restated_analyzer_messages_are_not_advice(text, expected):
+    grounded = {**MYPY, "code": 'result["run_attempt"] = int(attempt)'}
+    evidence = {**EVIDENCE, "static_analysis": {**EVIDENCE["static_analysis"], "findings": [grounded]}}
+    advisory = advisory_v1(answer(recommendations=[text]), evidence)
+    if expected is None:
+        assert advisory["suggestions"] == [] and advisory["rejected_suggestions"] == 1
+    else:
+        assert advisory["suggestions"][0]["action"] == expected
+
+
+@pytest.mark.parametrize("text, accepted", [
+    (f"{C1} Use `int(attempt)` instead of `str(attempt)` to ensure type compatibility", False),  # recorded live, inverted
+    (f"{C1} Use `str(attempt)` instead of `int(attempt)` so the stored value matches str | None", True),
+    (f"{C1} Replace `int(attempt)` with `str(attempt)` so the value matches the str | None target type", True),
+])
+def test_advice_that_inverts_the_cited_line_is_withheld(text, accepted):
+    grounded = {**MYPY, "code": 'result["run_attempt"] = int(attempt)'}
+    evidence = {**EVIDENCE, "static_analysis": {**EVIDENCE["static_analysis"], "findings": [grounded]}}
+    assert len(advisory_v1(answer(recommendations=[text]), evidence)["suggestions"]) == int(accepted)

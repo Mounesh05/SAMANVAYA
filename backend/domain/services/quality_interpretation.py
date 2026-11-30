@@ -7,6 +7,7 @@ measured, bounded evidence and never changes scores or findings.
 """
 import hashlib
 import json
+import re
 import time
 
 from fastapi import HTTPException
@@ -15,6 +16,8 @@ POLICY_VERSION = "code-quality-advisory-v1"
 MAX_AI_ATTEMPTS = 3
 MAX_OBSERVATIONS = 20
 SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
+# Hardcoded-credential rules (Bandit B105-B107, secret scanners): their lines are never copied.
+_SECRET_RULE = re.compile(r"B10[5-7]|SECRET|PASSWORD|CREDENTIAL|TOKEN|KEY", re.IGNORECASE)
 
 
 def evidence_digest(request):
@@ -24,8 +27,27 @@ def evidence_digest(request):
     return "sha256:" + hashlib.sha256(canonical.encode()).hexdigest()
 
 
-def build_request(project_id, commit_sha, evidence, findings, result, comparison=None):
-    """Bounded, prioritised AI input built only from server-measured evidence."""
+def source_line(sources, path, line, rule_id=None):
+    """The exact cited line from the verified revision snapshot (bounded), or None."""
+    if rule_id and _SECRET_RULE.search(rule_id):
+        return None
+    text = (sources or {}).get(path)
+    if not isinstance(text, str) or type(line) is not int or line < 1:
+        return None
+    lines = text.splitlines()
+    if line > len(lines):
+        return None
+    from domain.services.quality_advisory import _SECRET_LIKE
+    code = lines[line - 1].strip()[:200]
+    # The request is stored with the run: never copy a line that may hold a credential.
+    return None if not code or _SECRET_LIKE.search(code) else code
+
+
+def build_request(project_id, commit_sha, evidence, findings, result, comparison=None, sources=None):
+    """Bounded, prioritised AI input built only from server-measured evidence.
+
+    ``sources`` is the verified revision snapshot; each finding carries only its cited line.
+    """
     from intelligence.quality_engine import snapshot_context_diagnostic
     from domain.services.pr_quality_comparison import dependency_audit
     observed = sorted(
@@ -35,7 +57,8 @@ def build_request(project_id, commit_sha, evidence, findings, result, comparison
     contextual = len(findings) - len(observed)
     scoring_excluded = contextual if evidence.execution_provenance.get("method") == "quality-snapshot-v1" else 0
     observations = [{"id": f.id, "file": f.file_path, "line": f.line_number, "rule_id": f.rule_id,
-                     "severity": getattr(f.severity, "value", f.severity), "message": f.message[:500]}
+                     "severity": getattr(f.severity, "value", f.severity), "message": f.message[:500],
+                     **({"code": code} if (code := source_line(sources, f.file_path, f.line_number, f.rule_id)) else {})}
                     for f in observed[:MAX_OBSERVATIONS]]
     complexity = result.get("complexity")
     if complexity is None and comparison is not None and evidence.complexity.is_available:

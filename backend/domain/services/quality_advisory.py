@@ -20,6 +20,14 @@ import re
 
 SCHEMA_VERSION = "code-quality-advisory-v1"
 MAX_SUMMARY, MAX_SUGGESTIONS, MAX_WHY, MAX_ACTION = 300, 3, 180, 240
+# Deterministic dependency guidance has its own bound: model source advice never displaces it.
+MAX_DEPENDENCY_SUGGESTIONS = 3
+
+
+def _clip(text, limit):
+    """Shorten to ``limit`` characters, marking the cut so a truncated analyzer message is never mistaken for the whole."""
+    text = str(text or "")
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
 MAX_LIMITATIONS, MAX_LIMITATION = 3, 160
 
 _UNMEASURED_CLAIMS = re.compile(
@@ -62,7 +70,7 @@ def _content_words(text):
 
 def _relevant(action, finding):
     """Advice must be about the cited finding: share a content word with its message or rule."""
-    basis = " ".join(str(finding.get(k) or "") for k in ("message", "rule_id"))
+    basis = " ".join(str(finding.get(k) or "") for k in ("message", "rule_id", "code"))
     return bool(_content_words(action) & _content_words(basis))
 
 
@@ -77,6 +85,19 @@ _QUOTED = re.compile(r"[`'\"]([A-Za-z_][\w.]*)[`'\"]")
 _ASSIGNED = re.compile(r"\b([A-Za-z_]\w*)\s*=(?!=)")
 
 
+_USE_INSTEAD = re.compile(r"\buse\s+`([^`]+)`\s+instead\s+of\s+`([^`]+)`", re.IGNORECASE)  # (new, old)
+_REPLACE_WITH = re.compile(r"\breplace\s+`([^`]+)`\s+with\s+`([^`]+)`", re.IGNORECASE)    # (old, new)
+
+
+def _inverted(text, code):
+    """Advice to replace code that is not on the cited line with code that already is."""
+    compact = re.sub(r"\s+", "", code)
+    pairs = [(new, old) for new, old in _USE_INSTEAD.findall(text)]
+    pairs += [(new, old) for old, new in _REPLACE_WITH.findall(text)]
+    return any(re.sub(r"\s+", "", new) in compact and re.sub(r"\s+", "", old) not in compact
+               for new, old in pairs)
+
+
 def _ungrounded_reference(text, finding):
     """A version, path or line in model text that the cited finding does not contain."""
     message = str(finding.get("message") or "")
@@ -89,7 +110,11 @@ def _ungrounded_reference(text, finding):
         return True
     # The model never sees the source: a quoted identifier or an assignment target that the
     # finding does not mention is an invented code reference.
-    known = set(re.findall(r"[a-z_][a-z0-9_]*", message.casefold()))
+    # Names are grounded by the finding's message or its cited source line (verified snapshot).
+    code = str(finding.get("code") or "")
+    if code and _inverted(text, code):
+        return True
+    known = set(re.findall(r"[a-z_][a-z0-9_]*", (message + " " + code).casefold()))
     names = [part for name in _QUOTED.findall(text) for part in name.split(".")] + _ASSIGNED.findall(text)
     return any(name.casefold() not in known for name in names if name)
 
@@ -116,6 +141,26 @@ def _acceptable(text, finding, foreign=frozenset()):
     return bool(text) and not (_UNSAFE_ACTIONS.search(text) or _UNMEASURED_CLAIMS.search(text) or _withheld(text)
                                or inflated or not _relevant(text, finding) or _ungrounded_reference(text, finding)
                                or bool(_distinct_words(text) & foreign))
+
+
+_REMEDIATION_LABEL = re.compile(r"\b(?:remediation|fix|suggested fix)\s*:\s*", re.IGNORECASE)
+
+
+def _normalise(text):
+    return re.sub(r"\s+", " ", str(text or "")).strip(" \t.:;,").casefold()
+
+
+def _remediation_only(action, finding):
+    """Drop a restated analyzer message; an action that only echoes it is no advice ("")."""
+    parts = _REMEDIATION_LABEL.split(action)
+    if len(parts) > 1:
+        action = parts[-1].strip(" \t:-–—.")
+    message = _normalise(finding.get("message"))
+    if message:
+        echo = r"\s*" + r"\s+".join(map(re.escape, message.split())) + r"[\s.:;,]*"
+        action = re.sub("^" + echo, "", action, count=1, flags=re.IGNORECASE).strip(" \t:-–—.")
+    normal = _normalise(action)
+    return "" if not normal or (message and normal in message) else action
 
 
 def model_explanations(analysis, by_citation):
@@ -222,9 +267,9 @@ def dependency_suggestion(item, related=()):
             identifier for entry in (item, *related) for identifier in entry["ids"] if identifier)),
         "components": item.get("components") or [],
         "related_packages": [entry["package"] for entry in related],
-        "why": (f"{label}{f' ({scope})' if scope else ''}"
+        "why": _clip((f"{label}{f' ({scope})' if scope else ''}"
                 f"{f' shares advisories with {related_packages}' if related else ' has published advisories'}. "
-                f"{identifiers}.")[:MAX_WHY],
+                f"{identifiers}."), MAX_WHY),
         "action": action[:MAX_ACTION],
     }
 
@@ -276,6 +321,7 @@ def advisory_v1(interpretation, evidence):
         action = text.replace(cited[0], "").strip(" \t:-–—.")
         if action.startswith("<") and action.endswith(">"):  # template placeholder brackets copied by the model
             action = action[1:-1].strip(" \t:-–—.")
+        action = _remediation_only(action, finding)
         if not _acceptable(action, finding, foreign(finding)) or finding["id"] in used:
             rejected += 1
             continue
@@ -283,15 +329,15 @@ def advisory_v1(interpretation, evidence):
         explanation = explanations.get(cited[0], "")
         suggestion = {"finding_id": finding["id"], "kind": "source", "source": "model",
                       "file": finding.get("file"), "line": finding.get("line"), "rule_id": finding.get("rule_id"),
-                      "why": str(finding.get("message") or "")[:MAX_WHY], "action": action[:MAX_ACTION]}
+                      "why": _clip(finding.get("message"), MAX_WHY), "action": _clip(action, MAX_ACTION)}
         if explanation and explanation != action and _acceptable(explanation, finding, foreign(finding)):
-            suggestion["explanation"] = explanation[:MAX_ACTION]
+            suggestion["explanation"] = _clip(explanation, MAX_ACTION)
         suggestions.append(suggestion)
         if len(suggestions) == MAX_SUGGESTIONS:
             break
     eligible = [item for item in dependencies.values() if item.get("components") or item["ref"] in dependency_refs]
-    for item, related in shared_dependency_groups(eligible):
-        if len(suggestions) == MAX_SUGGESTIONS:
+    for count, (item, related) in enumerate(shared_dependency_groups(eligible)):
+        if count == MAX_DEPENDENCY_SUGGESTIONS:
             break
         suggestions.append(dependency_suggestion(item, related))
     model_summary = str(interpretation.get("analysis") or "").strip()

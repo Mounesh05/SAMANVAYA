@@ -812,7 +812,8 @@ async def _interpret_quality(body, actor_id, context, evidence, findings, result
     except HTTPException:
         return failed_interpretation("AUTHORIZATION_FAILED"), None, None, None
     try:
-        request = build_request(body.repository_id, context.get("commit_sha"), evidence, findings, result, comparison)
+        request = build_request(body.repository_id, context.get("commit_sha"), evidence, findings, result, comparison,
+                                context.get("source_files"))
     except Exception:
         return failed_interpretation("AGENT_ADAPTER_FAILED"), authority, None, None
     ai_analysis, request, latency_ms = await run_interpretation(authority, request)
