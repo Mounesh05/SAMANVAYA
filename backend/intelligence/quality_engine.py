@@ -66,10 +66,9 @@ class QualityEngine:
         )
         
         w = self._weights(config)
-        static_components = self._static_security_components(evidence)
 
         penalties = {
-            "static_security": min(100.0, sum(static_components.values())),
+            "static_security": self._static_security_penalty(evidence),
             "testing":         self._testing_penalty(evidence),
             "complexity":      self._complexity_penalty(evidence),
             "architecture":    self._architecture_penalty(evidence),
@@ -95,8 +94,16 @@ class QualityEngine:
             "quality_grade": self._grade(quality_score),
             "dimension_scores": dimension_scores,
             "penalties": {k: None if k in missing else round(v, 2) for k, v in penalties.items()},
-            "static_security_components": static_components if "static_security" not in missing else None,
         }
+
+    def static_security_breakdown(self, evidence: CodeQualityEvidence):
+        """Components of the static_security penalty before its cap (None when not scored).
+
+        Kept out of calculate() so the versioned v1 engine result (EngineQualityV1) is unchanged.
+        """
+        if "static_security" in self._missing_dimensions(evidence):
+            return None
+        return self._static_security_components(evidence)
 
     @staticmethod
     def _weights(config) -> dict:

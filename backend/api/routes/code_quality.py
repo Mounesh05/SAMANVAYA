@@ -383,8 +383,9 @@ async def get_run_findings(
 ):
     """Get paginated findings for a completed analysis run.
 
-    Phase 1 CQ-48: ordered deterministically (severity, path, line, rule, ID) so
-    pages are stable, with file, text and PR transition filters and an exact total.
+    Phase 1 CQ-48: ordered deterministically (actionable before contextual, then
+    severity, path, line, rule, ID) so pages are stable, with file, text and PR
+    transition filters and exact totals.
     """
     # First verify user has access to this run
     runs_collection = col(RUNS_COLLECTION)
@@ -421,19 +422,25 @@ async def get_run_findings(
     rank = 5  # unknown severities last
     for position, level in reversed(list(enumerate(["critical", "high", "medium", "low", "info"]))):
         rank = {"$cond": [{"$eq": ["$severity", level]}, position, rank]}
+    # Actionable source findings first: a contextual (environment or project-wide)
+    # diagnostic is never presented ahead of a confirmed source finding.
     findings = await collection.aggregate([
         {"$match": query},
-        {"$addFields": {"_severity_rank": rank}},
-        {"$sort": {"_severity_rank": 1, "file_path": 1, "line_number": 1, "rule_id": 1, "id": 1}},
+        {"$addFields": {"_severity_rank": rank,
+                        "_context_rank": {"$cond": [{"$eq": ["$scope", "project_context"]}, 1, 0]}}},
+        {"$sort": {"_context_rank": 1, "_severity_rank": 1, "file_path": 1, "line_number": 1, "rule_id": 1, "id": 1}},
         {"$skip": skip}, {"$limit": limit},
-        {"$project": {"_id": 0, "_severity_rank": 0}},
+        {"$project": {"_id": 0, "_severity_rank": 0, "_context_rank": 0}},
     ]).to_list(limit)
+    actionable_total = await collection.count_documents({**query, "scope": {"$ne": "project_context"}})
     total = await collection.count_documents(query)
 
     return {
         "run_id": run_id,
         "findings": findings,
         "total": total,
+        "actionable_total": actionable_total,
+        "contextual_total": total - actionable_total,
         "returned": len(findings),
         # DEF-AC-001: ``total`` counts stored, pageable findings; a run that detected
         # more than the storage bound says so instead of presenting a partial list as complete.

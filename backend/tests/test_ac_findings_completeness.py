@@ -71,3 +71,23 @@ async def test_findings_page_of_a_legacy_run_without_counts_is_not_marked_trunca
                                            "status": "completed"})
     body = (await client.get(f"{BASE}/runs/RUN-OLD/findings")).json()
     assert body["truncated"] is False and body["detected_total"] is None
+
+
+@pytest.mark.anyio
+async def test_actionable_findings_rank_before_higher_severity_contextual_diagnostics(repository_client):
+    """A contextual TS2688 (reported high) must not lead the Overview ahead of real findings."""
+    from intelligence.evidence.models import Finding, SeverityEnum
+    client, _, _, db = repository_client
+    await db.code_quality_runs.insert_one({"run_id": "RUN-CTX", "repository_id": "P", "org_id": "ORG",
+                                           "status": "completed"})
+    findings = [
+        Finding(id="CTX", rule_id="TSC-REPO-TS2688", source_tool="tsc-repo-wide", severity=SeverityEnum.HIGH,
+                category="type", file_path="frontend/tsconfig.json", message="Cannot find type definition file"),
+        Finding(id="SRC", rule_id="BANDIT-B314", source_tool="bandit", severity=SeverityEnum.MEDIUM,
+                category="security", file_path="ci/upload_junit_results.py", line_number=61, message="XML parse"),
+    ]
+    await store_findings(db.code_quality_findings, "RUN-CTX", "P", "ORG", findings)
+    body = (await client.get(f"{BASE}/runs/RUN-CTX/findings", params={"limit": 5})).json()
+    assert [f["id"] for f in body["findings"]] == ["SRC", "CTX"]
+    assert [f["scope"] for f in body["findings"]] == ["source", "project_context"]
+    assert (body["total"], body["actionable_total"], body["contextual_total"]) == (2, 1, 1)

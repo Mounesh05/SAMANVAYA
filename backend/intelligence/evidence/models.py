@@ -113,6 +113,8 @@ class SecurityEvidence(BaseModel):
     hardcoded_secrets: List[Dict[str, Any]] = Field(default_factory=list)
     dependency_vulnerabilities: List[Dict[str, Any]] = Field(default_factory=list)
     dependency_advisory_provenance: Dict[str, Any] = Field(default_factory=dict)
+    # Which verified dependency components govern the analysed scope (dependency_scope.py).
+    dependency_scope: Dict[str, Any] = Field(default_factory=dict)
     findings: List[Finding] = Field(default_factory=list)
 
 

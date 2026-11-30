@@ -57,6 +57,9 @@ def build_request(project_id, commit_sha, evidence, findings, result, comparison
                "dependency_audit": dependency_audit({"tools_skipped": evidence.tools_skipped,
                                                      "tools_executed": evidence.tools_executed}),
                "dependency_advisory_count": len(evidence.security.dependency_vulnerabilities) if advisories else None,
+               **({"dependency_scope": {key: evidence.security.dependency_scope.get(key) for key in (
+                   "rule", "scope", "state", "applicable_components", "unsupported_inputs", "ungoverned_count")}}
+                  if evidence.security.dependency_scope else {}),
                "dependency_advisories": [
                    {"ref": f"dependency:{index}", "package": item["package"],
                     "ids": (item.get("advisory_ids") or [item.get("id")])[:5],

@@ -48,13 +48,18 @@ def code_analysis_node(state: AgentState) -> Dict[str, Any]:
 
 ## Instructions
 Write one brief advisory analysis, at most three recommendations and at most three critical issues.
-For analyzer findings, start each recommendation and critical issue with its exact [file:line rule_id].
+Each recommendation is ONE string: the exact citation of one analyzer finding, then a concrete
+remediation for that finding in the same string, in the form
+"[path/to/file:LINE RULE-ID] Change X so that Y, which resolves the finding."
+A citation without remediation text in the same string is discarded. You do not see the
+source code: do not invent variable, function or argument names that the finding does not mention.
 For a published dependency advisory worth reviewing, emit only its exact [dependency:N] reference.
 Only suggest changes that address that finding. Assertions in tests can be intentional.
+Do not name package versions, files or line numbers that do not appear in the evidence.
 Use empty lists where there is insufficient evidence. Unknown coverage or correctness stays unknown.
 Return one JSON object matching the response schema. Use null for quality_score, failure_risk
 and quality_breakdown. Official scores are calculated separately. Use a confidence from 0 to 1.
-"""
+{state.get("format_feedback") or ""}"""
     try:
         llm = get_ollama_llm(temperature=0.2)
         response = llm.invoke(prompt, format=generation_schema(CodeAnalysisResult),
@@ -141,6 +146,10 @@ def _build_evidence_text(evidence: Dict[str, Any], context: Dict[str, Any]) -> s
             parts.append(f"Manifests for [{entry['ref']}]: {entry['components']}.")
         if entry.get("npm_fix"):
             parts.append(f"Published npm remediation candidate for [{entry['ref']}]: {entry['npm_fix']}.")
+    scope = evidence.get("dependency_scope") or {}
+    if scope.get("state"):
+        parts.append(f"Dependency evidence for the analysed scope: {scope['state']} "
+                     "(component exposure only; it does not show that a file imports the package).")
     if evidence.get("dependency_audit") in ("not_checked_offline", "not_checked"):
         parts.append("Dependency vulnerabilities: NOT CHECKED in this run (unknown, not passing).")
     comparison = evidence.get("pr_comparison")

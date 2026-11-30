@@ -122,8 +122,8 @@ it('shows imported tests and advisory results with their workflow attempt', asyn
   fireEvent.click(await screen.findByRole('tab', { name: /evidence/i }));
   expect(screen.getByText(/Published CI suites: 3 tests, 2 passed, 0 failed, 1 skipped. Workflow run 45, attempt 2/))
     .toBeInTheDocument();
-  expect(screen.getByText(/Trusted dependency workflow evidence: 0 affected package records/)).toBeInTheDocument();
-  fireEvent.click(screen.getByText('Dependency advisory details'));
+  expect(screen.getByText(/Verified evidence for this scope: 0 affected package record/)).toBeInTheDocument();
+  // Open by default on the Evidence tab, so the details are visible and copyable.
   expect(screen.getByText('Workflow run 45, attempt 2')).toBeVisible();
 });
 
@@ -154,7 +154,8 @@ it('shows partial tools and unavailable coverage with recorded findings', async 
   expect(screen.getByText('Test coverage: Not measured')).toBeInTheDocument();
   expect(screen.getByText(/coverage report for this revision/)).toBeInTheDocument();
   expect(screen.getByText(/Local dependency auditing is disabled/)).toBeInTheDocument();
-  expect(screen.getByText('Dependency evidence: Not measured.')).toBeInTheDocument();
+  expect(screen.getByText(/Dependency vulnerabilities: Not measured for this scope. This is not a zero-vulnerability result./))
+    .toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: 'Findings' }));
   expect(await screen.findByText('Unused binding')).toBeInTheDocument();
   expect(screen.getByText('module.py')).toBeInTheDocument();
@@ -179,10 +180,9 @@ it('shows verified package details and skipped Python coverage independently of 
   expect(screen.getByText(/Primary language: python/)).toBeVisible();
   fireEvent.click(screen.getByRole('tab', { name: 'Evidence' }));
   expect(screen.getByText(/Coverage and CI test-report workflow trust/)).toBeVisible();
-  expect(screen.getByText(/pip-audit .*\(no exact Python pins\)/)).toBeVisible();
-  expect(screen.getByText(/npm-audit .* Verified external evidence available/)).toBeVisible();
+  expect(screen.getByText(/pip-audit .*audit skipped \(no exact Python pins/)).toBeVisible();
+  expect(screen.getByText(/npm-audit .* verified audit complete/)).toBeVisible();
   expect(screen.queryByText(/dependency-advisories-offline/)).toBeNull();
-  fireEvent.click(screen.getByText('Dependency advisory details'));
   expect(screen.getByText('vitest 3.2.7')).toBeVisible();
   expect(screen.getByText('Advisories GHSA-1')).toBeVisible();
 });
@@ -358,4 +358,59 @@ it('resets purpose_discovery when switching to PR comparison and toggles bare di
     analysis_level: 'standard',
     pr_number: 17,
   })));
+});
+
+it('scopes dependency evidence to the selection and never reports unrelated components as scored', async () => {
+  codeQualityApi.getRun.mockResolvedValue({
+    run_id: 'fixture', status: 'completed', language: 'python', detected_languages: ['python'],
+    file_scope: 'selected_files', selected_scope: ['backend/'], files_analyzed: 10,
+    changed_files: ['backend/app/main.py', 'backend/tests/test_api.py'],
+    quality_analysis_status: 'partial', tools_skipped: ['dependency-advisories-offline', 'coverage'],
+    execution_provenance: { method: 'quality-snapshot-v1' },
+    report_status: 'partial', report_incomplete_reasons: ['dependency_unmeasured', 'coverage_unmeasured'],
+    dependency_scope: { rule: 'nearest-manifest-v1', state: 'unmeasured', ungoverned_count: 0, unsupported_inputs: [],
+      excluded_package_records: 3, components: [
+        { id: 'py', tool: 'pip-audit', status: 'skipped', reason: 'no_exact_python_pins', manifests: ['backend/requirements.txt'], applicable: true },
+        { id: 'npm', tool: 'npm-audit', status: 'complete', manifests: ['frontend/package-lock.json', 'frontend/package.json'], applicable: false },
+      ] },
+  });
+  show();
+  expect(await screen.findByText('backend/')).toBeVisible();
+  expect(screen.getByText(/dependency vulnerabilities were not measured for this scope/)).toBeVisible();
+  expect(screen.queryByText(/did not run/)).toBeNull();
+  fireEvent.click(screen.getByRole('tab', { name: 'Evidence' }));
+  expect(screen.getByText(/Not measured for this scope. This is not a zero-vulnerability result/)).toBeVisible();
+  expect(screen.getByText(/pip-audit · backend\/requirements.txt · audit skipped \(no exact Python pins/)).toBeVisible();
+  expect(screen.getByText(/Not applicable to this scope and not scored: frontend\/package-lock.json/)).toBeVisible();
+  expect(screen.queryByText(/vitest/i)).toBeNull();
+});
+
+it('translates historical raw skip identifiers and leads the overview with actionable findings', async () => {
+  codeQualityApi.getRun.mockResolvedValue({
+    run_id: 'fixture', status: 'completed', language: 'python', detected_languages: ['python', 'typescript'],
+    file_scope: 'repository', quality_analysis_status: 'partial', tools_executed: ['ruff'],
+    tools_skipped: ['coverage', 'dependency-advisories-offline'], report_status: 'partial',
+    report_incomplete_reasons: ['static_tools_skipped:coverage,dependency-advisories-offline'],
+    dependency_advisory_provenance: { scope: 'partial', components: [] }, dependency_advisories: [],
+  });
+  codeQualityApi.getRunFindings.mockResolvedValue({ total: 2, actionable_total: 1, contextual_total: 1, findings: [
+    { id: 'SRC', severity: 'medium', scope: 'source', file_path: 'ci/upload_junit_results.py', line_number: 61, message: 'XML parse' },
+    { id: 'CTX', severity: 'high', scope: 'project_context', file_path: 'frontend/tsconfig.json', message: "Cannot find type definition file for 'vite/client'." },
+  ] });
+  show();
+  expect(await screen.findByText(/verified dependency evidence is available for some applicable components/)).toBeVisible();
+  expect(screen.getByText('test coverage was not measured')).toBeVisible();
+  expect(screen.queryByText(/dependency-advisories-offline/)).toBeNull();
+  const top = await screen.findByText(/Contextual diagnostic \(reported high\)/);
+  expect(top).toBeVisible();
+  expect(screen.getByText('Contextual')).toBeVisible();
+});
+
+it('shows only contextual diagnostics without implying clean code', async () => {
+  codeQualityApi.getRun.mockResolvedValue({ run_id: 'fixture', status: 'completed', quality_analysis_status: 'available',
+    tools_executed: ['tsc'], language: 'typescript' });
+  codeQualityApi.getRunFindings.mockResolvedValue({ total: 1, actionable_total: 0, contextual_total: 1, findings: [
+    { id: 'CTX', severity: 'high', scope: 'project_context', file_path: 'frontend/tsconfig.json', message: 'TS2688' } ] });
+  show();
+  expect(await screen.findByText(/No actionable findings were recorded by the checks that ran. This is not proof/)).toBeVisible();
 });

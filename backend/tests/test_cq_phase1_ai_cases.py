@@ -21,7 +21,8 @@ def answer(**fields):
 
 def test_ai_f1_a_grounded_suggestion_is_valid():
     advisory = advisory_v1(answer(recommendations=[f"{CITE} Remove the unused import if not needed."]), EVIDENCE)
-    assert advisory["suggestions"] == [{"finding_id": "FND-F1", "why": F1["message"],
+    assert advisory["suggestions"] == [{"finding_id": "FND-F1", "kind": "source", "source": "model",
+                                        "file": "src/app.py", "line": 1, "rule_id": "RUFF-F401", "why": F1["message"],
                                         "action": "Remove the unused import if not needed"}]
     assert advisory["summary_source"] == "model"
 

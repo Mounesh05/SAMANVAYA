@@ -122,20 +122,40 @@ async def interpret_code(evidence, context, authority, evidence_available=True, 
             "task_type": "code_review", "evidence": evidence, "context": context,
             "user_context": authority.user_context, "agent_history": [], "errors": [],
             "quality_result": quality_result, "risk_result": risk_result}
-        result = await asyncio.to_thread(code_analysis_node, deepcopy(state))
-        interpretation = validated_interpretation(result)
         findings = evidence.get("static_analysis", {}).get("findings")
-        if isinstance(findings, list) and interpretation["status"] == "completed":
-            citations = {f"[{f.get('file')}:{f.get('line')} {f.get('rule_id')}]" for f in findings[:20]
-                         if isinstance(f, dict) and f.get("file") and f.get("line") and f.get("rule_id")}
-            for field in ("recommendations", "critical_issues"):
-                interpretation[field] = [text for text in interpretation[field] if any(c in text for c in citations)]
-        return grounded_interpretation(interpretation, evidence)
+        citations = {f"[{f.get('file')}:{f.get('line')} {f.get('rule_id')}]" for f in (findings or [])[:20]
+                     if isinstance(f, dict) and f.get("file") and f.get("line") and f.get("rule_id")}
+        best = None
+        for attempt in range(1, MAX_MODEL_ATTEMPTS + 1):
+            result = await asyncio.to_thread(code_analysis_node, deepcopy(state))
+            interpretation = validated_interpretation(result)
+            if isinstance(findings, list) and interpretation["status"] == "completed":
+                for field in ("recommendations", "critical_issues"):
+                    interpretation[field] = [text for text in interpretation[field]
+                                             if any(c in text for c in citations)
+                                             or re.match(r"\[dependency:\d+\]", str(text).strip())]
+            interpretation = grounded_interpretation(interpretation, evidence)
+            accepted = ((interpretation.get("advisory") or {}).get("model_source_suggestions") or 0
+                        if interpretation["status"] == "completed" else -1)
+            if best is None or accepted > best[0]:
+                best = (accepted, interpretation)
+            # One bounded corrective retry, only when actionable findings exist and no
+            # model recommendation for them survived validation. Validation is unchanged.
+            if accepted != 0 or not citations:
+                break
+            state["format_feedback"] = (
+                "Your previous answer had no usable recommendation: each must contain the citation AND a "
+                "remediation in the same string. Cite one of: " + ", ".join(sorted(citations)[:5]) + ".")
+        interpretation = best[1]
+        if interpretation["status"] == "completed":
+            interpretation["model_attempts"] = attempt
+        return interpretation
     except Exception:
         return failed_interpretation("MODEL_UNAVAILABLE", unavailable=True)
 
 
 MAX_AI_POINTS, MAX_AI_POINT_CHARS = 3, 280
+MAX_MODEL_ATTEMPTS = 2
 _DEPENDENCY_FACTS = {
     "not_checked_offline": "Dependency vulnerabilities were not checked: the isolated worker cannot reach advisory databases.",
     "not_checked": "Dependency vulnerabilities were not checked: no dependency auditor ran.",

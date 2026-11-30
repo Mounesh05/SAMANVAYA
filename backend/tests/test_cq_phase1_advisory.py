@@ -36,7 +36,10 @@ def test_suggestions_bind_to_real_finding_ids_and_use_the_analyzer_message():
     assert advisory["suggestions"][0]["why"] == F1["message"]
     assert advisory["suggestions"][0]["action"] == "Read the password from a protected environment variable"
     assert set(advisory) == {"schema_version", "summary", "summary_source", "suggestions", "rejected_suggestions",
+                             "recommendation_source", "model_source_suggestions",
                              "limitations"}  # no score, severity or confidence
+    assert not {"score", "severity", "confidence"} & set().union(*advisory["suggestions"])
+    assert advisory["recommendation_source"] == "model" and advisory["model_source_suggestions"] == 2
 
 
 @pytest.mark.parametrize("text", [
@@ -235,9 +238,18 @@ def test_report_is_complete_only_with_full_static_evidence_and_validated_ai():
 
 def test_environment_skips_are_partial_even_when_expected():
     base = {"quality_analysis_status": "partial", "quality_score": 90}
+    # Environment limits are named for what is unmeasured, never as static tool failures.
     assert static_reasons_for_run({**base, "tools_skipped": ["dependency-advisories-offline", "coverage"]}) == [
-        "static_tools_skipped:coverage,dependency-advisories-offline"]
-    assert static_reasons_for_run({**base, "tools_skipped": ["bandit", "coverage"]}) == ["static_tools_skipped:bandit,coverage"]
+        "dependency_unmeasured", "coverage_unmeasured"]
+    assert static_reasons_for_run({**base, "tools_skipped": ["bandit", "coverage"]}) == [
+        "static_tools_skipped:bandit", "coverage_unmeasured"]
+    # Partial verified external evidence keeps the report partial and says so.
+    partial = {**base, "tools_skipped": ["dependency-advisories-offline"],
+               "dependency_advisory_provenance": {"scope": "partial"}}
+    assert static_reasons_for_run(partial) == ["dependency_evidence_partial"]
+    # Complete verified evidence removed the offline skip: dependencies are not a reason.
+    assert static_reasons_for_run({**base, "tools_skipped": ["coverage"],
+                                   "dependency_advisory_provenance": {"scope": "complete"}}) == ["coverage_unmeasured"]
     assert static_reasons_for_run(base) == ["revision_partially_measured"]
     assert static_reasons_for_run({"quality_analysis_status": "failed", "quality_score": None}) is None
     # A selection cut at the file limit is partial even when every tool ran.

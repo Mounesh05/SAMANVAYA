@@ -28,7 +28,7 @@ def expired(run):
             and deadline <= datetime.now(timezone.utc).isoformat())
 
 
-def score_explanation(quality, policy):
+def score_explanation(quality, policy, static_components=None):
     """CQ-15/CQ-17: how the existing engine produced the quality score, from its own outputs.
 
     Missing dimensions are excluded and the configured weights of the measured ones
@@ -47,7 +47,7 @@ def score_explanation(quality, policy):
     weighted = sum(weights[dim] * penalties[dim] for dim in measured) / total if total else None
     return {"formula": "quality = round(100 - sum(effective_weight * penalty)) over measured dimensions, clamped to 0..100",
             "renormalized": len(measured) < len(weights), "weighted_penalty": round(weighted, 2) if weighted is not None else None,
-            "dimensions": dimensions, "static_security_components": quality.get("static_security_components")}
+            "dimensions": dimensions, "static_security_components": static_components}
 
 
 async def measure_quality(evidence, paths, baseline=None):
@@ -66,7 +66,7 @@ async def measure_quality(evidence, paths, baseline=None):
     reason = evidence.analysis_quality.reason
     if not supported and not measured:
         reason = "No selected Python, JavaScript or TypeScript file on this revision."
-    return {
+    result = {
         "status": "completed" if measured else state, "analysis_scope": "code_quality",
         "quality_analysis_status": state, "quality_unavailable_reason": reason,
         "quality_score": quality.get("quality_score"), "quality_grade": quality.get("quality_grade"),
@@ -74,7 +74,8 @@ async def measure_quality(evidence, paths, baseline=None):
         "quality_dimensions": quality.get("dimension_scores", {}), "risk_dimensions": risk.get("dimension_scores", {}),
         "risk_factors": risk.get("risk_factors", []), "commit_sha": evidence.commit_sha,
         "quality_policy": quality_policy, "risk_policy": risk_policy,
-        "score_explanation": score_explanation(quality, quality_policy),
+        "score_explanation": score_explanation(quality, quality_policy,
+                                               engine.static_security_breakdown(evidence) if measured else None),
         "risk_score_explanation": risk.get("explanation"),
         "policy_digest": policy_digest(quality_policy, risk_policy),
         "files_analyzed": evidence.files_analyzed, "language": evidence.primary_language,
@@ -86,9 +87,58 @@ async def measure_quality(evidence, paths, baseline=None):
         "dependency_advisory_provenance": evidence.security.dependency_advisory_provenance or None,
         "dependency_advisories": (evidence.security.dependency_vulnerabilities
                                   if evidence.security.dependency_advisory_provenance else None),
+        "dependency_scope": evidence.security.dependency_scope or None,
         "complexity": evidence.complexity.model_dump(mode="json") if measured and evidence.complexity.is_available else None,
         "duplication": evidence.duplication.model_dump(mode="json") if measured else None,
         "function_discovery": evidence.function_discovery.model_dump(mode="json"),
+    }
+    result["measurement_status"] = measurement_status(result) if measured else None
+    return result
+
+
+DEPENDENCY_SKIPS = frozenset({"dependency-advisories-offline", "npm-audit:package-manifest-unavailable"})
+COVERAGE_SKIPS = frozenset({"coverage", "pytest"})
+
+
+def measurement_status(result):
+    """Separate measurement states, so environment limits are not shown as static tool failures.
+
+    * static analysis: analyzers that ran or were skipped in the isolated worker.
+    * local dependency audit: always disabled in the network-isolated worker.
+    * dependency evidence: verified external (GitHub Actions) evidence for the components
+      that govern this scope - complete, partial or unmeasured.
+    * coverage: imported coverage for this exact revision, or unmeasured with its reason.
+    """
+    skipped = set(result.get("tools_skipped") or [])
+    static_skips = sorted(tool for tool in skipped - DEPENDENCY_SKIPS - COVERAGE_SKIPS
+                          if not tool.startswith(("pip-audit", "npm-audit", "safety")))
+    scope = result.get("dependency_scope") or {}
+    provenance = result.get("dependency_advisory_provenance") or {}
+    if provenance.get("scope") == "complete":
+        dependency = "complete"
+    elif provenance:
+        dependency = "partial"
+    else:
+        dependency = "unmeasured"
+    testing = result.get("testing") or {}
+    coverage = ("measured" if testing.get("coverage_percentage") is not None
+                else "partial" if testing.get("coverage_status") == "partial" else "unmeasured")
+    isolated = (result.get("execution_provenance") or {}).get("method") == "quality-snapshot-v1"
+    return {
+        "static_analysis": {"state": "partial" if static_skips else "measured", "skipped_tools": static_skips},
+        "local_dependency_audit": "disabled_network_isolated" if isolated else "not_run",
+        "dependency_evidence": {
+            "state": dependency, "scope_state": scope.get("state"),
+            "applicable_components": len(scope.get("applicable_components") or []),
+            "measured_components": len(provenance.get("components") or []) if provenance else 0,
+            "unmeasured_reasons": sorted({item.get("reason") or item.get("status") for item in scope.get("components", [])
+                                          if item.get("applicable") and item.get("status") != "complete"}
+                                         - {None}),
+            "unsupported_inputs": scope.get("unsupported_inputs") or [],
+            "ungoverned_count": scope.get("ungoverned_count") or 0,
+            "evidence_recorded": bool(scope),
+        },
+        "coverage": {"state": coverage, "reason": testing.get("coverage_unavailable_reason")},
     }
 
 

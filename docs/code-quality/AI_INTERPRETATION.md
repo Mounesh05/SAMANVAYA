@@ -21,6 +21,7 @@ Implemented by `domain/services/quality_interpretation.py` (`build_request`):
 
 - up to 20 findings, ordered by severity, path, line, rule and ID, each with its server-owned ID; `omitted_findings` counts the rest;
 - files analysed, measured complexity, test coverage (null when not measured), dependency audit state, quality and risk score;
+- verified dependency advisories only for the components that govern the analysed scope (`dependency_scope`, see `docs/runbooks/dependency-evidence.md`); a backend-only analysis never receives frontend npm advisories;
 - for a PR parent, the comparison: base and head score, delta when comparable, and new/existing/resolved counts only when the revisions were measured alike.
 
 Source text and tool messages are data, never instructions.
@@ -32,14 +33,18 @@ Source text and tool messages are data, never instructions.
 | Field | Limit | Rule |
 |---|---|---|
 | `summary` | 300 characters | The model's summary only when every number in it is measured, it claims nothing unmeasured, it does not inflate severity and it contains no injected instruction or credential-like text. Otherwise a server-written factual summary. |
-| `suggestions` | 3 | Each bound to exactly one real finding by its `[file:line rule]` citation. `why` is the analyzer's own message (180). `action` is the model's advice (240). |
+| `suggestions` | 3 | Each bound to exactly one real finding by its `[file:line rule]` citation. `why` is the analyzer's own message (180). `action` is the model's advice (240). Source suggestions carry `source: model`, `file`, `line` and `rule_id`, plus an optional validated `explanation` that the model wrote after the citation in its analysis. Dependency suggestions are `kind: dependency`, `source: deterministic` and are built from verified audit fields only. |
+| `recommendation_source` | | `model`, `deterministic`, `model_and_deterministic` or `none`. Deterministic text is never labelled as model output. `rejected_suggestions` counts model text withheld by validation. |
 | `limitations` | 3 × 160 characters | Server-written from measured gaps: coverage not measured, dependencies not checked, comparison withheld, findings omitted. |
 
 A suggestion is withheld when it:
 
 - cites no finding, a foreign finding or a wrong location, or cites more than one finding;
 - is a duplicate;
-- suppresses checks (`# nosec`, `noqa`, `eslint-disable`, "disable the linter"), runs code (`curl | sh`, `rm -rf`, `eval(`), claims unmeasured facts ("tests pass", "100% coverage", "bug-free"), inflates severity, echoes injected instructions, contains credential-like text, or is unrelated to the cited finding.
+- suppresses checks (`# nosec`, `noqa`, `eslint-disable`, "disable the linter"), runs code (`curl | sh`, `rm -rf`, `eval(`), claims unmeasured facts ("tests pass", "100% coverage", "bug-free"), inflates severity, echoes injected instructions, contains credential-like text, or is unrelated to the cited finding;
+- names a version, file path, line number, quoted identifier or assignment target that the cited finding does not contain. The model never sees the source, so such names are invented.
+
+When actionable findings exist and no model recommendation passes validation, the model is asked once more, naming the real citations. This makes at most two model calls (`model_attempts`). Validation is the same on both attempts, and the better result is kept.
 
 There is no score or confidence field. A clean measured scope gives zero suggestions and says this is not proof the code is defect-free.
 
@@ -51,7 +56,7 @@ There is no score or confidence field. A clean measured scope gives zero suggest
 | `ai_status` | `completed`, `failed`, `unavailable`, `blocked` (no usable static evidence), `not_applicable` (discovery) |
 | `report_status` | `complete` only with full static evidence and a validated AI interpretation; otherwise `partial`, or `failed` when there is no static evidence. `report_incomplete_reasons` says why. |
 
-Expected environment gaps in the isolated worker do not by themselves make static evidence partial. These are: no live dependency advisories, no repository test run or coverage, TypeScript without a project configuration, and npm audit without a manifest. They are always shown as limitations. Any other skipped tool makes the report partial. For example, `complexity:unparsable-source` is recorded when a Python file cannot be parsed. A selection cut at the file limit is partial too (`scope_truncated`), and the page header says "Truncated (partial scope)".
+Environment gaps in the isolated worker make the report partial. They are named for what is unmeasured, not as failed tools: `dependency_unmeasured`, `dependency_evidence_partial` (verified evidence covers only some applicable components), `coverage_unmeasured` and `coverage_partial`. Complete verified dependency evidence for every applicable component removes the dependency gap. Any other skipped tool is reported as `static_tools_skipped:<tools>`. Older reports stored the raw identifiers (`static_tools_skipped:coverage,dependency-advisories-offline`). The page translates them when it displays them and does not change the stored report. For example, `complexity:unparsable-source` is recorded when a Python file cannot be parsed. A selection cut at the file limit is partial too (`scope_truncated`), and the page header says "Truncated (partial scope)".
 
 ## AI-only retry
 

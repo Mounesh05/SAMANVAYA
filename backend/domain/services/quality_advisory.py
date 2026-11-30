@@ -70,6 +70,68 @@ def _withheld(text):
     return bool(_INJECTION_ECHO.search(text) or _SECRET_LIKE.search(text))
 
 
+_VERSION = re.compile(r"(?<![\w.])v?\d+\.\d+(?:\.\d+)*(?![\w.])")
+_PATH = re.compile(r"[\w.-]+(?:/[\w.-]+)*\.(?:py|pyi|tsx?|jsx?|mjs|cjs|json|toml|txt|ya?ml)\b")
+_LINE = re.compile(r"\bline\s+(\d+)", re.IGNORECASE)
+_QUOTED = re.compile(r"[`'\"]([A-Za-z_][\w.]*)[`'\"]")
+_ASSIGNED = re.compile(r"\b([A-Za-z_]\w*)\s*=(?!=)")
+
+
+def _ungrounded_reference(text, finding):
+    """A version, path or line in model text that the cited finding does not contain."""
+    message = str(finding.get("message") or "")
+    file = str(finding.get("file") or "")
+    if any(version.lstrip("v") not in message for version in _VERSION.findall(text)):
+        return True
+    if any(path not in (file, file.rsplit("/", 1)[-1]) and path not in message for path in _PATH.findall(text)):
+        return True
+    if any(line != str(finding.get("line")) for line in _LINE.findall(text)):
+        return True
+    # The model never sees the source: a quoted identifier or an assignment target that the
+    # finding does not mention is an invented code reference.
+    known = set(re.findall(r"[a-z_][a-z0-9_]*", message.casefold()))
+    names = [part for name in _QUOTED.findall(text) for part in name.split(".")] + _ASSIGNED.findall(text)
+    return any(name.casefold() not in known for name in names if name)
+
+
+_DISTINCT = re.compile(r"[a-z][a-z0-9_]{6,}")
+
+
+def _distinct_words(text):
+    """Whole, distinctive words (no stems): ``defusedxml`` but not ``call`` or ``match``."""
+    return set(_DISTINCT.findall(str(text).lower())) - _STOPWORDS
+
+
+def _evidence_words(finding):
+    return _distinct_words(" ".join(str(finding.get(k) or "") for k in ("message", "rule_id")))
+
+
+def _acceptable(text, finding, foreign=frozenset()):
+    """``foreign``: content words that only other cited findings' evidence contains.
+
+    Advice using them borrows another finding's remediation (e.g. defusedxml for a typing error).
+    """
+    claimed = _claimed_rank(text)
+    inflated = claimed is not None and claimed < _SEVERITY_RANK.get(finding.get("severity"), 5)
+    return bool(text) and not (_UNSAFE_ACTIONS.search(text) or _UNMEASURED_CLAIMS.search(text) or _withheld(text)
+                               or inflated or not _relevant(text, finding) or _ungrounded_reference(text, finding)
+                               or bool(_distinct_words(text) & foreign))
+
+
+def model_explanations(analysis, by_citation):
+    """Text the model wrote directly after an exact citation in its analysis, per finding."""
+    analysis = str(analysis or "")
+    positions = sorted((analysis.find(citation), citation) for citation in by_citation if citation in analysis)
+    result = {}
+    for index, (start, citation) in enumerate(positions):
+        end = positions[index + 1][0] if index + 1 < len(positions) else len(analysis)
+        text = analysis[start + len(citation):end].split("\n\n", 1)[0].strip(" \t\n:;,-–—.")
+        text = text.split("[", 1)[0].strip(" \t\n:;,-–—")
+        if text:
+            result[citation] = text
+    return result
+
+
 def _citation(finding):
     return f"[{finding.get('file')}:{finding.get('line')} {finding.get('rule_id')}]"
 
@@ -121,10 +183,14 @@ def limitations(evidence, omitted=0):
         out.append("Introduced and resolved findings are not shown: the two revisions were not measured alike.")
     if ((evidence.get("tests") or {}).get("coverage") or {}).get("line_coverage") is None:
         out.append("Test coverage was not measured.")
+    scope = evidence.get("dependency_scope") or {}
     if evidence.get("dependency_audit") in ("not_checked_offline", "not_checked"):
-        out.append("Dependency vulnerabilities were not checked.")
+        out.append("No verified dependency evidence covers the dependencies governing this scope."
+                   if scope.get("state") in ("unmeasured", "partial") else "Dependency vulnerabilities were not checked.")
     elif evidence.get("dependency_audit") == "partial":
-        out.append("Verified dependency findings cover only part of the repository's dependency inventory.")
+        out.append("Verified dependency evidence covers only some applicable components; the rest are unmeasured.")
+    if evidence.get("dependency_advisories"):
+        out.append("Dependency findings show component exposure, not that the analysed files use the package.")
     if omitted:
         out.append(f"{omitted} lower-priority finding(s) were not given to the AI.")
     return [text[:MAX_LIMITATION] for text in out[:MAX_LIMITATIONS]]
@@ -150,7 +216,12 @@ def dependency_suggestion(item, related=()):
     else:
         action = f"Check the published advisories for {label} before updating the lockfile, then rerun the audit."
     return {
-        "finding_id": item["ref"], "kind": "dependency",
+        "finding_id": item["ref"], "kind": "dependency", "source": "deterministic",
+        "package": item["package"], "versions": item.get("versions") or [],
+        "direct": item.get("direct"), "advisory_ids": list(dict.fromkeys(
+            identifier for entry in (item, *related) for identifier in entry["ids"] if identifier)),
+        "components": item.get("components") or [],
+        "related_packages": [entry["package"] for entry in related],
         "why": (f"{label}{f' ({scope})' if scope else ''}"
                 f"{f' shares advisories with {related_packages}' if related else ' has published advisories'}. "
                 f"{identifiers}.")[:MAX_WHY],
@@ -177,6 +248,12 @@ def advisory_v1(interpretation, evidence):
         return None
     findings = [f for f in ((evidence.get("static_analysis") or {}).get("findings") or []) if isinstance(f, dict)]
     by_citation = {_citation(f): f for f in findings if f.get("id")}
+    explanations = model_explanations(interpretation.get("analysis"), by_citation)
+    vocabulary = {f["id"]: _evidence_words(f) for f in by_citation.values()}
+
+    def foreign(finding):
+        others = set().union(*(words for key, words in vocabulary.items() if key != finding["id"]))
+        return frozenset(others - vocabulary[finding["id"]])
     dependencies = {f"[{entry['ref']}]": entry for entry in evidence.get("dependency_advisories", [])}
     suggestions, used, dependency_refs, rejected = [], set(), set(), 0
     for text in [*(interpretation.get("critical_issues") or []), *(interpretation.get("recommendations") or [])]:
@@ -197,15 +274,19 @@ def advisory_v1(interpretation, evidence):
             continue
         finding = by_citation[cited[0]]
         action = text.replace(cited[0], "").strip(" \t:-–—.")
-        claimed = _claimed_rank(action)
-        inflated = claimed is not None and claimed < _SEVERITY_RANK.get(finding.get("severity"), 5)
-        if (not action or _UNSAFE_ACTIONS.search(action) or _UNMEASURED_CLAIMS.search(action) or _withheld(action)
-                or inflated or not _relevant(action, finding) or finding["id"] in used):
+        if action.startswith("<") and action.endswith(">"):  # template placeholder brackets copied by the model
+            action = action[1:-1].strip(" \t:-–—.")
+        if not _acceptable(action, finding, foreign(finding)) or finding["id"] in used:
             rejected += 1
             continue
         used.add(finding["id"])
-        suggestions.append({"finding_id": finding["id"], "why": str(finding.get("message") or "")[:MAX_WHY],
-                            "action": action[:MAX_ACTION]})
+        explanation = explanations.get(cited[0], "")
+        suggestion = {"finding_id": finding["id"], "kind": "source", "source": "model",
+                      "file": finding.get("file"), "line": finding.get("line"), "rule_id": finding.get("rule_id"),
+                      "why": str(finding.get("message") or "")[:MAX_WHY], "action": action[:MAX_ACTION]}
+        if explanation and explanation != action and _acceptable(explanation, finding, foreign(finding)):
+            suggestion["explanation"] = explanation[:MAX_ACTION]
+        suggestions.append(suggestion)
         if len(suggestions) == MAX_SUGGESTIONS:
             break
     eligible = [item for item in dependencies.values() if item.get("components") or item["ref"] in dependency_refs]
@@ -221,9 +302,15 @@ def advisory_v1(interpretation, evidence):
                 and bool(findings) and model_summary and numbers_ok and not _UNMEASURED_CLAIMS.search(model_summary)
                 and not _withheld(model_summary) and (claimed is None or claimed >= worst))
     summary = model_summary if grounded else server_summary(evidence, findings)
+    sources = {item.get("source", "deterministic") if item.get("kind") != "dependency" else "deterministic"
+               for item in suggestions}
+    recommendation_source = ("none" if not sources else "model" if sources == {"model"}
+                             else "deterministic" if sources == {"deterministic"} else "model_and_deterministic")
     return {"schema_version": SCHEMA_VERSION, "summary": summary[:MAX_SUMMARY],
             "summary_source": "model" if grounded else "server",
             "suggestions": suggestions, "rejected_suggestions": rejected,
+            "recommendation_source": recommendation_source,
+            "model_source_suggestions": sum(1 for item in suggestions if item.get("source") == "model"),
             "limitations": limitations(evidence, evidence.get("omitted_findings") or 0)}
 
 
@@ -235,8 +322,20 @@ def static_reasons_for_run(result, truncated=False):
     state = result.get("quality_analysis_status")
     if state in ("failed", "unsupported") or result.get("quality_score") is None:
         return None  # static evidence unavailable: the report failed
-    skipped = sorted(set(result.get("tools_skipped") or []))
-    reasons = ["static_tools_skipped:" + ",".join(skipped)] if skipped else []
+    from domain.services.quality_run_results import measurement_status
+    status = result.get("measurement_status") or measurement_status(result)
+    skipped = set(result.get("tools_skipped") or [])
+    reasons = []
+    if status["static_analysis"]["skipped_tools"]:
+        reasons.append("static_tools_skipped:" + ",".join(status["static_analysis"]["skipped_tools"]))
+    # Only measurements that were actually skipped are reasons; verified complete
+    # external dependency evidence removes the offline-worker skip (supply_metric).
+    from domain.services.quality_run_results import DEPENDENCY_SKIPS
+    if skipped & DEPENDENCY_SKIPS:
+        reasons.append("dependency_evidence_partial" if status["dependency_evidence"]["state"] == "partial"
+                       else "dependency_unmeasured")
+    if skipped & {"coverage", "pytest"}:
+        reasons.append("coverage_partial" if status["coverage"]["state"] == "partial" else "coverage_unmeasured")
     if state != "available" and not reasons:
         reasons.append("revision_partially_measured")
     return reasons + ["scope_truncated"] if truncated else reasons

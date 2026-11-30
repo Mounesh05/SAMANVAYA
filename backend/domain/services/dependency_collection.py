@@ -605,7 +605,7 @@ async def retained_npm_remediation(client, owner, repo, report):
         return report
 
 
-async def attach_collected_dependencies(evidence, context, *, client=None):
+async def attach_collected_dependencies(evidence, context, *, client=None, paths=None):
     project, org, revision = (context.get(key) for key in ("project_id", "organization_id", "commit_sha"))
     provenance = context.get("source_provenance") or {}
     repository = provenance.get("repository")
@@ -645,16 +645,39 @@ async def attach_collected_dependencies(evidence, context, *, client=None):
     if any(source_hashes[path] != checksum for report in reports for path, checksum in report["manifests"].items()
            if path in source_hashes):
         return
+    from domain.services.dependency_scope import applicable_components, measurement_state
+
+    components = receipt.get("components") or [
+        {"id": report["component_id"], "tool": report["tool"], "inputs": report["manifests"], "status": report["status"]}
+        for report in reports]
+    # Without an explicit analysed scope the caller asked for the repository-wide view.
+    applicability = applicable_components(components, receipt.get("unsupported"), paths or [],
+                                          repository_scope=paths is None or context.get("coverage_scope") == "repository")
+    applicable = set(applicability["applicable_components"])
+    excluded = [report for report in reports if report["component_id"] not in applicable]
+    reports = [report for report in reports if report["component_id"] in applicable]
+    state = measurement_state(applicability, components, reports)
+    statuses = dependency_component_statuses(receipt)
+    evidence.security.dependency_scope = {
+        **applicability, "state": state,
+        "components": [{**item, "applicable": item["id"] in applicable} for item in statuses],
+        # Informational only: never scored for this scope.
+        "excluded_package_records": sum(len(report["findings"]) for report in excluded),
+        "workflow_run_id": receipt.get("workflow_run_id"), "run_attempt": receipt.get("run_attempt"),
+    }
+    if not reports:
+        return
     reports = [await retained_npm_remediation(reader, owner, name, report) for report in reports]
     findings = unique_findings(reports)
-    complete = receipt["status"] == "available"
+    complete = state == "complete"
     if not complete and not findings:
         return
     evidence.security.dependency_vulnerabilities = findings
     evidence.security.dependency_advisory_provenance = {
         **reports[0]["artifact_provenance"], "report_sha256": reports[0]["report_sha256"],
         "scope": "complete" if complete else "partial",
-        "components": dependency_component_statuses(receipt),
+        "components": [item for item in statuses if item["id"] in applicable],
+        "applicability_rule": applicability["rule"],
         "reports": [{**report["artifact_provenance"], "report_sha256": report["report_sha256"],
                      "report_path": report["report_path"], "manifests": report["manifests"],
                      "component_id": report["component_id"], "status": report["status"]} for report in reports],

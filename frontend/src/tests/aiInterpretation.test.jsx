@@ -10,6 +10,30 @@ const completed = {
 };
 
 describe('AI interpretation card', () => {
+  it('labels model and deterministic recommendations and withheld model output', () => {
+    const advisory = { summary: 'Static analysis findings total 14.', summary_source: 'server', rejected_suggestions: 2,
+      recommendation_source: 'model_and_deterministic', limitations: [], suggestions: [
+        { finding_id: 'FND-1', kind: 'source', source: 'model', file: 'ci/upload_junit_results.py', line: 24,
+          rule_id: 'MYPY-assignment', why: 'Incompatible types in assignment', action: 'Declare the variable as int | None.',
+          explanation: 'An int is assigned to a str | None variable.' },
+        { finding_id: 'dependency:2', kind: 'dependency', source: 'deterministic', why: 'vitest 3.2.7 (critical, direct).',
+          action: 'npm reports vitest 5.1.2 as a remediation candidate. This is a major-version change.' } ] };
+    render(<AIInterpretation ai={{ ...completed, advisory }} />);
+    expect(screen.getByText('ci/upload_junit_results.py:24 MYPY-assignment')).toBeInTheDocument();
+    expect(screen.getByText(/Model explanation: An int is assigned/)).toBeInTheDocument();
+    expect(screen.getByText(/Deterministic dependency recommendation \(not model-generated\)/)).toBeInTheDocument();
+    expect(screen.getByText(/2 model suggestion\(s\) were withheld/)).toBeInTheDocument();
+    expect(screen.getByText('Deterministic evidence summary')).toBeInTheDocument();
+  });
+
+  it('never attributes deterministic fallback text to the model', () => {
+    const advisory = { summary: 's', summary_source: 'server', rejected_suggestions: 3, recommendation_source: 'deterministic',
+      limitations: [], suggestions: [{ finding_id: 'dependency:1', kind: 'dependency', source: 'deterministic', why: 'w', action: 'a' }] };
+    render(<AIInterpretation ai={{ ...completed, advisory }} />);
+    expect(screen.getByText(/The model produced no recommendation that passed evidence validation/)).toBeInTheDocument();
+    expect(screen.queryByText(/^Model recommendation/)).not.toBeInTheDocument();
+  });
+
   it('shows a short summary, cited points and collapsible evidence', () => {
     render(<AIInterpretation ai={completed} />);
     expect(screen.getByText('AI interpretation')).toBeInTheDocument();
@@ -45,7 +69,7 @@ describe('AI interpretation card', () => {
       base_risk: 10, weights: { delta_missing_tests: 18 },
     }, risk_dimensions: { test_coverage_gap: 70 } }} />);
     fireEvent.click(screen.getByText('How the risk score was calculated'));
-    expect(screen.getByText('Unavailable (policy fallback)')).toBeVisible();
+    expect(screen.getByText('Not measured (policy fallback estimate, not an observed metric)')).toBeVisible();
     expect(screen.getByText('12.6')).toBeVisible();
   });
 

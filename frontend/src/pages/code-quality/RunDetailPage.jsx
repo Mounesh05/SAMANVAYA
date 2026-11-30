@@ -246,6 +246,54 @@ function CoverageEvidence({ tests }) {
   </>;
 }
 
+const COMPONENT_REASONS = {
+  no_exact_python_pins: 'no exact Python pins, so no exact inventory could be audited',
+  unsupported_python_options: 'unsupported Python requirement options',
+  unsupported_npm_inputs: 'unsupported npm inputs',
+  auditor_failed: 'the auditor failed',
+};
+const COMPONENT_STATUS = {
+  complete: 'verified audit complete', partial: 'verified audit of exact pins only', skipped: 'audit skipped',
+  missing: 'no artifact for this run', expired: 'artifact expired', failed: 'audit failed', unavailable: 'auditor unavailable',
+};
+const DEPENDENCY_STATE = {
+  complete: 'Measured. Verified evidence covers every applicable component.',
+  partial: 'Partially measured. Verified evidence covers some applicable components; the others remain unmeasured.',
+  unmeasured: 'Not measured for this scope. This is not a zero-vulnerability result.',
+};
+
+function componentLabel(item) {
+  const reason = COMPONENT_REASONS[item.reason];
+  return `${item.tool} · ${item.manifests?.join(', ')} · ${COMPONENT_STATUS[item.status] || item.status}${reason ? ` (${reason})` : ''}`;
+}
+
+export function DependencyScope({ run }) {
+  const scope = run?.dependency_scope;
+  const provenance = run?.dependency_advisory_provenance;
+  const state = provenance?.scope === 'complete' ? 'complete' : provenance ? 'partial' : 'unmeasured';
+  const components = scope?.components || provenance?.components?.map(item => ({ ...item, applicable: true })) || [];
+  const applicable = components.filter(item => item.applicable);
+  const excluded = components.filter(item => !item.applicable);
+  return <div aria-label="Dependency evidence">
+    <p>Dependency vulnerabilities: {DEPENDENCY_STATE[state]}</p>
+    {state === 'unmeasured' && scope?.state === 'partial' &&
+      <p>The applicable components that were audited reported no advisories, but other applicable dependencies were not audited.</p>}
+    {!scope && !provenance && <p>No verified dependency workflow evidence was recorded for this exact revision.</p>}
+    {applicable.length > 0 && <>
+      <p>Applicable components ({scope?.rule === 'nearest-manifest-v1' ? 'nearest governing manifest' : 'recorded'}):</p>
+      <ul>{applicable.map(item => <li key={item.id}>{componentLabel(item)}</li>)}</ul>
+    </>}
+    {scope && applicable.length === 0 && <p>No audited dependency component governs the analysed files.</p>}
+    {scope?.ungoverned_count > 0 && <p>{scope.ungoverned_count} analysed file(s) have no governing dependency manifest: {scope.ungoverned_paths?.join(', ')}.</p>}
+    {scope?.unsupported_inputs?.length > 0 && <p>Unsupported dependency inputs in scope: {scope.unsupported_inputs.join(', ')}.</p>}
+    {excluded.length > 0 && <p>
+      Not applicable to this scope and not scored: {excluded.map(item => item.manifests?.join(', ')).join('; ')}
+      {scope?.excluded_package_records > 0 && ` (${scope.excluded_package_records} affected package record(s) there, shown in a whole-repository report)`}.
+    </p>}
+    {run?.dependency_advisories?.length > 0 && <p>Findings show component exposure. They do not show that an analysed file imports or reaches the vulnerable package.</p>}
+  </div>;
+}
+
 function AnalysisScope({ run, discoveryOnly }) {
   const tests = run?.testing;
   const counts = tests?.test_count_provenance;
@@ -253,19 +301,28 @@ function AnalysisScope({ run, discoveryOnly }) {
   const advisoryCount = provenance && Array.isArray(run.dependency_advisories)
     ? run.dependency_advisories.length : null;
   const skipped = [...new Set(run?.tools_skipped || [])];
-  const otherSkips = skipped.filter(tool => !['dependency-advisories-offline', 'coverage'].includes(tool));
+  const otherSkips = skipped.filter(tool => !['dependency-advisories-offline', 'coverage', 'pytest',
+    'npm-audit:package-manifest-unavailable'].includes(tool));
   const reason = [...new Set((run?.quality_unavailable_reason || '').split(/;\s*/))]
     .filter(part => !part.includes('dependency-advisories-offline') && !/['"]coverage['"] not available/i.test(part))
     .join('; ');
   const advisoryIds = new Set((run?.dependency_advisories || []).flatMap(item => item.advisory_ids || [item.id]).filter(Boolean));
+  const selected = Array.isArray(run?.selected_scope) ? run.selected_scope : [];
   return (
     <Card title="Analysis scope" style={{ marginBottom: 24 }}>
       <p>Source scope: {fileScopeLabel(run)}</p>
+      {selected.length > 0 && <p>Selected paths: <code style={{ overflowWrap: 'anywhere' }}>{selected.join(', ')}</code></p>}
+      {run?.changed_files?.length > 0 && <details>
+        <summary>Analysed files ({run.changed_files.length})</summary>
+        <ul style={{ overflowWrap: 'anywhere' }}>{run.changed_files.map(path => <li key={path}><code>{path}</code></li>)}</ul>
+      </details>}
       {(reason || discoveryOnly || run?.error) && <p>
         {reason || (discoveryOnly ? 'Static function discovery only. Quality and risk were not measured.' : run?.error)}
       </p>}
+      <h4>Static analysis</h4>
       <p>Tools executed: {run?.tools_executed?.join(', ') || 'None recorded'}</p>
       {otherSkips.length > 0 && <p>Other tools skipped or unavailable: {otherSkips.join(', ')}</p>}
+      <h4>Test coverage (coverage workflow trust)</h4>
       <CoverageEvidence tests={tests} />
       {counts?.workflow_run_id != null && <p>
         Published CI suites: {tests.total_tests} tests, {tests.passed_tests} passed, {tests.failed_tests} failed, {tests.skipped_tests} skipped.
@@ -274,18 +331,15 @@ function AnalysisScope({ run, discoveryOnly }) {
       {counts?.missing_suites?.length > 0 && <p>Configured suites without a report: {counts.missing_suites.join(', ')}.</p>}
       {tests?.coverage_percentage == null && !tests?.coverage_unavailable_reason && run?.execution_provenance?.method === 'quality-snapshot-v1' &&
         <p>The static worker does not run repository tests. Measuring coverage requires a coverage report for this revision.</p>}
-      {skipped.includes('dependency-advisories-offline') && <p>Local dependency auditing is disabled in the network-isolated worker.</p>}
-      {skipped.includes('dependency-advisories-offline') && advisoryCount == null && <p>Dependency evidence: Not measured.</p>}
-      {provenance?.scope === 'partial' && <p>Dependency evidence: Partial. Unmeasured components remain outside the verified inventory.</p>}
+      <h4>Dependency vulnerabilities (dependency workflow trust)</h4>
+      {(run?.execution_provenance?.method === 'quality-snapshot-v1' || skipped.includes('dependency-advisories-offline')) &&
+        <p>Local dependency auditing is disabled in the network-isolated worker; only verified GitHub Actions evidence is used.</p>}
+      <DependencyScope run={run} />
       {advisoryCount != null && <p>
-        Trusted dependency workflow evidence: {advisoryCount} affected package records across {advisoryIds.size} unique advisory IDs.
+        Verified evidence for this scope: {advisoryCount} affected package record(s) across {advisoryIds.size} unique advisory ID(s).
       </p>}
-      {provenance?.components?.map(item => <p key={item.id}>
-        {item.tool} · {item.manifests?.join(', ')} · {item.status === 'complete' ? 'Verified external evidence available' : item.status}
-        {item.reason === 'no_exact_python_pins' && ' (no exact Python pins)'}
-      </p>)}
-      {advisoryCount != null && <details>
-        <summary>Dependency advisory details</summary>
+      {advisoryCount != null && <details open>
+        <summary>Dependency advisory details ({advisoryCount})</summary>
         <DependencyDetails items={run.dependency_advisories} provenance={provenance} />
       </details>}
       {run?.is_truncated && <p>Analysis was limited to {run.changed_files?.length ?? 0} of {run.source_selection_count} selected files.</p>}
@@ -397,7 +451,9 @@ export function RunDetailPage() {
       {header}
       <p style={{ marginTop: 0 }}>
         Scope: {fileScopeLabel(run)}
-        {run?.commit_sha && <> · Revision <code style={{ overflowWrap: 'anywhere' }}>{run.commit_sha}</code></>}
+        {run?.selected_scope?.length > 0 && <> (<code style={{ overflowWrap: 'anywhere' }}>{run.selected_scope.join(', ')}</code>)</>}
+        {run?.files_analyzed != null && <> · {run.files_analyzed} file(s) analysed</>}
+        {run?.commit_sha &&<> · Revision <code style={{ overflowWrap: 'anywhere' }}>{run.commit_sha}</code></>}
       </p>
       <Tabs active={tab} onChange={setTab} />
 
@@ -406,9 +462,16 @@ export function RunDetailPage() {
         {run?.quality_comparison && <RevisionComparison run={run} navigate={navigate} />}
         {run?.finding_changes && <FindingChanges changes={run.finding_changes} />}
         {findingsEnabled && <Card title="Highest-priority findings" style={{ marginBottom: 24 }}>
+          {topData?.actionable_total === 0 && topData?.contextual_total > 0 &&
+            <p>No actionable findings were recorded by the checks that ran. This is not proof the code is defect-free.
+              {' '}{topData.contextual_total} contextual diagnostic(s) are listed for review and excluded from scoring.</p>}
           {topError ? <ErrorState message={topError.message} /> : topData?.findings?.length ? <ol style={{ paddingLeft: '1.25rem', lineHeight: 1.6, marginTop: 0 }}>
             {topData.findings.map((f) => <li key={f.id || `${f.file_path}:${f.line_number}:${f.rule_id}`}>
-              <Severity value={f.severity} /> · <Location finding={f} /> · {f.message}
+              {f.scope === 'project_context'
+                ? <span style={{ fontWeight: 600, fontSize: '0.75rem' }}>Contextual</span>
+                : <Severity value={f.severity} />}
+              {' · '}<Location finding={f} /> · {f.message}
+              {f.scope === 'project_context' && <small> · Contextual diagnostic (reported {f.severity}), likely caused by the isolated analysis environment; excluded from scoring</small>}
             </li>)}
           </ol> : <p>{emptyMessage}</p>}
           {topData?.total > (topData?.findings?.length || 0) &&

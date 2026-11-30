@@ -52,7 +52,7 @@ async def attach_imported_coverage(evidence, paths, context):
     if dependency_pending:
         from domain.services.dependency_collection import attach_collected_dependencies
 
-        await attach_collected_dependencies(evidence, context)
+        await attach_collected_dependencies(evidence, context, paths=paths)
     path, digests, branches, required = quality_workflow_policy()
     if not branches:
         if "coverage" in evidence.tools_skipped:
@@ -111,6 +111,8 @@ async def attach_imported_coverage(evidence, paths, context):
             and not evidence.security.dependency_advisory_provenance):
         manifests = {path: digest for path, digest in context["source_provenance"].get("source_hashes", {}).items()
                      if path.rsplit("/", 1)[-1] in QUALITY_CONTEXT_MANIFESTS - {"tsconfig.json"}}
+        if context.get("coverage_scope") != "repository":
+            manifests = governing_manifests(manifests, paths)
         if manifests:
             await attach_imported_advisories(evidence, collection, scope, manifests, verified,
                                              context.get("source_files", {}))
@@ -260,6 +262,27 @@ async def attach_imported_test_counts(evidence, collection, scope, required, ver
     evidence.tools_executed.append("junit:github-actions")
     if not missing:
         evidence.supply_metric("pytest")
+
+
+def governing_manifests(manifests, paths):
+    """Manifests whose directories govern the analysed paths (nearest-manifest-v1).
+
+    Each manifest directory and ecosystem is treated as one candidate component.
+    """
+    from domain.services.dependency_scope import applicable_components, input_ecosystem
+
+    groups = {}
+    for path in manifests:
+        ecosystem = input_ecosystem(path)
+        directory = path.rsplit("/", 1)[0] if "/" in path else ""
+        if ecosystem:
+            groups.setdefault((ecosystem, directory), []).append(path)
+    components = [{"id": f"{ecosystem}:{directory}", "tool": "pip-audit" if ecosystem == "python" else "npm-audit",
+                   "inputs": {path: manifests[path] for path in group}}
+                  for (ecosystem, directory), group in sorted(groups.items())]
+    applicable = set(applicable_components(components, [], paths)["applicable_components"])
+    return {path: digest for component in components if component["id"] in applicable
+            for path, digest in component["inputs"].items()}
 
 
 def _pip_audit_covers_inputs(report, sources):

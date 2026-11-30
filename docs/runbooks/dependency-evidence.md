@@ -37,6 +37,20 @@ The discovery job reads regular Git blobs at the exact checkout revision and emi
 - npm uses validated package and lock files, including verified workspace packages. It audits the lock inventory through the public npm registry with scripts disabled. Yarn, pnpm, Bun, npm shrinkwrap and unsupported input sources are reported explicitly.
 - The collection API binds a project and organization to a GitHub repository ID, workflow path and fingerprint, allowed branches, revision, run attempt and GitHub-reported archive digest. Pull request runs are visible in GitHub and supply no trusted scoring evidence. Workflow changes require review and reapproval.
 - Verified partial findings can affect applicable scoring. A partial report with zero findings leaves dependency coverage unmeasured. Historical Code Quality runs retain their saved evidence.
+
+## Scope applicability
+
+A Code Quality analysis uses only the dependency components that govern its analysed files (rule `nearest-manifest-v1`, `backend/domain/services/dependency_scope.py`):
+
+- `pip-audit` components govern Python sources and `npm-audit` components govern JavaScript and TypeScript sources.
+- A component's roots are the directories of its declaring manifests: `requirements*.txt` or `pylock.toml`, or the outer `package.json` plus every verified npm workspace `package.json`. The repository root is a valid root.
+- A file is governed by the deepest root of its ecosystem that contains it. Every component and every unsupported or ambiguous manifest at that depth applies. A supported and an unsupported declaration in the same directory therefore make the scope partial.
+- Whole-repository analysis applies every component. Directory, file, mixed and PR analyses apply the union of the components governing their files, each once.
+- A file without a governing manifest leaves dependencies unmeasured for that scope. A component outside the scope is not scored. The report lists it as not applicable, with its package record count for context.
+
+Dependency evidence for a scope is `complete` when every applicable component has a complete audit from a successful run, every analysed file is governed, and no unsupported input applies. It is `partial` when some applicable components have verified reports. Otherwise it is `unmeasured`. Only `complete` removes the isolated worker's dependency skip. An unmeasured dependency dimension adds no risk points under the existing policy, and the report labels this as not measured rather than as a zero-vulnerability result. A component finding shows exposure of the component. It does not show that a particular file imports or reaches the package.
+
+PR comparisons use receipts for each exact revision independently. Evidence for the current default branch is never reused for historical revisions. When evidence differs between the two revisions, the tool sets differ, so the delta and the finding changes are withheld.
 - MongoDB stores project policies in `dependency_collection_configs` and verified run receipts in `dependency_collection_receipts`. A renewable workflow configuration does not change previously created quality reports. The active configuration determines what a new analysis can use.
 
 The project-scoped API is under `/api/github/projects/{project_id}/dependency-evidence`. Use the base route for status and `POST` on `/preview`, `/approve` and `/sync` for the corresponding actions.

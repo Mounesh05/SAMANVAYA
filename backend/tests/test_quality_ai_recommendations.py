@@ -1,0 +1,150 @@
+"""Grounded source recommendations from a small local model.
+
+Shapes are taken from live qwen2.5-coder:3b output replayed on RUN-094AA4D42BE4: the
+model often writes its explanation in ``analysis`` after the citation and returns bare
+citations as recommendations, and it invents fix versions in free text.
+"""
+import pytest
+
+from domain.services import internal_agent_adapter
+from domain.services.quality_advisory import advisory_v1, model_explanations
+
+MYPY = {"id": "FND-6E99F599", "file": "ci/upload_junit_results.py", "line": 24, "rule_id": "MYPY-assignment",
+        "severity": "high",
+        "message": 'Incompatible types in assignment (expression has type "int", target has type "str | None")'}
+B314 = {"id": "FND-4BE228D6", "file": "ci/upload_junit_results.py", "line": 61, "rule_id": "BANDIT-B314",
+        "severity": "medium", "message": "Using xml.etree.ElementTree.parse to parse untrusted XML data is known to "
+        "be vulnerable to XML attacks. Replace xml.etree.ElementTree.parse with its defusedxml equivalent function "
+        "or make sure defusedxml.defuse_stdlib() is called"}  # exact persisted Bandit message
+EVIDENCE = {"files_analyzed": 17, "quality_score": 88, "risk_score": 34, "tests": {"coverage": {"line_coverage": None}},
+            "static_analysis": {"findings": [MYPY, B314], "total_findings": 14, "actionable_findings": 5,
+                                "contextual_diagnostics": 9, "scoring_excluded": 9, "omitted_from_ai": 9}}
+C1 = "[ci/upload_junit_results.py:24 MYPY-assignment]"
+C2 = "[ci/upload_junit_results.py:61 BANDIT-B314]"
+
+
+def answer(**fields):
+    return {"status": "completed", "analysis": "", "recommendations": [], "critical_issues": [], "errors": [], **fields}
+
+
+def test_live_shaped_valid_remediations_are_published_as_model_recommendations():
+    advisory = advisory_v1(answer(recommendations=[
+        f"{C1} Ensure the type of the assigned value matches the target variable's type.",
+        f"{C2} Replace xml.etree.ElementTree.parse with defusedxml to prevent XML attacks.",
+    ]), EVIDENCE)
+    assert [s["finding_id"] for s in advisory["suggestions"]] == [MYPY["id"], B314["id"]]
+    first = advisory["suggestions"][0]
+    assert (first["source"], first["kind"], first["file"], first["line"], first["rule_id"]) == (
+        "model", "source", MYPY["file"], 24, "MYPY-assignment")
+    assert advisory["recommendation_source"] == "model" and advisory["model_source_suggestions"] == 2
+
+
+def test_bare_citations_are_rejected_but_explanations_after_citations_are_kept_when_grounded():
+    analysis = (f"{C1} - The assignment of an integer to a string or None variable is not type-safe.\n\n"
+                f"{C2} - Using ElementTree.parse on untrusted XML can lead to XML attacks. Use defusedxml.")
+    assert model_explanations(analysis, {C1: MYPY, C2: B314})[C1].startswith("The assignment of an integer")
+    bare = advisory_v1(answer(analysis=analysis, recommendations=[C1, C2]), EVIDENCE)
+    assert bare["suggestions"] == [] and bare["rejected_suggestions"] == 2
+    assert bare["recommendation_source"] == "none"
+    paired = advisory_v1(answer(analysis=analysis, recommendations=[
+        f"{C2} Parse the report with defusedxml.ElementTree instead of xml.etree.ElementTree."]), EVIDENCE)
+    assert paired["suggestions"][0]["explanation"].startswith("Using ElementTree.parse on untrusted XML")
+
+
+@pytest.mark.parametrize("text", [
+    f"{C1} Update the type annotation to int and upgrade mypy to 1.11.2.",            # invented version
+    f"{C1} Fix the assignment type in backend/app/main.py.",                          # unrelated file path
+    f"{C1} The assignment type on line 30 must be int.",                              # wrong line
+    f"{C2} This critical XML parse must be replaced with defusedxml.",                # severity inflation
+    f"{C2} Add # nosec to the XML parse call.",                                       # suppression
+])
+def test_ungrounded_model_text_is_withheld(text):
+    advisory = advisory_v1(answer(recommendations=[text]), EVIDENCE)
+    assert advisory["suggestions"] == [] and advisory["rejected_suggestions"] == 1
+
+
+def test_grounded_references_to_the_cited_finding_are_allowed():
+    advisory = advisory_v1(answer(recommendations=[
+        f"{C1} Convert the value on line 24 of upload_junit_results.py to str before the assignment type check."]),
+        EVIDENCE)
+    assert len(advisory["suggestions"]) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("outputs, calls, accepted", [
+    ([[C1], [f"{C1} Declare the variable with a type that accepts the assigned int value."]], 2, 1),
+    ([[f"{C1} Declare the variable with a type that accepts the assigned int value."]], 1, 1),
+    ([[C1], [C2]], 2, 0),  # bounded: two attempts, then an honest empty result
+])
+async def test_one_bounded_corrective_retry_when_no_model_recommendation_survives(monkeypatch, outputs, calls, accepted):
+    seen = []
+
+    def node(state):
+        seen.append(state.get("format_feedback"))
+        return {"analysis": "Findings need review.", "recommendations": outputs[len(seen) - 1],
+                "critical_issues": [], "confidence": 0.5, "risk_level": "medium", "errors": []}
+
+    import agents.code_agent as code_agent
+    import agents.llm_provider as provider
+    monkeypatch.setattr(code_agent, "code_analysis_node", node)
+    monkeypatch.setattr(provider, "check_ollama_connection", lambda: True)
+    authority = internal_agent_adapter.CodeAuthority({"project_id": "P"}, {"permissions": []}, "TEST")
+    result = await internal_agent_adapter.interpret_code(EVIDENCE, {"project_id": "P"}, authority)
+    assert len(seen) == calls and seen[0] is None
+    assert result["model_attempts"] == calls
+    assert result["advisory"]["model_source_suggestions"] == accepted
+    if calls == 2:
+        assert C1 in seen[1]  # the corrective instruction names real citations only
+    if not accepted:
+        assert result["advisory"]["recommendation_source"] == "none"
+
+
+CALL = {"id": "FND-E6CE85BA", "file": "ci/upload_junit_results.py", "line": 38, "rule_id": "MYPY-call-overload",
+        "severity": "high",
+        "message": 'No overload variant of "update" of "MutableMapping" matches argument types "str", "int", "Any | str | None"'}
+C3 = "[ci/upload_junit_results.py:38 MYPY-call-overload]"
+
+
+@pytest.mark.parametrize("text, accepted", [
+    # Recorded live qwen2.5-coder:3b output (whole repository and ci/ file runs).
+    (f"{C1} <Change the type of 'result' variable to 'str | None'>", False),          # invented identifier
+    (f"{C2} tree = defusedxml.ElementTree.parse(xml_file)", False),                     # invented assignment target
+    (f"{C2} <Use defusedxml.ElementTree.parse instead of xml.etree.ElementTree.parse>", True),
+    (f"{C3} <Replace 'update' with a compatible method that accepts 'str', 'int', and 'Any | str | None'>", True),
+])
+def test_live_model_identifier_references_must_be_in_the_finding(text, accepted):
+    evidence = {**EVIDENCE, "static_analysis": {**EVIDENCE["static_analysis"], "findings": [MYPY, B314, CALL]}}
+    advisory = advisory_v1(answer(recommendations=[text]), evidence)
+    assert len(advisory["suggestions"]) == int(accepted)
+    if accepted:  # placeholder brackets copied from the prompt template are removed
+        assert not advisory["suggestions"][0]["action"].startswith("<")
+
+
+def test_advice_borrowed_from_another_finding_is_withheld():
+    """Recorded live output: a defusedxml fix offered for a mypy overload error."""
+    evidence = {**EVIDENCE, "static_analysis": {**EVIDENCE["static_analysis"], "findings": [MYPY, B314, CALL]}}
+    borrowed = advisory_v1(answer(recommendations=[
+        f"{C3} Replace the call to 'update' with its defusedxml equivalent function"]), evidence)
+    assert borrowed["suggestions"] == [] and borrowed["rejected_suggestions"] == 1
+    own = advisory_v1(answer(analysis=f"{C3}, the call to the update method of a MutableMapping is incorrect.",
+                             recommendations=[f"{C3} Use an overload variant of the update method that accepts the correct types"]),
+                      evidence)
+    assert len(own["suggestions"]) == 1 and own["suggestions"][0]["explanation"].startswith("the call to the update")
+
+
+B310 = {"id": "FND-2D73E0C0", "file": "ci/upload_junit_results.py", "line": 95, "rule_id": "BANDIT-B310", "severity": "medium",
+        "message": "Audit url open for permitted schemes. Allowing use of file:/ or custom schemes is often unexpected."}
+B405 = {"id": "FND-2F531D90", "file": "ci/upload_junit_results.py", "line": 8, "rule_id": "BANDIT-B405", "severity": "low",
+        "message": "Using xml.etree.ElementTree to parse untrusted XML data is known to be vulnerable to XML attacks. Replace "
+                   "xml.etree.ElementTree with the equivalent defusedxml package, or make sure defusedxml.defuse_stdlib() is called."}
+
+
+def test_recorded_good_live_remediations_survive_the_full_evidence_set():
+    evidence = {**EVIDENCE, "static_analysis": {**EVIDENCE["static_analysis"], "findings": [MYPY, CALL, B314, B310, B405]}}
+    advisory = advisory_v1(answer(recommendations=[
+        f"{C1} Change the type of the assigned variable to match the expected type",
+        f"{C3} Use an overload variant of the update method that accepts the correct types",
+        f"{C2} Replace xml.etree.ElementTree.parse with its defusedxml equivalent function or call defusedxml.defuse_stdlib()",
+    ]), evidence)
+    assert [s["rule_id"] for s in advisory["suggestions"]] == ["MYPY-assignment", "MYPY-call-overload", "BANDIT-B314"]
+    assert advisory["rejected_suggestions"] == 0

@@ -29,7 +29,38 @@ const REPORT_REASONS = {
   base_revision_partially_measured: 'the base revision was partially measured',
   head_revision_partially_measured: 'the head revision was partially measured',
   scope_truncated: 'the selection exceeded the file limit, so some files were not analysed',
+  dependency_evidence_partial: 'verified dependency evidence is available for some applicable components; the other applicable dependencies remain unmeasured',
+  dependency_unmeasured: 'dependency vulnerabilities were not measured for this scope',
+  coverage_unmeasured: 'test coverage was not measured',
+  coverage_partial: 'test coverage was measured for only part of the eligible source',
+  revision_partially_measured: 'some measurements are incomplete',
 };
+
+// Environment states that older reports recorded as skipped "tools".
+const ENVIRONMENT_SKIPS = {
+  coverage: 'coverage_unmeasured',
+  pytest: 'coverage_unmeasured',
+  'dependency-advisories-offline': 'dependency_unmeasured',
+  'npm-audit:package-manifest-unavailable': 'dependency_unmeasured',
+};
+
+/** Human-readable, de-duplicated report reasons (historical reports are translated, not changed). */
+export function reportReasons(run) {
+  const partialDependencies = run?.dependency_advisory_provenance?.scope === 'partial';
+  const out = [];
+  for (const reason of run?.report_incomplete_reasons || []) {
+    const [kind, detail] = String(reason).split(':');
+    if (kind !== 'static_tools_skipped') { out.push(reason); continue; }
+    const tools = (detail || '').split(',').filter(Boolean);
+    const remaining = tools.filter(tool => !ENVIRONMENT_SKIPS[tool]);
+    if (remaining.length) out.push('static_tools_skipped:' + remaining.join(','));
+    for (const tool of tools.filter(item => ENVIRONMENT_SKIPS[item])) {
+      const code = ENVIRONMENT_SKIPS[tool];
+      out.push(code === 'dependency_unmeasured' && partialDependencies ? 'dependency_evidence_partial' : code);
+    }
+  }
+  return [...new Set(out)];
+}
 
 const DEPENDENCY_AUDIT = {
   not_checked_offline: 'not checked (the isolated worker cannot reach advisory databases)',
@@ -56,7 +87,7 @@ function reasonLabel(reason) {
 export function ReportStatusNotice({ run }) {
   const status = run?.report_status;
   if (!status || status === 'complete') return null;
-  const reasons = run.report_incomplete_reasons || [];
+  const reasons = reportReasons(run);
   return (
     <div role="status" style={{ margin: '0 0 1rem', padding: '0.75rem 1rem', borderRadius: 8,
       border: '1px solid var(--warning)', color: 'var(--text-primary)' }}>
@@ -140,13 +171,23 @@ export function AIInterpretation({ ai, runId, attempts, dependencyProvenance }) 
         {advisory.suggestions.length > 0
           ? <ol style={{ paddingLeft: '1.25rem', lineHeight: 1.5 }}>
             {advisory.suggestions.map((item) => <li key={item.finding_id} style={{ marginBottom: '0.5rem' }}>
-              <div>{item.action}</div>
               <div style={{ color: 'var(--text-muted)', fontSize: '0.8125rem' }}>
-                {item.kind === 'dependency' ? 'Deterministic dependency recommendation' : <>Model recommendation for <code>{item.finding_id}</code></>}: {item.why}
+                {item.kind === 'dependency'
+                  ? 'Deterministic dependency recommendation (not model-generated)'
+                  : <>Model recommendation · <code style={{ overflowWrap: 'anywhere' }}>{item.file ? `${item.file}${item.line ? `:${item.line}` : ''} ${item.rule_id || ''}` : item.finding_id}</code></>}
+              </div>
+              <div>{item.action}</div>
+              {item.explanation && <div style={{ fontSize: '0.875rem' }}>Model explanation: {item.explanation}</div>}
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.8125rem' }}>
+                {item.kind === 'dependency' ? 'Evidence' : 'Analyzer finding'}: {item.why}
               </div>
             </li>)}
           </ol>
           : <p>No suggestions. This does not mean the code is free of defects; see the limitations.</p>}
+        {advisory.recommendation_source === 'deterministic' && advisory.suggestions.length > 0 &&
+          <p style={{ fontSize: '0.8125rem' }}>The model produced no recommendation that passed evidence validation; the recommendations above are deterministic.</p>}
+        {advisory.rejected_suggestions > 0 &&
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.8125rem' }}>{advisory.rejected_suggestions} model suggestion(s) were withheld because they failed evidence validation.</p>}
         {advisory.limitations?.length > 0 && <>
           <h4 style={{ margin: '0.75rem 0 0.25rem', fontSize: '0.875rem' }}>Limitations</h4>
           <ul style={{ paddingLeft: '1.25rem', marginTop: 0, lineHeight: 1.5 }}>
@@ -201,8 +242,9 @@ export function RiskExplanation({ run }) {
       <tbody>{dimensions.map(row => <tr key={row.dimension}>
         <td>{RISK_DIMENSIONS[row.dimension]?.[0] || row.dimension}</td>
         <td>{row.dimension === 'dependency_vulnerabilities' && run.dependency_advisory_provenance?.scope === 'partial'
-          ? 'Partially measured' : row.measured ? 'Measured' : 'Unavailable'}
-          {row.dimension === 'test_coverage_gap' && !row.measured ? ' (policy fallback)' : ''}</td>
+          ? 'Partially measured' : row.measured ? 'Measured' : 'Not measured'}
+          {row.dimension === 'test_coverage_gap' && !row.measured ? ' (policy fallback estimate, not an observed metric)' : ''}
+          {row.dimension === 'dependency_vulnerabilities' && !row.measured ? ' (no contribution under policy; not a zero-vulnerability result)' : ''}</td>
         <td>{row.configured_weight}</td><td>{points(row.signal)}</td><td>{points(row.contribution)}</td>
       </tr>)}</tbody>
     </table></div>
@@ -215,7 +257,7 @@ export function RiskExplanation({ run }) {
 }
 
 const DIMENSION_LABELS = {
-  static_security: 'Static and security findings', testing: 'Testing', complexity: 'Complexity',
+  static_security: 'Static, security and dependency findings', testing: 'Testing', complexity: 'Complexity',
   architecture: 'Architecture', duplication: 'Duplication',
 };
 
@@ -248,7 +290,7 @@ export function ScoreExplanation({ explanation, policyDigest }) {
         Weighted penalty {explanation.weighted_penalty}{policyDigest ? ` · policy ${policyDigest}` : ''}
       </p>
       {explanation.static_security_components && <p>
-        Static and security penalty before the 100-point cap · static findings {explanation.static_security_components.static_findings}
+        Static, security and dependency penalty before the 100-point cap · static findings {explanation.static_security_components.static_findings}
         {' · '}security findings {explanation.static_security_components.security_findings}
         {' · '}dependency package exposures {explanation.static_security_components.dependency_exposures}
       </p>}
