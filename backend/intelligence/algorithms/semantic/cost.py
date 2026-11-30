@@ -200,6 +200,9 @@ class Analyzer:
             return self.unknown("loop-carried collection size is not bounded independently of this iteration", line)
         if val.possible_values:
             return max_(*(self.size_of(item, line) for item in val.possible_values)).loose()
+        if val.kind == "lazy" and val.size is None and val.elem is not None:
+            # A lazy iterator yields at most as many items as its underlying sequence (see iteration()).
+            return self.size_of(val.elem, line)
         if val.size is not None:
             return val.size
         if val.kind == "range" and val.size is not None:
@@ -367,6 +370,18 @@ class Analyzer:
         finally:
             self.stack.pop()
             self.frames.pop()
+
+    def local_instance(self, class_name):
+        """An instance constructed in the analysed code: its literal-initialised collection fields are
+        its own local allocations, so growth through methods counts toward the caller's space."""
+        shared = self.instance(class_name)
+        fields = {attr: Val(member.kind, origin=member.origin, local=True, size=Sym.one())
+                  if member.kind in COLLECTIONS else member for attr, member in shared.const.items()}
+        val = Val("instance", cls=class_name, origin=f"instance:{class_name}", local=True)
+        val.value = None
+        val.elem = None
+        val.const = fields
+        return val
 
     def instance(self, class_name):
         fields = self.class_fields.get(class_name)
@@ -544,18 +559,29 @@ class Analyzer:
             return
         if val.size is None:
             val.size = Sym.one()
-        if self.frame["growth"]:
-            growth = self.frame["growth"][-1]
+        growth = self.active_growth()
+        if growth is not None:
             entry = growth.setdefault(id(val), [val, Sym.zero()])
             entry[1] = add(entry[1], amount)
         else:
             val.size = add(val.size, amount)
 
+    def active_growth(self):
+        """Innermost enclosing loop accumulator, across call frames.
+
+        A callee runs once per iteration of its caller's loop, so growth it applies to a caller's
+        collection must be multiplied by that loop's trips, not applied once.
+        """
+        for frame in reversed(self.frames):
+            if frame["growth"]:
+                return frame["growth"][-1]
+        return None
+
     def apply_growth(self, growth, trips):
         for val, amount in growth.values():
             delta = mul(trips, amount)
-            if self.frame["growth"]:
-                outer = self.frame["growth"][-1]
+            outer = self.active_growth()
+            if outer is not None and outer is not growth:
                 entry = outer.setdefault(id(val), [val, Sym.zero()])
                 entry[1] = add(entry[1], delta)
             else:
@@ -710,10 +736,14 @@ class Analyzer:
         name = iter_expr.get("name") if iter_expr.get("k") == "name" else None
         if not name:
             return None
+        return name if self.size_changes(name, stmt.get("body")) else None
+
+    def size_changes(self, name, statements):
+        """True when the statements grow or shrink the collection bound to ``name``, directly or via an alias."""
         env = self.frame["env"]
         val = env.get(name)
         if val is None:
-            return None
+            return False
         iterated = set(val.possible_values or (val,))
         aliases = {key for key, binding in env.items()
                    if binding is not None and iterated.intersection(binding.possible_values or {binding})}
@@ -735,7 +765,7 @@ class Analyzer:
                     calls.append((receiver["name"], callee["attr"]))
 
         from .ir import walk
-        walk(stmt.get("body"), visit)
+        walk(statements, visit)
         # A loop-local binding can alias the iterated object in a later statement or iteration.
         while True:
             discovered = {target for source, target in edges if source in aliases} - aliases
@@ -743,13 +773,13 @@ class Analyzer:
                 break
             aliases.update(discovered)
         if self.language == "python" and val.kind == "list" and aliases.intersection(augmented):
-            return name
+            return True
         for receiver, method in calls:
             if receiver in aliases:
                 model = library.method_model(self.language, val.kind, method)
                 if model and (model.get("grows") or model.get("shrinks")):
-                    return name
-        return None
+                    return True
+        return False
 
     def has_exit(self, statements):
         found = []
@@ -1040,6 +1070,13 @@ class Analyzer:
         comparisons = self.comparisons(test)
         if not comparisons:
             return self.unknown("loop condition has no recognised progress measure", line), ""
+        # A condition that measures a collection the body resizes (directly or through an alias)
+        # has no fixed bound: the loop may never terminate, so no finite trip count is estimated.
+        for name in sorted({n for _, left, right in comparisons for n in _names(left) | _names(right)}):
+            binding = env.get(name)
+            if binding is not None and binding.kind in COLLECTIONS and self.size_changes(name, body):
+                return self.unknown(f"the loop condition depends on '{name}', which changes size inside the loop; "
+                                    "termination is not proven", line), ""
         summed = self.sum_progress(comparisons, body, line)
         if summed is not None:
             return summed
@@ -1562,6 +1599,8 @@ class Analyzer:
                 self.guard_unresolved_effects(args, line)
                 self.record_call(line, name, "EXTERNAL", f"imported from {self.imports[name]}")
                 return add(base, self.unknown(f"cost of external '{self.imports[name]}' is not modelled", line)), Val()
+            if self.language == "python" and name in self.classes and name in self.module_bindings:
+                return self.python_construct(name, node, args, base, line)
             if name in self.module_bindings:
                 self.guard_unresolved_effects(args, line)
                 self.record_call(line, name, "UNRESOLVED", "module-level rebinding of the name; target is not a known function")
@@ -1619,6 +1658,35 @@ class Analyzer:
         self.record_call(line, "<dynamic>", "UNRESOLVED", "dynamic call expression")
         return add(base, self.unknown("dynamic call target is not resolved", line)), Val()
 
+    def python_construct(self, name, node, args, base, line):
+        """``Cls(...)`` for a class defined (unambiguously) in the analysed module.
+
+        The class is named explicitly, so the constructor is its own ``__init__`` or the nearest
+        one among in-module bases; an external base may define an unmodelled ``__init__``.
+        """
+        cls, seen = name, set()
+        while cls not in seen:
+            seen.add(cls)
+            info = self.classes.get(cls) or {}
+            ctor = (info.get("methods") or {}).get("__init__")
+            if ctor:
+                break
+            external = [b for b in info.get("bases") or [] if b not in self.classes and b != "object"]
+            if external:
+                self.guard_unresolved_effects(args, line)
+                self.record_call(line, name, "UNRESOLVED", f"base class {external[0]} is not in the analysed source")
+                return add(base, self.unknown(f"constructor of '{name}' depends on external base '{external[0]}'", line)), Val()
+            inner = [b for b in info.get("bases") or [] if b in self.classes]
+            if not inner:
+                break
+            cls = inner[0]
+        instance = self.local_instance(name)
+        if ctor:
+            cost, _ = self.user_call(ctor, node, args, base, line, label=name, receiver=instance)
+            return cost, instance
+        self.record_call(line, name, "RESOLVED_STATIC", "class without __init__")
+        return base, instance
+
     def resolve_method(self, class_name, method):
         cls = self.classes.get(class_name) or {}
         target = (cls.get("methods") or {}).get(method)
@@ -1647,7 +1715,7 @@ class Analyzer:
             return self.apply_model(library.JS_CONSTRUCTORS[name], name, None, args, arg_nodes, add(*costs), line)
         if name in self.classes:
             ctor = (self.classes[name].get("methods") or {}).get("constructor")
-            instance = self.instance(name)
+            instance = self.local_instance(name)
             if ctor:
                 cost, _ = self.user_call(ctor, node, args, add(*costs), line, label=f"new {name}", receiver=instance)
                 return cost, instance
@@ -2080,19 +2148,29 @@ class Analyzer:
     def space(self, frame):
         returned_ids = set()
         output = Sym.zero()
+        def held(val):
+            """Local collections a value owns: itself, or the collection fields of a local instance."""
+            if val is None or not val.local:
+                return []
+            if val.kind in COLLECTIONS:
+                return [val]
+            if val.kind == "instance" and isinstance(val.const, dict):
+                return [f for f in val.const.values() if f is not None and f.local and f.kind in COLLECTIONS]
+            return []
+
         for expr, val in frame["returns"]:
-            if val is not None and val.local and val.kind in COLLECTIONS:
-                returned_ids.add(id(val))
-                output = add(output, val.size or Sym.one())
+            for owned in held(val):
+                if id(owned) not in returned_ids:
+                    returned_ids.add(id(owned))
+                    output = add(output, owned.size or Sym.one())
         aux = Sym.one()
         seen = set()
         for val in frame["env"].values():
-            if val is None or id(val) in seen or not val.local or val.kind not in COLLECTIONS:
-                continue
-            seen.add(id(val))
-            if id(val) in returned_ids:
-                continue
-            aux = add(aux, val.size or Sym.one())
+            for owned in held(val):
+                if id(owned) in seen or id(owned) in returned_ids:
+                    continue
+                seen.add(id(owned))
+                aux = add(aux, owned.size or Sym.one())
         temps = [t for t in frame["temps"] if t is not None]
         output_dims = output.dimensions() if not output.is_zero else set()
         for temp in temps:

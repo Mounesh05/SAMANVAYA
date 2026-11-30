@@ -1,0 +1,168 @@
+"""Soundness and coverage regressions from the Phase 2 independent starter fixtures.
+
+Expectations are derived by hand from the programs (operation counts, retained elements),
+never by running a candidate. Each case reproduced a defect in the semantic cost engine.
+"""
+import shutil
+
+import pytest
+
+from intelligence.algorithms.semantic import analyze, lower
+
+PYTHON = '''
+def predicate(xs):
+    return any(x == y for x in xs for y in xs if x != y)
+
+def shadowed(xs):
+    def len(values):
+        return sum(1 for _ in values)
+    total = 0
+    for _ in xs:
+        total += len(xs)
+    return total
+
+class Vessel:
+    def __init__(self):
+        self.items = []
+    def put(self, item):
+        self.items.append(item)
+    def tally(self):
+        out = 0
+        for item in self.items:
+            out += item
+        return out
+
+def custom_container(xs):
+    v = Vessel()
+    for x in xs:
+        v.put(x)
+    return v.tally()
+
+class Base:
+    def __init__(self):
+        self.items = []
+
+class Derived(Base):
+    def put(self, item):
+        self.items.append(item)
+
+def inherited_ctor(xs):
+    d = Derived()
+    for x in xs:
+        d.put(x)
+    return 0
+
+def add(lst, x):
+    lst.append(x)
+
+def fill(xs):
+    out = []
+    for x in xs:
+        add(out, x)
+    return 0
+
+def fill_twice(xs):
+    out = []
+    for x in xs:
+        for y in xs:
+            add(out, y)
+    return 0
+
+def bounded(xs):
+    i = 0
+    while i < len(xs):
+        i += 1
+    return i
+'''
+
+JAVASCRIPT = '''
+function dynamicBound(xs) {
+  const alias = xs;
+  let i = 0;
+  while (i < xs.length) {
+    alias.push(0);
+    i += 1;
+  }
+  return i;
+}
+function bounded(xs) {
+  let i = 0;
+  while (i < xs.length) { i += 1; }
+  return i;
+}
+class Vessel {
+  constructor() { this.items = []; }
+  put(item) { this.items.push(item); }
+  tally() { let out = 0; for (const item of this.items) { out += item; } return out; }
+}
+function container(xs) {
+  const v = new Vessel();
+  for (const x of xs) { v.put(x); }
+  return v.tally();
+}
+'''
+
+
+def result(source, language, name):
+    return analyze(lower(source, "fixture", language), name)
+
+
+@pytest.mark.parametrize("name, time", [("predicate", "O(n²)"), ("shadowed", "O(n²)")])
+def test_generator_expressions_consumed_by_builtins_are_sized(name, time):
+    record = result(PYTHON, "python", name)
+    assert record["status"] == "estimated" and record["time_complexity"] == time
+
+
+def test_shadowed_builtin_uses_the_local_definition():
+    # The local len is linear; applying builtin len (O(1)) would understate the total as O(n).
+    assert result(PYTHON, "python", "shadowed.len")["time_complexity"] == "O(n)"
+
+
+@pytest.mark.parametrize("name", ["custom_container", "inherited_ctor"])
+def test_python_classes_resolve_and_retain_their_elements(name):
+    record = result(PYTHON, "python", name)
+    assert record["status"] == "estimated"
+    assert record["time_complexity"] == "O(n)" and record["space_complexity"] == "O(n)"
+    if name == "custom_container":
+        assert "amortized" in record["cases"]
+
+
+@pytest.mark.parametrize("name, time, space", [("fill", "O(n)", "O(n)"), ("fill_twice", "O(n²)", "O(n²)")])
+def test_growth_inside_a_called_helper_is_multiplied_by_the_callers_loop(name, time, space):
+    record = result(PYTHON, "python", name)
+    assert (record["time_complexity"], record["space_complexity"]) == (time, space)
+
+
+def test_external_base_constructor_is_not_assumed_free():
+    source = "import collections\nclass Q(collections.UserList):\n    pass\n\ndef make(xs):\n    q = Q()\n    return 0\n"
+    record = result(source, "python", "make")
+    assert record["status"] != "estimated"
+    assert any("external base" in reason for reason in record["unknown_reasons"])
+
+
+node = pytest.mark.skipif(not shutil.which("node"), reason="Node parser runtime unavailable")
+
+
+@node
+def test_a_loop_bound_that_grows_through_an_alias_is_not_given_a_finite_bound():
+    """The engine previously reported O(n) tight for a loop that may never terminate."""
+    record = result(JAVASCRIPT, "javascript", "dynamicBound")
+    assert record["status"] != "estimated" and record["time_complexity"] in (None, "unknown")
+    assert any("changes size inside the loop" in reason for reason in record["unknown_reasons"])
+
+
+@node
+def test_an_unmodified_collection_bound_is_still_linear():
+    record = result(JAVASCRIPT, "javascript", "bounded")
+    assert record["status"] == "estimated" and record["time_complexity"] == "O(n)"
+
+
+def test_python_unmodified_collection_bound_is_still_linear():
+    record = result(PYTHON, "python", "bounded")
+    assert record["status"] == "estimated" and record["time_complexity"] == "O(n)"
+
+
+@node
+def test_javascript_instance_state_counts_toward_auxiliary_space():
+    record = result(JAVASCRIPT, "javascript", "container")
+    assert (record["time_complexity"], record["space_complexity"]) == ("O(n)", "O(n)")
