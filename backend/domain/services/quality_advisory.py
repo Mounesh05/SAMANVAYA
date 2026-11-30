@@ -95,9 +95,15 @@ def _allowed_numbers(evidence, findings):
 
 
 def server_summary(evidence, findings):
+    static = evidence.get("static_analysis") or {}
+    if static.get("total_findings"):
+        total = static["total_findings"]
+        actionable = static["actionable_findings"]
+        contextual = static["contextual_diagnostics"]
+        return (f"Static analysis findings total {total}, with {actionable} actionable and {contextual} contextual "
+                f"diagnostics. Scoring excluded {static['scoring_excluded']} contextual diagnostics.")
     if not findings:
-        return ("Static analysis reported no findings in the analysed files, so there is nothing to fix "
-                "from static analysis.")
+        return "Static analysis reported no findings in the analysed files."
     order = ["critical", "high", "medium", "low", "info"]
     counts = {}
     for finding in findings:
@@ -128,9 +134,28 @@ def advisory_v1(interpretation, evidence):
         return None
     findings = [f for f in ((evidence.get("static_analysis") or {}).get("findings") or []) if isinstance(f, dict)]
     by_citation = {_citation(f): f for f in findings if f.get("id")}
+    dependencies = {f"[{entry['ref']}]": entry for entry in evidence.get("dependency_advisories", [])}
     suggestions, used, rejected = [], set(), 0
     for text in [*(interpretation.get("critical_issues") or []), *(interpretation.get("recommendations") or [])]:
-        text = str(text)
+        text = str(text).strip()
+        prefix, close, remainder = text.partition("]")
+        dependency_ref = prefix + close
+        if dependency_ref in dependencies and "[" not in remainder:
+            item = dependencies[dependency_ref]
+            ref = item["ref"]
+            if ref in used:
+                rejected += 1
+                continue
+            used.add(ref)
+            identifiers = ", ".join(identifier for identifier in item["ids"] if identifier)
+            suggestions.append({
+                "finding_id": ref, "kind": "dependency",
+                "why": f"{item['package']} has published advisories {identifiers}."[:MAX_WHY],
+                "action": "Review the cited advisories for a fixed version, update the dependency and lockfile, and rerun the audit.",
+            })
+            if len(suggestions) == MAX_SUGGESTIONS:
+                break
+            continue
         cited = [c for c in by_citation if c in text]
         if len(cited) != 1:
             rejected += 1
@@ -152,7 +177,8 @@ def advisory_v1(interpretation, evidence):
     numbers_ok = set(_NUMBER.findall(model_summary)) <= _allowed_numbers(evidence, findings)
     worst = min((_SEVERITY_RANK.get(f.get("severity"), 5) for f in findings), default=5)
     claimed = _claimed_rank(model_summary)
-    grounded = (bool(findings) and model_summary and numbers_ok and not _UNMEASURED_CLAIMS.search(model_summary)
+    grounded = ("total_findings" not in (evidence.get("static_analysis") or {})
+                and bool(findings) and model_summary and numbers_ok and not _UNMEASURED_CLAIMS.search(model_summary)
                 and not _withheld(model_summary) and (claimed is None or claimed >= worst))
     summary = model_summary if grounded else server_summary(evidence, findings)
     return {"schema_version": SCHEMA_VERSION, "summary": summary[:MAX_SUMMARY],

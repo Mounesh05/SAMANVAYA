@@ -5,6 +5,42 @@ import zipfile
 
 import pytest
 
+
+def test_istanbul_summary_uses_line_counts():
+    summary = {"lines": {"covered": 29, "total": 205, "pct": 100}}
+    _, coverage = parse_archive(archive("coverage-summary.json", json.dumps({
+        "total": summary, "frontend/src/app.tsx": summary,
+    })), allow_istanbul=True)
+    assert coverage["measurement_unit"] == "executable_lines"
+    assert coverage["coverage_percentage"] == pytest.approx(100 * 29 / 205)
+
+
+@pytest.mark.parametrize("path", ["../app.py", "./app.py", "C:/app.py", "src//app.py", "src\\..\\app.py"])
+def test_coverage_rejects_unsafe_or_noncanonical_paths(path):
+    counts = {"covered_lines": 1, "num_statements": 1}
+    with pytest.raises(ValueError):
+        parse_archive(archive("coverage.json", json.dumps({
+            "totals": counts, "files": {path: {"summary": counts}},
+        })))
+
+
+def test_coverage_rejects_duplicate_json_keys():
+    with pytest.raises(ValueError):
+        parse_archive(archive("coverage.json",
+            '{"totals":{"covered_lines":0,"covered_lines":1,"num_statements":1},'
+            '"files":{"app.py":{"summary":{"covered_lines":1,"num_statements":1}}}}'))
+
+
+def test_windows_relative_coverage_is_normalized_without_counting_aliases_twice():
+    counts = {"covered_lines": 2, "num_statements": 3}
+    files = {"src\\app.py": {"summary": counts}}
+    document = {"totals": counts, "files": files}
+    _, coverage = parse_archive(archive("coverage.json", json.dumps(document)))
+    assert coverage["_paths"] == {"src/app.py"}
+    files["src/app.py"] = files["src\\app.py"]
+    with pytest.raises(ValueError):
+        parse_archive(archive("coverage.json", json.dumps(document)))
+
 from integrations.github.test_artifacts import parse_archive
 
 

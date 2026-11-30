@@ -329,6 +329,8 @@ class PREvidenceResolver:
             limitations.append("REGISTERED_QA_SOURCE_UNAVAILABLE")
             return
         rows = await col("test_runs").find({"project_id": scope.project_id, "repository": repository,
+            "artifact_provenance.revision_kind": {"$ne": "pr_base"},
+            "quality_import_active": {"$ne": False},
             "commit_sha": scope.head_sha, "pr_number": scope.pr_number}, {"_id": 0}).sort("received_at", -1).limit(MAX_CI_RUNS + 1).to_list(MAX_CI_RUNS + 1)
         if len(rows) > MAX_CI_RUNS:
             limitations.append("CI_SUBMISSION_SCOPE_BOUNDED")

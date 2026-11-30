@@ -56,13 +56,19 @@ def _time(value):
     return timestamp
 
 
-async def verify_trusted_run(client, owner, name, repository_id, target_sha, run_id, *, required_conclusion="success"):
-    path = settings.RELEASE_TRUSTED_WORKFLOW_PATH
-    expected_sha = settings.RELEASE_TRUSTED_WORKFLOW_SHA256
-    branch = settings.RELEASE_TRUSTED_BUILD_REF
-    if not _WORKFLOW_PATH.fullmatch(path) or not _DIGEST.fullmatch(expected_sha) or not branch:
+async def verify_trusted_run(client, owner, name, repository_id, target_sha, run_id, *,
+                             required_conclusion="success", workflow=None):
+    path, expected_sha, branch = workflow or (
+        settings.RELEASE_TRUSTED_WORKFLOW_PATH,
+        settings.RELEASE_TRUSTED_WORKFLOW_SHA256,
+        settings.RELEASE_TRUSTED_BUILD_REF,
+    )
+    digests = expected_sha if workflow is not None else (expected_sha,)
+    if not _WORKFLOW_PATH.fullmatch(path) or not 0 < len(digests) <= 20 or not all(
+        _DIGEST.fullmatch(digest) for digest in digests
+    ) or not branch:
         raise ValueError("Configure a trusted workflow path, digest and branch")
-    if not _sha(target_sha) or not _id(run_id):
+    if not _sha(target_sha) or not _id(run_id) or not _id(repository_id):
         raise ValueError("An exact commit and workflow run ID are required")
 
     repository = f"{owner}/{name}"
@@ -79,12 +85,15 @@ async def verify_trusted_run(client, owner, name, repository_id, target_sha, run
     if _time(run.get("run_started_at")) > _time(run.get("updated_at")):
         raise ValueError("Workflow attempt times are inconsistent")
 
-    source = SimpleNamespace(source_revision=target_sha, path=path, content_sha256=expected_sha)
-    pinned = await _file(client, owner, name, source)
+    source = SimpleNamespace(source_revision=target_sha, path=path, content_sha256=digests[0])
+    pinned = (await _file(client, owner, name, source, allowed_digests=digests) if workflow is not None
+              else await _file(client, owner, name, source))
+    if pinned["content_sha256"] not in digests:
+        raise HTTPException(409, "Pinned workflow digest mismatch")
     return run, pinned["content_sha256"]
 
 
-async def artifact_inventory(client, owner, name, repository_id, target_sha, run):
+async def artifact_inventory(client, owner, name, repository_id, target_sha, run, *, first_attempt_names=()):
     """Normalize GitHub-reported artifacts scoped to the current attempt window."""
     run_id, attempt = run["id"], run["run_attempt"]
     started, updated = _time(run.get("run_started_at")), _time(run.get("updated_at"))
@@ -95,9 +104,11 @@ async def artifact_inventory(client, owner, name, repository_id, target_sha, run
         raise ValueError("The complete bounded workflow artifact list is required")
     output = []
     seen = set()
+    names = set()
     for item in artifacts:
         item_name = item.get("name")
-        if not isinstance(item_name, str) or not item_name.endswith(f"-{run_id}-{attempt}"):
+        if not isinstance(item_name, str) or not (item_name.endswith(f"-{run_id}-{attempt}")
+                or attempt == 1 and item_name in first_attempt_names):
             continue
         metadata = item.get("workflow_run") or {}
         digest = item.get("digest")
@@ -110,7 +121,10 @@ async def artifact_inventory(client, owner, name, repository_id, target_sha, run
                 or not isinstance(digest, str) or not digest.startswith("sha256:") or not _DIGEST.fullmatch(digest[7:])
                 or not started <= _time(item.get("created_at")) <= updated):
             raise ValueError("Workflow artifact identity, attempt or digest is invalid")
+        if first_attempt_names and item_name in names:
+            raise ValueError("Ambiguous workflow artifact name")
         seen.add(item["id"])
+        names.add(item_name)
         output.append({"id": item["id"], "name": item_name, "digest": digest[7:], "algorithm": "sha256",
                        "size_bytes": size, "created_at": item["created_at"]})
     return output

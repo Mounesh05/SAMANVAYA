@@ -42,7 +42,7 @@ async def _repository(project_id, organization_id):
     return owner, name
 
 
-async def _file(client, owner, name, reference):
+async def _file(client, owner, name, reference, *, allowed_digests=None):
     revision, path = reference.source_revision, reference.path
     commit = await client.get_commit(owner, name, revision)
     if not isinstance(commit, dict) or commit.get("sha") != revision:
@@ -67,8 +67,12 @@ async def _file(client, owner, name, reference):
         raise HTTPException(409, "Source encoding could not be verified") from None
     blob = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw, usedforsecurity=False).hexdigest()  # Git blob id, not a security hash
     digest = hashlib.sha256(raw).hexdigest()
-    if (len(raw) != data["size"] or blob != data.get("sha") or blob != entries[0].get("sha")
-            or not hmac.compare_digest(digest, reference.content_sha256)):
+    if len(raw) != data["size"] or blob != data.get("sha") or blob != entries[0].get("sha"):
+        raise HTTPException(409, "Source integrity or expected evidence hash mismatch")
+    if allowed_digests is not None:
+        if not any(hmac.compare_digest(digest, expected) for expected in allowed_digests):
+            raise HTTPException(409, "Pinned workflow digest mismatch")
+    elif not hmac.compare_digest(digest, reference.content_sha256):
         raise HTTPException(409, "Source integrity or expected evidence hash mismatch")
     return {"kind": "github_file", "repository": owner + "/" + name, "path": path,
             "source_revision": revision, "content_sha256": digest, "blob_sha": blob,

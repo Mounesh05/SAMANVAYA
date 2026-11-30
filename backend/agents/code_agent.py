@@ -49,6 +49,7 @@ def code_analysis_node(state: AgentState) -> Dict[str, Any]:
 ## Instructions
 Write one brief advisory analysis, at most three recommendations and at most three critical issues.
 For analyzer findings, start each recommendation and critical issue with its exact [file:line rule_id].
+For a published dependency advisory worth reviewing, emit only its exact [dependency:N] reference.
 Only suggest changes that address that finding. Assertions in tests can be intentional.
 Use empty lists where there is insufficient evidence. Unknown coverage or correctness stays unknown.
 Return one JSON object matching the response schema. Use null for quality_score, failure_risk
@@ -101,7 +102,13 @@ def _build_evidence_text(evidence: Dict[str, Any], context: Dict[str, Any]) -> s
     # Static analysis
     static = evidence.get("static_analysis", {})
     if static:
-        parts.append(f"\nStatic Analysis: {static.get('errors', 'Unknown')} errors, {static.get('warnings', 'Unknown')} warnings")
+        if "total_findings" in static:
+            parts.append(f"\nStatic analysis: {static['total_findings']} total, {static['actionable_findings']} actionable, "
+                         f"{static['contextual_diagnostics']} contextual diagnostics, {static['scoring_excluded']} excluded "
+                         "from scoring, "
+                         f"{static['omitted_from_ai']} omitted from the detailed input.")
+        else:
+            parts.append(f"\nStatic Analysis: {static.get('errors', 'Unknown')} errors, {static.get('warnings', 'Unknown')} warnings")
     
         for finding in static.get("findings", [])[:20]:
             if isinstance(finding, dict):
@@ -121,7 +128,15 @@ def _build_evidence_text(evidence: Dict[str, Any], context: Dict[str, Any]) -> s
     tests = evidence.get("tests", {})
     if tests:
         cov = tests.get("coverage", {}).get("line_coverage")
-        parts.append(f"Test Coverage: {cov}%" if cov is not None else "Test Coverage: Unknown")
+        unit = tests.get("coverage", {}).get("measurement_unit")
+        parts.append(f"Test Coverage: {cov}%" + (f" ({unit})" if unit else "") if cov is not None else "Test Coverage: Unknown")
+        if counts := tests.get("published_ci_counts"):
+            parts.append(f"Published CI counts: {counts}")
+    if evidence.get("dependency_advisory_count") is not None:
+        parts.append(f"Published dependency advisory count: {evidence['dependency_advisory_count']}.")
+    for entry in evidence.get("dependency_advisories", []):
+        parts.append(f"[{entry['ref']}] {entry['package']}, observed versions {entry['versions']}, "
+                     f"advisories {entry['ids']}, severity {entry['severity']}, direct dependency {entry['direct']}.")
     if evidence.get("dependency_audit") in ("not_checked_offline", "not_checked"):
         parts.append("Dependency vulnerabilities: NOT CHECKED in this run (unknown, not passing).")
     comparison = evidence.get("pr_comparison")

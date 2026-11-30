@@ -596,7 +596,9 @@ class RiskEngine:
         # ── 3. Dependency risk (gamma) ────────────────────────────────────────
         dep_count = len(evidence.security.dependency_vulnerabilities)
         gamma_score = min(100.0, dep_count * 20.0)
-        dimension_scores["dependency_vulnerabilities"] = round(gamma_score, 1)
+        dependency_unmeasured = (evidence.execution_provenance.get("method") == "quality-snapshot-v1"
+                                 and not evidence.security.dependency_advisory_provenance)
+        dimension_scores["dependency_vulnerabilities"] = None if dependency_unmeasured else round(gamma_score, 1)
         if dep_count > 0:
             risk_factors.append(f"{dep_count} vulnerable dependency/dependencies detected")
 

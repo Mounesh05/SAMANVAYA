@@ -134,7 +134,8 @@ class QualityEngine:
         config = await self._config_service.get_configuration(project_id=evidence.repository_id)
         weights = self._weights(config)
         return {"weights": weights, "scored_dimensions": sorted(set(weights) - self._missing_dimensions(evidence)),
-                "source": "project" if getattr(config, "project_id", None) else "default"}
+                "source": "project" if getattr(config, "project_id", None) else "default",
+                **({"dependency_advisories": "severity_weighted_v1"} if evidence.security.dependency_advisory_provenance else {})}
 
     # ── Penalty Calculators ───────────────────────────────────────────────────
 
@@ -158,6 +159,10 @@ class QualityEngine:
         medium   += evidence.security.medium_count
 
         raw = 10 * critical + 5 * high + 2 * medium + 0.5 * low
+        if evidence.security.dependency_advisory_provenance:
+            severity_penalty = {"critical": 10, "high": 5, "medium": 2, "low": 0.5}
+            raw += sum(severity_penalty.get(item.get("severity"), 0)
+                       for item in evidence.security.dependency_vulnerabilities)
         return min(100.0, raw)
 
     def _testing_penalty(self, evidence: CodeQualityEvidence) -> float:
