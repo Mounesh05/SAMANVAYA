@@ -160,7 +160,13 @@ def _remediation_only(action, finding):
         echo = r"\s*" + r"\s+".join(map(re.escape, message.split())) + r"[\s.:;,]*"
         action = re.sub("^" + echo, "", action, count=1, flags=re.IGNORECASE).strip(" \t:-–—.")
     normal = _normalise(action)
-    return "" if not normal or (message and normal in message) else action
+    # Restating the cited line (quotes and spacing aside) is not a change either.
+    def code_form(text):
+        return re.sub(r"[\s'\"`]+", "", str(text or "")).strip(".;:,").casefold()
+    code = code_form(finding.get("code"))
+    if not normal or (message and normal in message) or (code and code_form(action) in code):
+        return ""
+    return action
 
 
 def model_explanations(analysis, by_citation):

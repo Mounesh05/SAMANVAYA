@@ -226,3 +226,14 @@ def test_advice_that_inverts_the_cited_line_is_withheld(text, accepted):
     grounded = {**MYPY, "code": 'result["run_attempt"] = int(attempt)'}
     evidence = {**EVIDENCE, "static_analysis": {**EVIDENCE["static_analysis"], "findings": [grounded]}}
     assert len(advisory_v1(answer(recommendations=[text]), evidence)["suggestions"]) == int(accepted)
+
+
+@pytest.mark.parametrize("text, accepted", [
+    (f"{C1} result['run_attempt'] = int(attempt)", False),  # RUN-52DE29C4EEA3: the cited line, restated
+    (f"{C1} `result[\"run_attempt\"] = int(attempt)`.", False),
+    (f"{C1} Store str(attempt) in result['run_attempt'] so the value matches the str | None type", True),
+])
+def test_restating_the_cited_line_is_not_advice(text, accepted):
+    grounded = {**MYPY, "code": 'result["run_attempt"] = int(attempt)'}
+    evidence = {**EVIDENCE, "static_analysis": {**EVIDENCE["static_analysis"], "findings": [grounded]}}
+    assert len(advisory_v1(answer(recommendations=[text]), evidence)["suggestions"]) == int(accepted)
