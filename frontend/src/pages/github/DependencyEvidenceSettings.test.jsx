@@ -51,3 +51,24 @@ describe('dependency evidence settings', () => {
     }));
   });
 });
+
+describe('dependency evidence scan details', () => {
+  it('labels skipped components plainly and shows advisory IDs as code', async () => {
+    apiClient.get.mockResolvedValue({ status: 'partial', repository: 'owner/repo', recent_scans: [{
+      status: 'partial', workflow_run_id: 46368775495, run_attempt: 1, revision: 'c'.repeat(40), components: [
+        { id: 'py', tool: 'pip-audit', status: 'skipped', scope: 'exact_python_pins', reason: 'no_exact_python_pins',
+          inputs: { 'backend/requirements.txt': 'h' } },
+        { id: 'npm', tool: 'npm-audit', status: 'complete', scope: 'npm_lock_inventory', inputs: { 'frontend/package.json': 'h' },
+          findings: [{ package: 'vitest', version: '3.2.7', advisory_ids: ['GHSA-82fw-gwwq-j7x9'], severity: 'critical' }] },
+      ] }] });
+    apiClient.post.mockResolvedValue(preview);
+    render(<QueryClientProvider client={new QueryClient()}>
+      <DependencyEvidenceSettings projectId="P-1" canManage={false} />
+    </QueryClientProvider>);
+    fireEvent.click(await screen.findByText(/Run 46368775495, attempt 1/));
+    expect(screen.getByText(/backend\/requirements.txt · Findings not measured/)).toBeInTheDocument();
+    expect(screen.getByText(/No exact Python pins, so no exact package inventory could be audited/)).toBeInTheDocument();
+    expect(screen.getByText(/frontend\/package.json · 1 findings/)).toBeInTheDocument();
+    expect(screen.getByText('GHSA-82fw-gwwq-j7x9').tagName).toBe('CODE');
+  });
+});

@@ -18,6 +18,14 @@ const label = (status) => ({
   evidence_rejected: 'Evidence failed verification',
 }[status] || (status ? status[0].toUpperCase() + status.slice(1).replaceAll('_', ' ') : 'Unavailable'));
 
+// Advisory IDs are shown as code: proportional UI fonts can render "7x9" as "7×9".
+const REASONS = {
+  no_exact_python_pins: 'No exact Python pins, so no exact package inventory could be audited',
+  unsupported_python_options: 'Unsupported Python requirement options',
+  unsupported_npm_inputs: 'Unsupported npm inputs',
+  auditor_failed: 'The auditor failed',
+};
+
 const scopes = {
   exact_python_pins: 'Exact Python pins, transitive coverage unverified',
   resolved_python_lock: 'Resolved Python lock inventory',
@@ -31,9 +39,9 @@ function ScanDetails({ scan, repository }) {
     <p><a href={url}>Inspect workflow run on GitHub</a> · <code>{scan.revision}</code></p>
     {(scan.components || []).map(component => <div key={component.id}>
       <p><strong>{component.tool}</strong> · {label(component.status)} · {scopes[component.scope]}</p>
-      <p>{Object.keys(component.inputs).join(', ')} · {component.findings?.length ?? 'Unmeasured'} findings
+      <p>{Object.keys(component.inputs).join(', ')} · {component.findings ? `${component.findings.length} findings` : 'Findings not measured'}
         {component.skipped_count > 0 && (' · Unsupported Python requirements: ' + component.skipped_count)}</p>
-      {component.reason && <p>{label(component.reason)}</p>}
+      {component.reason && <p>{REASONS[component.reason] || label(component.reason)}</p>}
       {component.artifact_id && <details>
         <summary>Artifact {component.artifact_id} and manifest fingerprints</summary>
         <p>SHA-256 <code>{component.artifact_sha256}</code> · Auditor {component.version}</p>
@@ -42,7 +50,7 @@ function ScanDetails({ scan, repository }) {
       {component.findings?.length > 0 && <ul>{component.findings.map((item, index) =>
         <li key={item.package + '-' + (item.id || index)}>
           {item.package} {item.version || [...new Set((item.installations || []).map(value => value.version))].join(', ')}
-          {' · '}{item.advisory_ids?.join(', ') || item.id}{item.severity && (' · ' + item.severity)}
+          {' · '}<code>{item.advisory_ids?.join(', ') || item.id}</code>{item.severity && (' · ' + item.severity)}
           {item.direct != null && (item.direct ? ' · direct' : ' · transitive')}
           {item.fix_versions?.length > 0 && (' · Published fixes ' + item.fix_versions.join(', '))}
         </li>

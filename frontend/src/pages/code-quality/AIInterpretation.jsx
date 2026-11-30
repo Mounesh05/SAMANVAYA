@@ -137,7 +137,7 @@ export function DependencyDetails({ items, provenance }) {
           {item.severity && <> · {item.severity}</>}
           {item.direct != null && <> · {item.direct ? 'direct' : 'transitive'}</>}
         </p>
-        {ids.filter(Boolean).length > 0 && <p>Advisories {ids.filter(Boolean).join(', ')}</p>}
+        {ids.filter(Boolean).length > 0 && <p>Advisories <code>{ids.filter(Boolean).join(', ')}</code></p>}
         {paths.length > 0 && <p>Manifests {paths.join(', ')}</p>}
         {item.fix_versions?.length > 0 && <p>Published fixes {item.fix_versions.join(', ')}</p>}
         {item.npm_fix && <p>npm remediation candidate: {item.npm_fix.package} {item.npm_fix.version}
@@ -184,7 +184,7 @@ export function AIInterpretation({ ai, runId, attempts, dependencyProvenance }) 
             </li>)}
           </ol>
           : <p>No suggestions. This does not mean the code is free of defects; see the limitations.</p>}
-        {advisory.recommendation_source === 'deterministic' && advisory.suggestions.length > 0 &&
+        {advisory.recommendation_source === 'deterministic' && advisory.suggestions.length > 0 && advisory.actionable_findings_given !== 0 &&
           <p style={{ fontSize: '0.8125rem' }}>The model produced no recommendation that passed evidence validation; the recommendations above are deterministic.</p>}
         {advisory.rejected_suggestions > 0 &&
           <p style={{ color: 'var(--text-muted)', fontSize: '0.8125rem' }}>{advisory.rejected_suggestions} model suggestion(s) were withheld because they failed evidence validation.</p>}

@@ -26,6 +26,14 @@ describe('AI interpretation card', () => {
     expect(screen.getByText('Deterministic evidence summary')).toBeInTheDocument();
   });
 
+  it('does not blame the model when it was given no actionable findings', () => {
+    const advisory = { summary: 's', summary_source: 'server', rejected_suggestions: 0, recommendation_source: 'deterministic',
+      actionable_findings_given: 0, limitations: [],
+      suggestions: [{ finding_id: 'dependency:1', kind: 'dependency', source: 'deterministic', why: 'w', action: 'a' }] };
+    render(<AIInterpretation ai={{ ...completed, advisory }} />);
+    expect(screen.queryByText(/The model produced no recommendation/)).not.toBeInTheDocument();
+  });
+
   it('never attributes deterministic fallback text to the model', () => {
     const advisory = { summary: 's', summary_source: 'server', rejected_suggestions: 3, recommendation_source: 'deterministic',
       limitations: [], suggestions: [{ finding_id: 'dependency:1', kind: 'dependency', source: 'deterministic', why: 'w', action: 'a' }] };

@@ -237,3 +237,15 @@ def test_restating_the_cited_line_is_not_advice(text, accepted):
     grounded = {**MYPY, "code": 'result["run_attempt"] = int(attempt)'}
     evidence = {**EVIDENCE, "static_analysis": {**EVIDENCE["static_analysis"], "findings": [grounded]}}
     assert len(advisory_v1(answer(recommendations=[text]), evidence)["suggestions"]) == int(accepted)
+
+
+@pytest.mark.parametrize("text, accepted", [
+    (f"{C1} Use `str` instead of `int` for `result[", False),  # RUN-B8AD7C966FB0: cut by malformed model JSON
+    (f"{C1} Use `str` instead of `int` for `result[\"run_attempt\"]` to match the str | None target", True),
+    (f"{C1} Store str(attempt instead so the value matches the str | None type", False),
+])
+def test_fragments_of_model_advice_are_withheld(text, accepted):
+    grounded = {**MYPY, "code": 'result["run_attempt"] = int(attempt)'}
+    evidence = {**EVIDENCE, "static_analysis": {**EVIDENCE["static_analysis"], "findings": [grounded]}}
+    advisory = advisory_v1(answer(recommendations=[text]), evidence)
+    assert len(advisory["suggestions"]) == int(accepted) and advisory["actionable_findings_given"] == 1

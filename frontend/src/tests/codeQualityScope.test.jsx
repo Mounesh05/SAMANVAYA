@@ -184,7 +184,8 @@ it('shows verified package details and skipped Python coverage independently of 
   expect(screen.getByText(/npm-audit .* verified audit complete/)).toBeVisible();
   expect(screen.queryByText(/dependency-advisories-offline/)).toBeNull();
   expect(screen.getByText('vitest 3.2.7')).toBeVisible();
-  expect(screen.getByText('Advisories GHSA-1')).toBeVisible();
+  expect(screen.getByText('GHSA-1').closest('p')).toHaveTextContent('Advisories GHSA-1');
+  expect(screen.getByText('GHSA-1').tagName).toBe('CODE');
 });
 
 it('does not replace retrieval failures with zero findings', async () => {

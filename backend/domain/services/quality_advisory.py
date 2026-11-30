@@ -166,7 +166,23 @@ def _remediation_only(action, finding):
     code = code_form(finding.get("code"))
     if not normal or (message and normal in message) or (code and code_form(action) in code):
         return ""
-    return action
+    return action if _complete(action) else ""
+
+
+def _complete(text):
+    """A fragment (e.g. cut by malformed model JSON) has unbalanced code quotes or brackets."""
+    if text.count("`") % 2 or text.count('"') % 2:
+        return False
+    depth = {"(": 0, "[": 0, "{": 0}
+    closing = {")": "(", "]": "[", "}": "{"}
+    for character in text:
+        if character in depth:
+            depth[character] += 1
+        elif character in closing:
+            depth[closing[character]] -= 1
+            if depth[closing[character]] < 0:
+                return False
+    return not any(depth.values())
 
 
 def model_explanations(analysis, by_citation):
@@ -363,6 +379,7 @@ def advisory_v1(interpretation, evidence):
             "suggestions": suggestions, "rejected_suggestions": rejected,
             "recommendation_source": recommendation_source,
             "model_source_suggestions": sum(1 for item in suggestions if item.get("source") == "model"),
+            "actionable_findings_given": len(findings),
             "limitations": limitations(evidence, evidence.get("omitted_findings") or 0)}
 
 
