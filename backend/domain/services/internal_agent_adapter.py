@@ -123,8 +123,12 @@ async def interpret_code(evidence, context, authority, evidence_available=True, 
             "user_context": authority.user_context, "agent_history": [], "errors": [],
             "quality_result": quality_result, "risk_result": risk_result}
         findings = evidence.get("static_analysis", {}).get("findings")
+        from domain.services.remediation_catalog import vetted_remediation
         citations = {f"[{f.get('file')}:{f.get('line')} {f.get('rule_id')}]" for f in (findings or [])[:20]
                      if isinstance(f, dict) and f.get("file") and f.get("line") and f.get("rule_id")}
+        # Findings with vetted remediation never need the model; only the rest justify a retry.
+        uncovered = {f"[{f.get('file')}:{f.get('line')} {f.get('rule_id')}]" for f in (findings or [])[:20]
+                     if isinstance(f, dict) and not vetted_remediation(f.get("rule_id"))} & citations
         best = None
         for attempt in range(1, MAX_MODEL_ATTEMPTS + 1):
             result = await asyncio.to_thread(code_analysis_node, deepcopy(state))
@@ -141,11 +145,11 @@ async def interpret_code(evidence, context, authority, evidence_available=True, 
                 best = (accepted, interpretation)
             # One bounded corrective retry, only when actionable findings exist and no
             # model recommendation for them survived validation. Validation is unchanged.
-            if accepted != 0 or not citations:
+            if accepted != 0 or not uncovered:
                 break
             state["format_feedback"] = (
                 "Your previous answer had no usable recommendation: each must contain the citation AND a "
-                "remediation in the same string. Cite one of: " + ", ".join(sorted(citations)[:5]) + ".")
+                "remediation in the same string. Cite one of: " + ", ".join(sorted(uncovered)[:5]) + ".")
         interpretation = best[1]
         if interpretation["status"] == "completed":
             interpretation["model_attempts"] = attempt
@@ -210,7 +214,7 @@ def grounded_interpretation(interpretation, evidence):
             result[field] = [str(text)[:MAX_AI_POINT_CHARS] for text in (result.get(field) or [])[:MAX_AI_POINTS]]
     result["evidence_basis"] = evidence_basis(evidence)
     from domain.services.quality_advisory import advisory_v1
-    result["advisory"] = advisory_v1(result, evidence)
+    result["advisory"] = advisory_v1(result, evidence, vetted_remediation=True)
     if "total_findings" in static:
         result.update(analysis=result["advisory"]["summary"],
                       recommendations=[item["action"] for item in result["advisory"]["suggestions"]],

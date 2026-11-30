@@ -37,6 +37,7 @@ def test_suggestions_bind_to_real_finding_ids_and_use_the_analyzer_message():
     assert advisory["suggestions"][0]["action"] == "Read the password from a protected environment variable"
     assert set(advisory) == {"schema_version", "summary", "summary_source", "suggestions", "rejected_suggestions",
                              "recommendation_source", "model_source_suggestions", "actionable_findings_given",
+                             "vetted_suggestions", "model_eligible_findings",
                              "limitations"}  # no score, severity or confidence
     assert not {"score", "severity", "confidence"} & set().union(*advisory["suggestions"])
     assert advisory["recommendation_source"] == "model" and advisory["model_source_suggestions"] == 2

@@ -95,8 +95,8 @@ async def test_one_bounded_corrective_retry_when_no_model_recommendation_survive
     assert result["advisory"]["model_source_suggestions"] == accepted
     if calls == 2:
         assert C1 in seen[1]  # the corrective instruction names real citations only
-    if not accepted:
-        assert result["advisory"]["recommendation_source"] == "none"
+    if not accepted:  # only vetted (deterministic) advice remains, for B314
+        assert result["advisory"]["recommendation_source"] == "deterministic"
 
 
 CALL = {"id": "FND-E6CE85BA", "file": "ci/upload_junit_results.py", "line": 38, "rule_id": "MYPY-call-overload",
@@ -249,3 +249,43 @@ def test_fragments_of_model_advice_are_withheld(text, accepted):
     evidence = {**EVIDENCE, "static_analysis": {**EVIDENCE["static_analysis"], "findings": [grounded]}}
     advisory = advisory_v1(answer(recommendations=[text]), evidence)
     assert len(advisory["suggestions"]) == int(accepted) and advisory["actionable_findings_given"] == 1
+
+
+def test_well_known_rules_get_vetted_advice_and_the_model_handles_the_rest():
+    from domain.services.quality_advisory import MAX_ACTION
+    from domain.services.remediation_catalog import CATALOG
+    assert all(len(text) <= MAX_ACTION for text in CATALOG.values())
+    evidence = {**EVIDENCE, "dependency_advisories": [DEPENDENCY],
+                "static_analysis": {**EVIDENCE["static_analysis"], "findings": [MYPY, CALL, B314, B310, B405]}}
+    advisory = advisory_v1(answer(recommendations=[
+        f"{C2} Use lxml with resolve_entities=False instead",  # superseded by vetted advice, not counted as rejected
+        f"{C1} Change the type of the assigned variable to match the expected type",
+    ]), evidence, vetted_remediation=True)
+    sources = [(s["rule_id"] if s["kind"] == "source" else s["package"], s["source"]) for s in advisory["suggestions"]]
+    # Finding priority order: high mypy findings first, then the medium Bandit finding; then dependency guidance.
+    assert sources == [("MYPY-assignment", "model"), ("BANDIT-B314", "vetted"), ("BANDIT-B310", "vetted"),
+                       ("vitest", "deterministic")]
+    b314 = advisory["suggestions"][1]
+    assert b314["action"] == CATALOG["BANDIT-B314"] and "defusedxml" in b314["action"]
+    assert advisory["rejected_suggestions"] == 0 and advisory["vetted_suggestions"] == 2
+    assert advisory["model_eligible_findings"] == 2 and advisory["recommendation_source"] == "model_and_deterministic"
+
+
+def test_vetted_findings_alone_do_not_trigger_a_model_retry(monkeypatch):
+    import asyncio
+    import agents.code_agent as code_agent
+    import agents.llm_provider as provider
+    calls = []
+
+    def node(state):
+        calls.append(1)
+        return {"analysis": "x", "recommendations": [], "critical_issues": [], "confidence": 0.5,
+                "risk_level": "low", "errors": []}
+
+    monkeypatch.setattr(code_agent, "code_analysis_node", node)
+    monkeypatch.setattr(provider, "check_ollama_connection", lambda: True)
+    authority = internal_agent_adapter.CodeAuthority({"project_id": "P"}, {"permissions": []}, "TEST")
+    evidence = {**EVIDENCE, "static_analysis": {**EVIDENCE["static_analysis"], "findings": [B314, B310]}}
+    result = asyncio.run(internal_agent_adapter.interpret_code(evidence, {"project_id": "P"}, authority))
+    assert len(calls) == 1 and result["advisory"]["vetted_suggestions"] == 2
+    assert result["advisory"]["recommendation_source"] == "deterministic"

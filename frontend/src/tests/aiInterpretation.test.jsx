@@ -34,6 +34,17 @@ describe('AI interpretation card', () => {
     expect(screen.queryByText(/The model produced no recommendation/)).not.toBeInTheDocument();
   });
 
+  it('labels vetted remediation as not model-generated', () => {
+    const advisory = { summary: 's', summary_source: 'server', rejected_suggestions: 0, recommendation_source: 'deterministic',
+      actionable_findings_given: 1, model_eligible_findings: 0, limitations: [], suggestions: [
+        { finding_id: 'F', kind: 'source', source: 'vetted', file: 'ci/upload_junit_results.py', line: 61,
+          rule_id: 'BANDIT-B314', why: 'XML parse', action: 'Parse untrusted XML with defusedxml.' }] };
+    render(<AIInterpretation ai={{ ...completed, advisory }} />);
+    expect(screen.getByText(/Vetted remediation \(not model-generated\)/)).toBeInTheDocument();
+    expect(screen.queryByText(/^Model recommendation/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/The model produced no recommendation/)).not.toBeInTheDocument();
+  });
+
   it('never attributes deterministic fallback text to the model', () => {
     const advisory = { summary: 's', summary_source: 'server', rejected_suggestions: 3, recommendation_source: 'deterministic',
       limitations: [], suggestions: [{ finding_id: 'dependency:1', kind: 'dependency', source: 'deterministic', why: 'w', action: 'a' }] };

@@ -174,7 +174,7 @@ export function AIInterpretation({ ai, runId, attempts, dependencyProvenance }) 
               <div style={{ color: 'var(--text-muted)', fontSize: '0.8125rem' }}>
                 {item.kind === 'dependency'
                   ? 'Deterministic dependency recommendation (not model-generated)'
-                  : <>Model recommendation · <code style={{ overflowWrap: 'anywhere' }}>{item.file ? `${item.file}${item.line ? `:${item.line}` : ''} ${item.rule_id || ''}` : item.finding_id}</code></>}
+                  : <>{item.source === 'vetted' ? 'Vetted remediation (not model-generated)' : 'Model recommendation'} · <code style={{ overflowWrap: 'anywhere' }}>{item.file ? `${item.file}${item.line ? `:${item.line}` : ''} ${item.rule_id || ''}` : item.finding_id}</code></>}
               </div>
               <div>{item.action}</div>
               {item.explanation && <div style={{ fontSize: '0.875rem' }}>Model explanation: {item.explanation}</div>}
@@ -184,7 +184,7 @@ export function AIInterpretation({ ai, runId, attempts, dependencyProvenance }) 
             </li>)}
           </ol>
           : <p>No suggestions. This does not mean the code is free of defects; see the limitations.</p>}
-        {advisory.recommendation_source === 'deterministic' && advisory.suggestions.length > 0 && advisory.actionable_findings_given !== 0 &&
+        {advisory.recommendation_source === 'deterministic' && advisory.suggestions.length > 0 && (advisory.model_eligible_findings ?? advisory.actionable_findings_given) !== 0 &&
           <p style={{ fontSize: '0.8125rem' }}>The model produced no recommendation that passed evidence validation; the recommendations above are deterministic.</p>}
         {advisory.rejected_suggestions > 0 &&
           <p style={{ color: 'var(--text-muted)', fontSize: '0.8125rem' }}>{advisory.rejected_suggestions} model suggestion(s) were withheld because they failed evidence validation.</p>}

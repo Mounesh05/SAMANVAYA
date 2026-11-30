@@ -48,6 +48,10 @@ A suggestion is withheld when it:
 
 Validation establishes that advice is grounded in the cited evidence. It does not prove that the advice is correct, and reviewers must judge it.
 
+## Vetted remediation
+
+Well-known rules get pre-written remediation from `domain/services/remediation_catalog.py`, labelled `source: vetted` and shown as "Vetted remediation (not model-generated)". The catalog covers Bandit unsafe XML parsing and imports (B313–B319, B405–B409), unchecked URL schemes (B310), hardcoded credentials (B105–B107), `shell=True` (B602), string-built SQL (B608), `yaml.load` (B506), weak hashes (B324) and `assert` (B101), plus unused names (Ruff F401 and F841, ESLint `no-unused-vars`). The model is not used for these findings, and its text for them is ignored without counting as a rejection. Type errors (mypy, tsc) and lxml (B320, B410) stay with the model, because their safe fix depends on the code's intent. Source suggestions follow finding priority, up to 3. `vetted_suggestions` and `model_eligible_findings` record the split, and the corrective model retry considers only findings without vetted advice.
+
 When actionable findings exist and no model recommendation passes validation, the model is asked once more, naming the real citations. This makes at most two model calls (`model_attempts`). Validation is the same on both attempts, and the better result is kept.
 
 There is no score or confidence field. A clean measured scope gives zero suggestions and says this is not proof the code is defect-free.

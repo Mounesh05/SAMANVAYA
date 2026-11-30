@@ -309,7 +309,7 @@ def shared_dependency_groups(entries):
         yield item, group
 
 
-def advisory_v1(interpretation, evidence):
+def advisory_v1(interpretation, evidence, vetted_remediation=False):
     """Contract view of a completed interpretation; ``None`` for anything else."""
     if interpretation.get("status") != "completed":
         return None
@@ -322,7 +322,12 @@ def advisory_v1(interpretation, evidence):
         others = set().union(*(words for key, words in vocabulary.items() if key != finding["id"]))
         return frozenset(others - vocabulary[finding["id"]])
     dependencies = {f"[{entry['ref']}]": entry for entry in evidence.get("dependency_advisories", [])}
-    suggestions, used, dependency_refs, rejected = [], set(), set(), 0
+    from domain.services.remediation_catalog import vetted_remediation as catalog
+    # Report path: well-known rules get vetted, pre-written remediation and the model is not used for them.
+    vetted = ({f["id"]: text for f in findings if f.get("id") and (text := catalog(f.get("rule_id")))}
+              if vetted_remediation else {})
+    suggestions, used, dependency_refs, rejected = [], set(vetted), set(), 0
+    model_by_finding = {}
     for text in [*(interpretation.get("critical_issues") or []), *(interpretation.get("recommendations") or [])]:
         text = str(text).strip()
         prefix, close, remainder = text.partition("]")
@@ -344,6 +349,8 @@ def advisory_v1(interpretation, evidence):
         if action.startswith("<") and action.endswith(">"):  # template placeholder brackets copied by the model
             action = action[1:-1].strip(" \t:-–—.")
         action = _remediation_only(action, finding)
+        if finding["id"] in vetted:
+            continue  # superseded by vetted remediation; not a validation failure
         if not _acceptable(action, finding, foreign(finding)) or finding["id"] in used:
             rejected += 1
             continue
@@ -354,9 +361,18 @@ def advisory_v1(interpretation, evidence):
                       "why": _clip(finding.get("message"), MAX_WHY), "action": _clip(action, MAX_ACTION)}
         if explanation and explanation != action and _acceptable(explanation, finding, foreign(finding)):
             suggestion["explanation"] = _clip(explanation, MAX_ACTION)
-        suggestions.append(suggestion)
+        model_by_finding[finding["id"]] = suggestion
+    # Source advice in finding priority order (severity, path, line): vetted first-class, model otherwise.
+    for finding in findings:
         if len(suggestions) == MAX_SUGGESTIONS:
             break
+        if finding.get("id") in vetted:
+            suggestions.append({"finding_id": finding["id"], "kind": "source", "source": "vetted",
+                                "file": finding.get("file"), "line": finding.get("line"),
+                                "rule_id": finding.get("rule_id"), "why": _clip(finding.get("message"), MAX_WHY),
+                                "action": vetted[finding["id"]]})
+        elif finding.get("id") in model_by_finding:
+            suggestions.append(model_by_finding[finding["id"]])
     eligible = [item for item in dependencies.values() if item.get("components") or item["ref"] in dependency_refs]
     for count, (item, related) in enumerate(shared_dependency_groups(eligible)):
         if count == MAX_DEPENDENCY_SUGGESTIONS:
@@ -370,8 +386,7 @@ def advisory_v1(interpretation, evidence):
                 and bool(findings) and model_summary and numbers_ok and not _UNMEASURED_CLAIMS.search(model_summary)
                 and not _withheld(model_summary) and (claimed is None or claimed >= worst))
     summary = model_summary if grounded else server_summary(evidence, findings)
-    sources = {item.get("source", "deterministic") if item.get("kind") != "dependency" else "deterministic"
-               for item in suggestions}
+    sources = {"model" if item.get("source") == "model" else "deterministic" for item in suggestions}
     recommendation_source = ("none" if not sources else "model" if sources == {"model"}
                              else "deterministic" if sources == {"deterministic"} else "model_and_deterministic")
     return {"schema_version": SCHEMA_VERSION, "summary": summary[:MAX_SUMMARY],
@@ -380,6 +395,8 @@ def advisory_v1(interpretation, evidence):
             "recommendation_source": recommendation_source,
             "model_source_suggestions": sum(1 for item in suggestions if item.get("source") == "model"),
             "actionable_findings_given": len(findings),
+            "vetted_suggestions": sum(1 for item in suggestions if item.get("source") == "vetted"),
+            "model_eligible_findings": sum(1 for f in findings if f.get("id") not in vetted),
             "limitations": limitations(evidence, evidence.get("omitted_findings") or 0)}
 
 
