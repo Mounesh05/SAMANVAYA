@@ -153,7 +153,9 @@ class PREvidenceResolver:
                 observations.extend(excerpts)
             await self.quality_observations(scope, references, observations)
             await self.ci_observations(scope, references, observations, limitations)
+            limitations.append("PHASE2_ALGORITHM_INTERFACE_UNAVAILABLE")
             await self.workflow_observations(scope, references, observations)
+            observations = list({row.observation_id: row for row in observations}.values())
             if len(observations) > 64:
                 observations = sorted(observations, key=lambda row: row.metric not in {'source_excerpt', 'static_finding'}
                                       and not row.metric.startswith(('ci_', 'algorithm_', 'release_')))[:64]
@@ -168,80 +170,27 @@ class PREvidenceResolver:
                               observations=tuple(observations), limitations=unique_limits)
 
     async def workflow_observations(self, scope, references, observations):
-        algorithm = await self.algorithm_facts(scope)
         release = await self.release_facts(scope)
-        for kind, result in (("ALGORITHM_DECISION", algorithm), ("RELEASE_REVISION", release)):
-            if result is None:
-                continue
-            subject, facts = result
-            ref = self.reference(scope, kind, subject, canonical_digest(facts))
+        if release is not None:
+            subject, facts = release
+            ref = self.reference(scope, "RELEASE_REVISION", subject, canonical_digest(facts))
             references.append(ref)
             observations.extend(self.observation(ref, subject, metric, value) for metric, value in facts.items())
 
     async def workflow_evidence_current(self, snapshot):
-        pinned = {ref for ref in snapshot.references if ref.kind in {"ALGORITHM_DECISION", "RELEASE_REVISION"}}
+        mutable_kinds = {"CI_SUBMISSION", "ALGORITHM_DECISION", "RELEASE_REVISION"}
+        pinned = {ref for ref in snapshot.references if ref.kind in mutable_kinds}
         current, observations = [], []
+        limitations = []
+        await self.quality_observations(snapshot.scope, snapshot.references, observations)
+        await self.ci_observations(snapshot.scope, current, observations, limitations)
         await self.workflow_observations(snapshot.scope, current, observations)
-        return pinned == set(current)
-
-    async def algorithm_facts(self, scope):
-        from domain.services.pr_algorithm_intelligence_service import PRAlgorithmIntelligenceService
-
-        user = await self.current_actor({"employee_id": scope.owner_id})
-        if Permission.USE_ENGINEERING_INTELLIGENCE not in permissions(user):
-            return None
-        match = {"project_id": scope.project_id, "organization_id": scope.organization_id,
-                 "repository": scope.repository, "pr_number": scope.pr_number,
-                 "head_sha": scope.head_sha, "base_sha": scope.base_sha}
-        runs = await col("code_quality_runs").find({
-            **match, "kind": "pr_algorithm_intelligence", "status": "completed",
-            "authority_review_required": {"$ne": True}, "analysis_truncated": {"$ne": True},
-        }).sort("created_at", -1).limit(2).to_list(2)
-        workflow = PRAlgorithmIntelligenceService(self.api)
-        for run in runs:
-            approvals = run.get("approved_contracts") or []
-            if not approvals or not await workflow.fresh(run):
-                continue
-            for row in run.get("functions", [])[:64]:
-                child_id = row.get("benchmark_run_id")
-                if not child_id or row.get("comparison_status") != "completed":
-                    continue
-                child = await col("algorithm_benchmark_runs").find_one({
-                    "run_id": child_id, "project_id": scope.project_id, "status": "completed",
-                    "pr_automation.run_id": run["run_id"], "pr_automation.pr_id": run["pr_id"],
-                    "pr_automation.repository": scope.repository,
-                    "pr_automation.base_sha": scope.base_sha, "pr_automation.head_sha": scope.head_sha,
-                    "decision.provenance.organization_id": scope.organization_id,
-                })
-                compatibility = (child or {}).get("behavioral_compatibility") or {}
-                resolution = compatibility.get("contract_resolution") or {}
-                contract_ids = resolution.get("contract_ids") or []
-                approved_by_id = {entry["contract_id"]: entry["payload_fingerprint"] for entry in approvals}
-                if (compatibility.get("phase1_eligible") is not True
-                        or compatibility.get("status") != "COMPATIBLE_WITHIN_TESTED_CONTRACT"
-                        or resolution.get("status") != "APPROVED" or not contract_ids
-                        or any(contract_id not in approved_by_id or approved_by_id[contract_id] != resolution.get("fingerprint")
-                               for contract_id in contract_ids)):
-                    continue
-                decision = child.get("decision") or {}
-                revision = decision.get("revision_id")
-                if not isinstance(revision, str) or not re.fullmatch(r"DEC-[0-9a-f]{32}", revision):
-                    continue
-                facts = {"algorithm_verified_decision": revision, "algorithm_approval_manifest": canonical_digest(approvals),
-                         "algorithm_tested_compatibility": compatibility["status"],
-                         "algorithm_contract_fingerprint": resolution["fingerprint"],
-                         "algorithm_unverified_constraint_count": len(decision.get("unverified_requirements") or []),
-                         "algorithm_benchmark_digest": canonical_digest({"results": child.get("results", []),
-                             "compatibility": compatibility, "decision": decision})}
-                for metric, value in {
-                    "algorithm_task_suitability": (decision.get("task_suitability") or {}).get("status"),
-                    "algorithm_time_estimate": (row.get("complexity") or {}).get("time_complexity"),
-                    "algorithm_space_estimate": (row.get("complexity") or {}).get("space_complexity"),
-                }.items():
-                    if isinstance(value, str) and value.strip() and len(value) <= MAX_TEXT_LENGTH:
-                        facts[metric] = value
-                return f"{run['run_id']}/{child_id}", facts
-        return None
+        def mutable_observation(row):
+            return (row.metric in {"static_finding", "security_verified_finding"}
+                    or row.metric.startswith(("ci_", "algorithm_", "release_")))
+        pinned_observations = {row.observation_id for row in snapshot.observations if mutable_observation(row)}
+        current_observations = {row.observation_id for row in observations if mutable_observation(row)}
+        return pinned == set(current) and pinned_observations == current_observations
 
     async def release_facts(self, scope):
         from api.routes.releases import visible_candidate
@@ -304,6 +253,9 @@ class PREvidenceResolver:
                 continue
             statement = f"{finding.get('rule_id')}: {str(finding.get('message', ''))[:500]}"
             observations.append(self.observation(source, f"{path}:{finding['line_number']}", 'static_finding', statement))
+            if finding.get("category") == "security":
+                observations.append(self.observation(
+                    source, f"{path}:{finding['line_number']}", "security_verified_finding", statement))
 
     @staticmethod
     def reference(scope, kind, source, digest):
@@ -317,6 +269,9 @@ class PREvidenceResolver:
 
     @staticmethod
     def observation(reference, subject, metric, value):
+        if metric in {"source_excerpt", "static_finding", "security_verified_finding"} and isinstance(value, str):
+            from intelligence.analyzers.common.secrets_scanner import _redact_all_secrets
+            value = _redact_all_secrets(value)[:MAX_TEXT_LENGTH]
         return Observation(observation_id=canonical_digest([reference.evidence_id, subject, metric, value]),
                            evidence_id=reference.evidence_id, subject=subject, metric=metric, value=value)
 

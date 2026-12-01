@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import time
 from typing import TypedDict
 
 import httpx
@@ -18,6 +19,33 @@ from domain.models.pr_multi_agent import (
 # AI-01: configurable per deployment; slow (CPU-only) hosts need more time.
 SPECIALIST_TIMEOUT_SECONDS = settings.PR_AGENT_SPECIALIST_TIMEOUT_SECONDS
 MAX_PROMPT_BYTES = 49152
+
+
+def _claim_id(specialist, index):
+    return f"{specialist}-{index + 1}"
+
+
+def _sanitize_reply(reply):
+    from intelligence.analyzers.common.secrets_scanner import _redact_all_secrets
+
+    def clean(text, limit):
+        return _redact_all_secrets(text)[:limit]
+
+    def clean_claim(claim):
+        value = claim.asserted_value
+        if isinstance(value, str):
+            sanitized = clean(value, 800)
+            value = sanitized if sanitized == value else None
+        return claim.model_copy(update={
+            "statement": clean(claim.statement, 800), "topic": clean(claim.topic, 128), "asserted_value": value,
+        })
+
+    claims = tuple(clean_claim(claim) for claim in reply.claims)
+    return reply.model_copy(update={
+        "summary": clean(reply.summary, 2400),
+        "claims": claims,
+        "limitations": tuple(clean(item, 800) for item in reply.limitations),
+    })
 
 
 class PRWorkflowState(TypedDict, total=False):
@@ -47,6 +75,10 @@ async def _model_reply(view: SpecialistView):
     if view.specialist == "code_analysis":
         selected = [row for row in view.observations if not row.metric.startswith(("ci_", "algorithm_", "release_"))]
         responsibility = "Review concrete branches, return behavior and edge cases in source excerpts. Suggest only actionable code reviews grounded in those excerpts."
+    elif view.specialist == "security_analysis":
+        selected = [row for row in view.observations if row.metric in {
+            "security_verified_finding", "static_finding", "source_excerpt"}]
+        responsibility = "Review only deterministic, verified security findings and their pinned source excerpts. Distinguish scanner output from demonstrated reachability or exposure; do not make unsupported vulnerability claims or prescribe exploit steps."
     elif view.specialist == "cicd_analysis":
         selected = sorted(view.observations, key=lambda row: row.metric != "ci_verified_artifact")
         responsibility = "Interpret the pinned GitHub Actions run and attempt, artifact identity, and reported test counts. Describe gaps in pipeline evidence. Do not approve release or claim deployment."
@@ -63,6 +95,8 @@ async def _model_reply(view: SpecialistView):
     if view.specialist == 'code_analysis':
         selected.sort(key=lambda row: row.metric != 'static_finding')
         responsibility += ' A static diagnostic establishes that a tool reported it, not that a runtime failure was demonstrated.'
+    if view.specialist == "security_analysis":
+        selected.sort(key=lambda row: row.metric != "security_verified_finding")
     # Preserve the typed handoff, but keep repeated model prose out of the next
     # prompt. Only the original snapshot references can ground another claim.
     prior = tuple(row.model_copy(update={"summary": (row.summary or "")[:500], "claims": row.claims[:2]}) for row in view.prior_outcomes)
@@ -145,7 +179,7 @@ def reconcile(snapshot, outcomes):
                         conclusion = f"{observation.subject}: {observation.metric} = {json.dumps(observation.value)}"
                     else:
                         status, reason = "CONFLICTING", "CONTRADICTS_OBSERVATION"
-            assessed.append(AssessedClaim(claim_id=f"{outcome.specialist}-{index + 1}", specialist=outcome.specialist,
+            assessed.append(AssessedClaim(claim_id=_claim_id(outcome.specialist, index), specialist=outcome.specialist,
                 draft=draft, assertion_status=status, supported_conclusion=conclusion, reason=reason))
     conflicts: dict[str, list[str]] = {row.claim_id: [] for row in assessed}
     disputed: set[str] = set()
@@ -153,8 +187,12 @@ def reconcile(snapshot, outcomes):
         for right in assessed[index + 1:]:
             if left.specialist == right.specialist:
                 continue
-            opposing = (left.assertion_status == right.assertion_status == "PROPOSED"
-                and left.draft.topic == right.draft.topic and {left.draft.position, right.draft.position} == {"AFFIRM", "DENY"})
+            shared_scope = bool(set(left.draft.evidence_refs) & set(right.draft.evidence_refs))
+            same_observation = (left.draft.observation_id == right.draft.observation_id
+                if left.draft.observation_id is not None or right.draft.observation_id is not None else shared_scope)
+            opposing = (left.assertion_status == right.assertion_status == "PROPOSED" and shared_scope and same_observation
+                and left.draft.topic == right.draft.topic
+                and {left.draft.position, right.draft.position} == {"AFFIRM", "DENY"})
             factual = (left.draft.observation_id is not None and left.draft.observation_id == right.draft.observation_id
                 and left.assertion_status in {"SUPPORTED", "CONFLICTING"} and right.assertion_status in {"SUPPORTED", "CONFLICTING"}
                 and (type(left.draft.asserted_value) is not type(right.draft.asserted_value) or left.draft.asserted_value != right.draft.asserted_value))
@@ -163,13 +201,30 @@ def reconcile(snapshot, outcomes):
                 conflicts[right.claim_id].append(left.claim_id)
             if opposing:
                 disputed.update((left.claim_id, right.claim_id))
-    return tuple(row.model_copy(update={"conflicts_with": tuple(conflicts[row.claim_id]),
-        **({"assertion_status": "CONFLICTING", "reason": "MODEL_POSITIONS_CONFLICT"} if row.claim_id in disputed else {})}) for row in assessed)
+    assessed = [row.model_copy(update={"conflicts_with": tuple(conflicts[row.claim_id]),
+        **({"assertion_status": "CONFLICTING", "reason": "MODEL_POSITIONS_CONFLICT"} if row.claim_id in disputed else {})})
+        for row in assessed]
+    consolidated, positions = [], {}
+    for row in assessed:
+        key = (row.draft.observation_id, type(row.draft.asserted_value), row.draft.asserted_value)
+        if row.assertion_status == "SUPPORTED" and row.draft.kind == "OBSERVATION" and row.draft.observation_id:
+            if key in positions:
+                index = positions[key]
+                prior = consolidated[index]
+                consolidated[index] = prior.model_copy(update={
+                    "corroborating_claim_ids": (*prior.corroborating_claim_ids, row.claim_id),
+                    "corroborating_specialists": (*prior.corroborating_specialists, row.specialist),
+                })
+                continue
+            positions[key] = len(consolidated)
+        consolidated.append(row)
+    return tuple(consolidated)
 
 
 class PRMultiAgentGraph:
     def __init__(self, service, *, durable=False):
         self.service = service
+        self.durable = durable
         graph: StateGraph[PRWorkflowState, None, PRWorkflowState, PRWorkflowState] = StateGraph(PRWorkflowState)
         graph.add_node("resolve_evidence", self.resolve)
         graph.add_node("code_analysis", self.code)
@@ -179,6 +234,7 @@ class PRMultiAgentGraph:
         graph.add_edge(START, "resolve_evidence")
         graph.add_edge("resolve_evidence", "code_analysis")
         if durable:
+            graph.add_node("security_analysis", self.security)
             graph.add_node("algorithm_analysis", self.algorithm)
             graph.add_node("cicd_analysis", self.cicd)
             graph.add_node("devops_analysis", self.devops)
@@ -200,6 +256,9 @@ class PRMultiAgentGraph:
 
     async def qa(self, state: PRWorkflowState):
         return await self.specialist(state, "qa_analysis", "CI_SUBMISSION", self.service.qa_specialist)
+
+    async def security(self, state: PRWorkflowState):
+        return await self.specialist(state, "security_analysis", "STATIC_SOURCE", _model_reply)
 
     @staticmethod
     def next_stage(state):
@@ -223,22 +282,36 @@ class PRMultiAgentGraph:
         if specialist == "qa_analysis":
             evidence_ids |= snapshot.stage_evidence_ids("algorithm_analysis")
         eligible = any(row.evidence_id in evidence_ids for row in snapshot.observations)
-        prior = tuple(state["outcomes"].values())
-        if scoped:
-            prior = tuple(row.model_copy(update={
-                "summary": None,
-                "claims": tuple(claim for claim in row.claims
-                                if claim.evidence_refs and set(claim.evidence_refs) <= evidence_ids),
+        prior = []
+        consumed_claim_ids = []
+        allowed_prior = {
+            "security_analysis": {"code_analysis"},
+            "algorithm_analysis": {"code_analysis"},
+            "cicd_analysis": {"qa_analysis"},
+            "devops_analysis": {"qa_analysis", "cicd_analysis"},
+        }.get(specialist)
+        for row in state["outcomes"].values():
+            if scoped and row.specialist not in allowed_prior:
+                continue
+            indexed_claims = list(enumerate(row.claims))
+            if scoped:
+                indexed_claims = [(index, claim) for index, claim in indexed_claims
+                                  if claim.evidence_refs and set(claim.evidence_refs) <= evidence_ids]
+            indexed_claims = indexed_claims[:2]
+            prior.append(row.model_copy(update={
+                "summary": None if scoped else row.summary,
+                "claims": tuple(claim for _, claim in indexed_claims),
                 "limitations": (),
-            }) for row in prior if row.specialist in {
-                "algorithm_analysis": {"code_analysis"},
-                "cicd_analysis": {"qa_analysis"},
-                "devops_analysis": {"qa_analysis", "cicd_analysis"},
-            }[specialist])
+            }))
+            consumed_claim_ids.extend(_claim_id(row.specialist, index) for index, _ in indexed_claims)
+        prior = tuple(prior)
+        prior = tuple(row.model_copy(update={"summary": row.summary[:500] if row.summary else None,
+                                             "limitations": ()}) for row in prior)
         consumed = tuple(row.specialist for row in prior)
         if not eligible:
             result = AgentOutcome(specialist=specialist, status="SKIPPED",
-                error_code="NO_CODE_EVIDENCE" if specialist == "code_analysis" else "NO_QA_EVIDENCE")
+                error_code={"code_analysis": "NO_CODE_EVIDENCE",
+                    "security_analysis": "NO_VERIFIED_SECURITY_FINDING"}.get(specialist, "NO_QA_EVIDENCE"))
         else:
             await self.service.authorize_snapshot(state)
             view = SpecialistView(specialist=specialist, snapshot_id=snapshot.snapshot_id, scope=snapshot.scope,
@@ -254,9 +327,11 @@ class PRMultiAgentGraph:
                 "observations": tuple(row for row in snapshot.observations if row.evidence_id in view_ids),
             })
             try:
+                started = time.perf_counter()
                 with model_metrics.measure("pr_agent_specialist"):
                     raw = await asyncio.wait_for(runner(view), SPECIALIST_TIMEOUT_SECONDS)
                 reply = safe_parse(raw.model_dump_json() if isinstance(raw, SpecialistReply) else raw, SpecialistReply)
+                reply = _sanitize_reply(reply)
                 result = AgentOutcome(specialist=specialist, status="SUCCEEDED", summary=reply.summary,
                     claims=reply.claims, limitations=reply.limitations, consumed_outputs=consumed,
                     model=self.service.model_name)
@@ -266,6 +341,10 @@ class PRMultiAgentGraph:
                 result = AgentOutcome(specialist=specialist, status="FAILED", error_code="INVALID_MODEL_OUTPUT", consumed_outputs=consumed)
             except Exception:
                 result = AgentOutcome(specialist=specialist, status="FAILED", error_code="MODEL_UNAVAILABLE", consumed_outputs=consumed)
+            finally:
+                latency_ms = min(int((time.perf_counter() - started) * 1000), 900_000)
+            result = result.model_copy(update={"consumed_claim_ids": tuple(consumed_claim_ids),
+                                               "latency_ms": latency_ms})
         return {"outcomes": {**state["outcomes"], specialist: result}, "trace": (*state["trace"], specialist)}
 
     async def assess(self, state: PRWorkflowState):
@@ -274,6 +353,8 @@ class PRMultiAgentGraph:
     async def finalize(self, state: PRWorkflowState):
         current = await self.service.authorize_snapshot(state, check_revision=True)
         snapshot = state["snapshot"]
+        if not self.durable:
+            current = current and await self.service.resolver.workflow_evidence_current(snapshot)
         outcomes = tuple(state["outcomes"].values())
         succeeded = [row for row in outcomes if row.status == "SUCCEEDED"]
         eligible = tuple(row.specialist for row in outcomes if row.status != "SKIPPED")

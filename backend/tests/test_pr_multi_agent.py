@@ -79,7 +79,7 @@ async def test_real_graph_sequential_handoff_and_supported_structured_assertions
     report = await run(service)
     assert report.workflow_type == "pr_multi_agent_v1"
     assert report.transitions == ("resolve_evidence", "code_analysis", "qa_analysis", "reconcile", "finalize")
-    assert report.status == "COLLABORATIVE_ADVISORY" and report.collaboration == "TWO_SPECIALIST"
+    assert report.status == "PARTIAL_COLLABORATIVE_ADVISORY" and report.collaboration == "TWO_SPECIALIST"
     assert [view.specialist for view in calls] == ["code_analysis", "qa_analysis"]
     assert calls[0].snapshot_id == calls[1].snapshot_id == report.snapshot.snapshot_id
     assert calls[1].prior_outcomes[0].specialist == "code_analysis"
@@ -197,11 +197,102 @@ async def test_typed_opposite_positions_are_conflicts_without_a_model_winner(set
     async def code(view):
         return reply(view, interpretation=True, position="AFFIRM")
     async def qa(view):
-        return reply(view, interpretation=True, position="DENY")
+        code_refs = view.prior_outcomes[0].claims[0].evidence_refs
+        return reply(view, interpretation=True, position="DENY", refs=code_refs)
     service.code_specialist, service.qa_specialist = code, qa
     report = await run(service)
     assert all(row.assertion_status == "CONFLICTING" and row.conflicts_with for row in report.claims)
     assert report.status == "PARTIAL_COLLABORATIVE_ADVISORY"
+
+
+async def test_opposing_interpretations_on_distinct_evidence_are_not_conflicts(setup):
+    db, _, service, _ = setup
+    await add_qa(db)
+
+    async def code(view):
+        return reply(view, interpretation=True, position="AFFIRM")
+
+    async def qa(view):
+        return reply(view, interpretation=True, position="DENY")
+
+    service.code_specialist, service.qa_specialist = code, qa
+    report = await run(service)
+    assert [row.assertion_status for row in report.claims] == ["PROPOSED", "PROPOSED"]
+    assert all(not row.conflicts_with for row in report.claims)
+
+
+async def test_empty_specialist_claims_are_a_valid_success(setup):
+    db, _, service, _ = setup
+    await add_qa(db)
+
+    async def no_claims(_view):
+        return SpecialistReply(summary="No evidence-backed claims.", claims=())
+
+    service.code_specialist = service.qa_specialist = no_claims
+    report = await run(service)
+    assert report.status == "PARTIAL_COLLABORATIVE_ADVISORY"
+    assert report.claims == () and all(row.status == "SUCCEEDED" for row in report.outcomes)
+
+
+async def test_downstream_output_uses_upstream_claim_and_records_lineage(setup):
+    db, _, service, _ = setup
+    await add_qa(db)
+
+    async def execute(code_statement):
+        async def code(view):
+            response = reply(view)
+            claim = response.claims[0].model_copy(update={"statement": code_statement})
+            return response.model_copy(update={"claims": (claim,)})
+
+        async def qa(view):
+            upstream = view.prior_outcomes[0].claims[0]
+            response = reply(view)
+            claim = response.claims[0].model_copy(update={"statement": "Follow-up: " + upstream.statement})
+            return response.model_copy(update={"claims": (claim,)})
+
+        service.code_specialist, service.qa_specialist = code, qa
+        return await run(service)
+
+    first = await execute("Review branch one")
+    second = await execute("Review branch two")
+    assert first.outcomes[1].claims[0].statement != second.outcomes[1].claims[0].statement
+    assert first.outcomes[1].consumed_claim_ids == ("code_analysis-1",)
+    assert first.outcomes[1].latency_ms is not None
+
+
+async def test_identical_supported_facts_are_consolidated_with_provenance(setup):
+    db, _, service, _ = setup
+    await add_qa(db)
+
+    async def qa(view):
+        return SpecialistReply(summary="QA corroborates the exact observation.",
+                               claims=(view.prior_outcomes[0].claims[0],))
+
+    service.qa_specialist = qa
+    report = await run(service)
+    assert len(report.claims) == 1
+    assert report.claims[0].corroborating_claim_ids == ("qa_analysis-1",)
+    assert report.claims[0].corroborating_specialists == ("qa_analysis",)
+
+
+async def test_secrets_are_redacted_from_inputs_and_model_output(setup):
+    _, api, service, _ = setup
+    secret = "SuperSecretPassword!12345"
+    source = f'def explore(values):\n    return sorted(values)\n# password = "{secret}"\n'.encode()
+    blob = hashlib.sha1(b"blob " + str(len(source)).encode() + b"\0" + source).hexdigest()
+    api.client.get_file.return_value.update(size=len(source), content=base64.b64encode(source).decode(), sha=blob)
+    api.client.get_source_tree.return_value["tree"][0]["sha"] = blob
+
+    async def echo(view):
+        assert secret not in view.model_dump_json()
+        response = reply(view)
+        claim = response.claims[0].model_copy(update={"statement": f'password = "{secret}"'})
+        return response.model_copy(update={"summary": f'password = "{secret}"', "claims": (claim,)})
+
+    service.code_specialist = echo
+    report = await run(service)
+    serialized = report.model_dump_json()
+    assert secret not in serialized and "[REDACTED:" in serialized
 
 
 async def test_interpretation_requires_the_reference_owning_its_observation(setup):
@@ -383,7 +474,7 @@ async def test_default_async_model_source_is_data_and_never_executed(setup, monk
     monkeypatch.setattr(llm_provider, "get_ollama_llm", lambda **kwargs: llm)
     service = ManualPRWorkflowService(api=api)
     report = await run(service)
-    assert report.status == "COLLABORATIVE_ADVISORY" and llm.ainvoke.await_count == 2
+    assert report.status == "PARTIAL_COLLABORATIVE_ADVISORY" and llm.ainvoke.await_count == 2
     assert [view.specialist for view in views] == ["code_analysis", "qa_analysis"]
     assert not views[0].prior_outcomes and views[1].prior_outcomes[0].status == "SUCCEEDED"
     assert not marker.exists()

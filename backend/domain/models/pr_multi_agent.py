@@ -10,11 +10,12 @@ Label = Annotated[str, StringConstraints(strict=True, min_length=1, max_length=1
 Digest = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
 Revision = Annotated[str, Field(pattern=r"^[a-f0-9]{40}$")]
 Value = Annotated[int, Field(strict=True, ge=0, le=1_000_000_000)] | Annotated[bool, Field(strict=True)] | Text
-Specialist = Literal["code_analysis", "algorithm_analysis", "qa_analysis", "cicd_analysis", "devops_analysis"]
+Specialist = Literal["code_analysis", "security_analysis", "algorithm_analysis", "qa_analysis", "cicd_analysis", "devops_analysis"]
 DURABLE_STAGES: tuple[Specialist, ...] = (
-    "code_analysis", "algorithm_analysis", "qa_analysis", "cicd_analysis", "devops_analysis",
+    "code_analysis", "security_analysis", "algorithm_analysis", "qa_analysis", "cicd_analysis", "devops_analysis",
 )
 OPTIONAL_STAGE_MARKERS = {
+    "security_analysis": "security_verified_finding",
     "algorithm_analysis": "algorithm_verified_decision",
     "cicd_analysis": "ci_verified_artifact",
     "devops_analysis": "release_manifest_digest",
@@ -92,7 +93,8 @@ class PRSnapshot(Contract):
         if any(observation.evidence_id not in refs for observation in self.observations):
             raise ValueError("Observations must reference snapshot evidence")
         kinds = {ref.evidence_id: ref.kind for ref in self.references}
-        markers = {"algorithm_verified_decision": "ALGORITHM_DECISION",
+        markers = {"security_verified_finding": "STATIC_SOURCE",
+                   "algorithm_verified_decision": "ALGORITHM_DECISION",
                    "ci_verified_artifact": "CI_SUBMISSION", "release_manifest_digest": "RELEASE_REVISION"}
         if any(row.metric in markers and kinds[row.evidence_id] != markers[row.metric] for row in self.observations):
             raise ValueError("Specialist evidence marker has the wrong source kind")
@@ -119,7 +121,7 @@ class ClaimDraft(Contract):
 class SpecialistReply(Contract):
     schema_version: Literal["pr-specialist-v1"] = "pr-specialist-v1"
     summary: Annotated[str, StringConstraints(strict=True, min_length=1, max_length=2400, strip_whitespace=True)]
-    claims: Annotated[tuple[ClaimDraft, ...], Field(min_length=1, max_length=12)]
+    claims: Annotated[tuple[ClaimDraft, ...], Field(max_length=12)]
     limitations: Annotated[tuple[Text, ...], Field(max_length=8)] = ()
 
     @field_validator("claims", "limitations", mode="before")
@@ -136,7 +138,9 @@ class AgentOutcome(Contract):
     limitations: tuple[Text, ...] = ()
     error_code: Label | None = None
     consumed_outputs: tuple[Specialist, ...] = ()
+    consumed_claim_ids: tuple[Label, ...] = ()
     model: Label | None = None
+    latency_ms: Annotated[int, Field(strict=True, ge=0, le=900_000)] | None = None
     method: Literal["pr-specialist-v1"] = "pr-specialist-v1"
 
 
@@ -159,6 +163,8 @@ class AssessedClaim(Contract):
     supported_conclusion: str | None = None
     reason: Label
     conflicts_with: tuple[Label, ...] = ()
+    corroborating_claim_ids: tuple[Label, ...] = ()
+    corroborating_specialists: tuple[Specialist, ...] = ()
 
 
 class PRAnalysisContent(Contract):

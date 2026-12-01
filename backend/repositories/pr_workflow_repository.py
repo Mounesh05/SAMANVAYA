@@ -1,6 +1,8 @@
 """Single-document Mongo CAS ledger. Server time and fencing guard every worker write."""
 
+import asyncio
 import json
+import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
@@ -19,7 +21,11 @@ MAX_ATTEMPTS = 3
 LEASE_SECONDS = 90
 JOB_VERSION = "pr-workflow-job-v1"
 MAX_JOB_BYTES = 2_000_000
-HEADER = {"_id": 1, "job_id": 1, "scope": 1, "request": 1, "status": 1, "generation": 1, "attempts": 1}
+ADMISSION_LOCK_ID = "pr-workflow-admission-lock"
+# Admission runs inside a 75-second request deadline; keep the lease longer.
+ADMISSION_LOCK_SECONDS = 90
+HEADER = {"_id": 1, "job_id": 1, "scope": 1, "request": 1, "snapshot_id": 1,
+          "status": 1, "generation": 1, "attempts": 1}
 ACTIVE = ["PENDING", "RUNNING", "RETRY_WAIT"]
 STATUSES = {"PENDING", "RUNNING", "RETRY_WAIT", "FAILED", "FINALIZED", "CANCELLED"}
 
@@ -38,6 +44,12 @@ class WorkflowLease:
     worker_id: str
     generation: int
     scope: PRScope
+
+
+@dataclass(frozen=True)
+class AdmissionLease:
+    token: str
+    generation: int
 
 
 def parse(model, data):
@@ -113,6 +125,33 @@ class PRWorkflowRepository:
         return {"actor": await self.collection.count_documents({**active, "scope.owner_id": owner_id}),
                 "organization": await self.collection.count_documents({**active, "scope.organization_id": organization_id}),
                 "total": await self.collection.count_documents(active)}
+
+    async def acquire_admission(self, token, timeout=5):
+        deadline = time.monotonic() + timeout
+        query = {"_id": ADMISSION_LOCK_ID, "$or": [
+            {"$expr": {"$lte": ["$expires_at", self.now()]}}, {"token": token}]}
+        update = [{"$set": {"token": {"$literal": token},
+            "generation": {"$add": [{"$ifNull": ["$generation", 0]}, 1]},
+            "expires_at": self.later(ADMISSION_LOCK_SECONDS)}}]
+        while True:
+            try:
+                row = await self.collection.find_one_and_update(
+                    query, update, upsert=True, return_document=ReturnDocument.AFTER)
+            except DuplicateKeyError:
+                row = None
+            if row is not None:
+                return AdmissionLease(token, row["generation"])
+            if time.monotonic() >= deadline:
+                return None
+            await asyncio.sleep(0.05)
+
+    async def owns_admission(self, lease):
+        return await self.collection.find_one({"_id": ADMISSION_LOCK_ID, "token": lease.token,
+            "generation": lease.generation, "$expr": {"$gt": ["$expires_at", self.now()]}}, {"_id": 1}) is not None
+
+    async def release_admission(self, lease):
+        await self.collection.delete_one({"_id": ADMISSION_LOCK_ID, "token": lease.token,
+            "generation": lease.generation})
 
     async def cancel(self, key, actor_id):
         """AI-02: stop a queued or running job.

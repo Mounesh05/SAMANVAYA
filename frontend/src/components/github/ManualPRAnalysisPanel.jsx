@@ -8,7 +8,7 @@ import { Input } from '../common/Input';
 import { Select } from '../common/Select';
 import { Button } from '../common/Button';
 
-const names = { code_analysis: 'Code', qa_analysis: 'QA', cicd_analysis: 'CI/CD', algorithm_analysis: 'Algorithm', devops_analysis: 'DevOps' };
+const names = { code_analysis: 'Code', security_analysis: 'Security', qa_analysis: 'QA', cicd_analysis: 'CI/CD', algorithm_analysis: 'Algorithm', devops_analysis: 'DevOps' };
 const titles = {
   COLLABORATIVE_ADVISORY: 'Collaborative advisory report',
   PARTIAL_COLLABORATIVE_ADVISORY: 'Partial collaborative advisory',
@@ -23,8 +23,10 @@ const messages = {
   AUTHORIZATION_OR_SCOPE_REVOKED: 'Project access or permissions changed.',
   REGISTERED_QA_SOURCE_UNAVAILABLE: 'A registered QA source was unavailable.',
   VERIFIED_ALGORITHM_DECISION_UNAVAILABLE: 'No approved, current algorithm benchmark decision was available.',
+  PHASE2_ALGORITHM_INTERFACE_UNAVAILABLE: 'Phase 2 evidence is not integrated; no algorithm result is being inferred.',
   VERIFIED_RELEASE_REVISION_UNAVAILABLE: 'No authorized active release included this PR revision.',
-  SPECIALIST_EVIDENCE_CHANGED: 'Algorithm or release evidence changed during analysis.',
+  SPECIALIST_EVIDENCE_CHANGED: 'Specialist evidence changed during analysis.',
+  NO_VERIFIED_SECURITY_FINDING: 'No verified security finding was available for specialist review.',
   VERIFIED_PR_HEAD_CI_ARTIFACT_UNAVAILABLE: 'CI/CD review requires a verified artifact for this PR head.',
   CI_COUNTS_ARE_RECORDED_SUBMISSIONS_NOT_INDEPENDENT_EXECUTION_PROOF: 'CI counts are recorded submissions; execution was not independently verified.',
   STRUCTURAL_FACTS_DO_NOT_PROVE_CORRECTNESS: 'Structural observations do not establish correctness.',
@@ -224,8 +226,14 @@ function AdvisoryReport({ report }) {
       <h4>{names[outcome.specialist]} contribution — {label(outcome.status)}</h4>
       {outcome.summary && <p>{outcome.summary}</p>}
       {outcome.error_code && <p>{label(outcome.error_code)}</p>}
+      {outcome.consumed_claim_ids?.length > 0 && <p>Consumed prior claims: {outcome.consumed_claim_ids.join(', ')}</p>}
+      {outcome.model && <p>Model: {outcome.model}{outcome.latency_ms != null && ` · ${outcome.latency_ms} ms`}</p>}
       {outcome.limitations?.map((item) => <p key={item}>{label(item)}</p>)}
     </div>)}
+    <details>
+      <summary>Workflow trace</summary>
+      <ol>{report.transitions?.map((step, index) => <li key={`${step}-${index}`}>{label(step)}</li>)}</ol>
+    </details>
     <h4>Claims and evidence</h4>
     <ul>{report.claims?.map((claim) => <li key={claim.claim_id} style={{ marginBottom: '1rem' }}>
       <strong>{claimLabels[claim.assertion_status] || 'Unsupported claim'}</strong> · {names[claim.specialist]}
@@ -233,6 +241,8 @@ function AdvisoryReport({ report }) {
       <p>AI statement: {claim.draft?.statement}</p>
       {claim.reason && <p>{label(claim.reason)}</p>}
       {claim.conflicts_with?.length > 0 && <p>Conflicts with: {claim.conflicts_with.join(', ')}</p>}
+      {claim.corroborating_claim_ids?.length > 0 && <p>Also supported by {claim.corroborating_specialists?.map((item) => names[item] || item).join(', ')}
+        {' '}({claim.corroborating_claim_ids.join(', ')}).</p>}
       <ul>{claim.draft?.evidence_refs?.map((reference) => <li key={reference}><code>{references.get(reference) || 'Source unavailable'}</code></li>)}</ul>
     </li>)}</ul>
     <h4>Limitations and unavailable evidence</h4>

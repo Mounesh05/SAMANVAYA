@@ -75,16 +75,32 @@ class DurablePRWorkflowService:
                 raise HTTPException(409, "PR scope changed during job creation")
             await self.manual.authorize_snapshot({"actor_id": scope.owner_id, "request": pinned, "snapshot": snapshot})
             await self.repository.ensure_indexes()
+            published_key = None
             async with self._admission:
-                if refresh:
-                    key = self.repository.identity(scope, snapshot.snapshot_id)
-                    if await self.repository.header(key) is not None:
-                        return self.summary(await self.get(key, current_user))
-                if await self.repository.header(key) is None:
-                    await self._enforce_quota(scope)
-                key = (await self.repository.create(pinned, snapshot, refreshed=True) if refresh
-                       else await self.repository.create(pinned, snapshot))
-            return self.summary(await self.get(key, current_user))
+                admission = await self.repository.acquire_admission(uuid4().hex)
+                if admission is None:
+                    raise HTTPException(429, "Another analysis is being prepared. Retry shortly.")
+                try:
+                    existing = await self.repository.header(key)
+                    if existing is not None:
+                        if existing["snapshot_id"] == snapshot.snapshot_id:
+                            published_key = key
+                        else:
+                            refresh = True
+                    if published_key is None and refresh:
+                        key = self.repository.identity(scope, snapshot.snapshot_id)
+                        if await self.repository.header(key) is not None:
+                            published_key = key
+                    if published_key is None:
+                        if await self.repository.header(key) is None:
+                            await self._enforce_quota(scope)
+                        if not await self.repository.owns_admission(admission):
+                            raise HTTPException(503, "Analysis admission changed. Retry shortly.")
+                        published_key = (await self.repository.create(pinned, snapshot, refreshed=True) if refresh
+                                         else await self.repository.create(pinned, snapshot))
+                finally:
+                    await self.repository.release_admission(admission)
+            return self.summary(await self.get(published_key, current_user))
 
     async def _enforce_quota(self, scope):
         """AI-02: bounded queue with per-requester and per-organisation limits."""

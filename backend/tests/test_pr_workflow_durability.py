@@ -1,17 +1,17 @@
 """Lease fencing, crash recovery and authorization of the internal durable workflow."""
 
 import asyncio
+import hashlib
 from datetime import datetime, timedelta
 
 import pytest
-from unittest.mock import AsyncMock
 from fastapi import HTTPException
 from mongomock_motor import AsyncMongoMockCollection
 from pymongo.errors import AutoReconnect
 
 import test_pr_multi_agent as workflow_tests
 from test_pr_multi_agent import add_qa, reply
-from domain.models.pr_multi_agent import PRSnapshot
+from domain.models.pr_multi_agent import ClaimDraft, SpecialistReply
 from domain.schemas.pr_workflow_api import status_projection
 from domain.services.pr_workflow_durable import DurablePRWorkflowService
 from repositories.pr_workflow_repository import PRWorkflowRepository, LeaseLost, parse
@@ -59,7 +59,52 @@ async def test_duplicate_start_races_preserve_one_immutable_snapshot(durable):
     await add_qa(db)
     again = await start(service)
     current = await service.get(again["job_id"], {"employee_id": "A"})
-    assert current["snapshot"] == original["snapshot"] and current["snapshot_id"] == original["snapshot_id"]
+    preserved = await service.get(jobs[0]["job_id"], {"employee_id": "A"})
+    assert current["job_id"] != original["job_id"]
+    assert current["snapshot_id"] != original["snapshot_id"]
+    assert current["snapshot"] != original["snapshot"]
+    assert preserved["snapshot"] == original["snapshot"] and preserved["snapshot_id"] == original["snapshot_id"]
+    assert any(row["metric"] == "ci_reported_failed_tests" for row in current["snapshot"]["observations"])
+
+
+async def test_concurrent_new_evidence_creates_a_fresh_job_instead_of_reusing_stale_identity(durable, monkeypatch):
+    db, _, manual, _, _, repo, service = durable
+    request = workflow_tests.ManualPRRequest(project_id="P1", pr_number=7)
+    old_snapshot = await manual.resolver.resolve({"employee_id": "A"}, request)
+    await add_qa(db)
+    new_snapshot = await manual.resolver.resolve({"employee_id": "A"}, request)
+    assert old_snapshot.snapshot_id != new_snapshot.snapshot_id
+
+    both_resolving = asyncio.Event()
+    first_created = asyncio.Event()
+    calls = 0
+
+    async def resolve(_user, _request):
+        nonlocal calls
+        calls += 1
+        call_index = calls
+        if call_index == 2:
+            both_resolving.set()
+        await both_resolving.wait()
+        if call_index == 1:
+            return old_snapshot
+        await first_created.wait()
+        return new_snapshot
+
+    original_create = repo.create
+
+    async def create(*args, **kwargs):
+        key = await original_create(*args, **kwargs)
+        first_created.set()
+        return key
+
+    monkeypatch.setattr(manual.resolver, "resolve", resolve)
+    monkeypatch.setattr(repo, "create", create)
+    jobs = await asyncio.gather(start(service), start(service))
+
+    assert {job["snapshot_id"] for job in jobs} == {old_snapshot.snapshot_id, new_snapshot.snapshot_id}
+    assert len({job["job_id"] for job in jobs}) == 2
+    assert await repo.collection.count_documents({"schema_version": "pr-workflow-job-v1"}) == 2
 
 
 async def test_atomic_claim_race_and_monotonic_generation(durable):
@@ -82,7 +127,7 @@ async def test_real_graph_persists_versioned_final_report_and_is_idempotent(dura
     job = await start(service)
     await service.execute(job["job_id"])
     stored = await service.get(job["job_id"], {"employee_id": "A"})
-    assert stored["status"] == "FINALIZED" and stored["analysis_status"] == "COLLABORATIVE_ADVISORY"
+    assert stored["status"] == "FINALIZED" and stored["analysis_status"] == "PARTIAL_COLLABORATIVE_ADVISORY"
     assert stored["schema_version"] == "pr-workflow-job-v1"
     assert stored["checkpoint"]["schema_version"] == "pr-workflow-checkpoint-v1"
     assert len(stored["step_results"]) == 2
@@ -96,6 +141,75 @@ async def test_real_graph_persists_versioned_final_report_and_is_idempotent(dura
     await service.execute(job["job_id"])
     assert len(calls) == 2 and (await service.get(job["job_id"], {"employee_id": "A"}))["report"] == report
     assert await db.ai_runs.count_documents({}) == 0
+
+
+async def test_changed_ci_submission_marks_published_advisory_stale(durable):
+    db, _, manual, _, _, _, service = durable
+    await add_qa(db)
+
+    async def review(view):
+        await db.test_runs.update_one({"id": "d" * 64}, {"$set": {"tests_passed": 7, "tests_failed": 3}})
+        return reply(view)
+
+    manual.qa_specialist = review
+    job = await start(service)
+    await service.execute(job["job_id"])
+    row = await service.get(job["job_id"], {"employee_id": "A"})
+    assert row["status"] == "FINALIZED"
+    assert row["analysis_status"] == "STALE_ADVISORY"
+    assert "SPECIALIST_EVIDENCE_CHANGED" in row["report"]["limitations"]
+
+
+async def test_security_specialist_is_gated_by_verified_findings_and_receives_claim_handoff(durable, monkeypatch):
+    db, _, manual, _, _, _, service = durable
+    await add_qa(db)
+    source_hash = hashlib.sha256(workflow_tests.SOURCE).hexdigest()
+    await db.code_quality_runs.insert_one({
+        "run_id": "quality-security-fixture", "repository_id": "P1", "commit_sha": "a" * 40,
+        "status": "completed", "tools_executed": ["bandit"],
+        "execution_provenance": {"method": "quality-snapshot-v1", "organization_id": "O1",
+            "repository": "owner/repo", "source_hashes": {"module.py": source_hash}},
+    })
+    finding = {
+        "run_id": "quality-security-fixture", "repository_id": "P1", "file_path": "module.py",
+        "line_number": 1, "source_tool": "bandit", "rule_id": "B101", "category": "security",
+        "message": "Synthetic security finding for workflow test",
+    }
+    await db.code_quality_findings.insert_many([finding, dict(finding)])
+
+    async def code_review(view):
+        ci = next(ref for ref in view.references if ref.kind == "CI_SUBMISSION")
+        source = next(ref for ref in view.references if ref.kind == "STATIC_SOURCE")
+        return SpecialistReply(summary="Code review includes scoped CI and source claims.", claims=(
+            ClaimDraft(kind="INTERPRETATION", statement="CI status claim.", topic="ci_status",
+                       evidence_refs=(ci.evidence_id,)),
+            ClaimDraft(kind="INTERPRETATION", statement="Source review claim.", topic="source_review",
+                       evidence_refs=(source.evidence_id,)),
+        ))
+
+    manual.code_specialist = code_review
+
+    async def review(view):
+        assert view.specialist == "security_analysis"
+        assert [row.specialist for row in view.prior_outcomes] == ["code_analysis"]
+        assert [claim.statement for claim in view.prior_outcomes[0].claims] == ["Source review claim."]
+        finding = next(row for row in view.observations if row.metric == "security_verified_finding")
+        return SpecialistReply(summary="Reviewed the verified security finding.", claims=(ClaimDraft(
+            kind="OBSERVATION", statement="A deterministic security finding is recorded.",
+            topic="verified_security_finding", evidence_refs=(finding.evidence_id,),
+            observation_id=finding.observation_id, asserted_value=finding.value),))
+
+    from agents import pr_multi_agent
+    monkeypatch.setattr(pr_multi_agent, "_model_reply", review)
+    job = await start(service)
+    await service.execute(job["job_id"])
+    row = await service.get(job["job_id"], {"employee_id": "A"})
+    assert row["status"] == "FINALIZED", row.get("last_error")
+    security = next(outcome for outcome in row["report"]["outcomes"] if outcome["specialist"] == "security_analysis")
+    assert security["status"] == "SUCCEEDED"
+    assert security["consumed_claim_ids"] == ["code_analysis-2"]
+    assert any(claim["specialist"] == "security_analysis" and claim["assertion_status"] == "SUPPORTED"
+               for claim in row["report"]["claims"])
 
 
 @pytest.mark.parametrize("artifact_commit", ["a" * 40, "b" * 40])
@@ -137,81 +251,22 @@ async def test_cicd_specialist_requires_exact_artifact_and_persists_its_handoff(
         assert len(row["step_results"]) == 2
 
 
-async def seed_algorithm_evidence(db, scope, org):
-    binding = {"contract_id": "F", "payload_fingerprint": "c" * 64}
-    await db.algorithm_function_contracts.insert_one({
-        **binding, "project_id": "P1", "organization_id": "O1", "status": "APPROVED",
-        "automatic_scope": {"repository": "owner/repo"},
-    })
-    await db.pull_requests.insert_one({"id": "PR", "project_id": "P1", "head_sha": scope.head_sha,
-                                       "algorithm_intelligence_run_id": "PRI-test"})
-    await db.code_quality_runs.insert_one({
-        "project_id": "P1", "organization_id": "O1", "repository": "owner/repo", "pr_number": 7,
-        "head_sha": scope.head_sha, "base_sha": scope.base_sha, "pr_id": "PR", "run_id": "PRI-test",
-        "status": "completed", "kind": "pr_algorithm_intelligence", "approved_contracts": [binding],
-        "functions": [{"comparison_status": "completed", "benchmark_run_id": "ALG-test"}],
-    })
-    revision = "DEC-" + "a" * 32
-    child = db.algorithm_benchmark_runs
-    await child.insert_one({
-        "run_id": "ALG-test", "project_id": "P1", "status": "completed",
-        "pr_automation": {"run_id": "PRI-test", "pr_id": "PR", "repository": "owner/repo",
-                          "base_sha": scope.base_sha, "head_sha": scope.head_sha},
-        "behavioral_compatibility": {
-            "phase1_eligible": True, "status": "COMPATIBLE_WITHIN_TESTED_CONTRACT",
-            "contract_resolution": {"status": "APPROVED", "contract_ids": ["F"], "fingerprint": binding["payload_fingerprint"]},
-        },
-        "decision": {"revision_id": revision, "provenance": {"organization_id": org}},
-    })
-    return revision, child
-
-
-async def test_algorithm_stage_requires_current_approved_child_for_exact_pr(durable):
-    db, api, manual, _, _, _, _ = durable
-    api.client.get_pull_request.return_value["state"] = "open"
-    snapshot = await manual.resolver.resolve(
-        {"employee_id": "A"}, workflow_tests.ManualPRRequest(project_id="P1", pr_number=7))
-    scope = snapshot.scope
-    revision, child = await seed_algorithm_evidence(db, scope, "O2")
-    assert await manual.resolver.algorithm_facts(scope) is None
-    await child.update_one({"run_id": "ALG-test"}, {"$set": {"decision.provenance.organization_id": "O1"}})
-    _, facts = await manual.resolver.algorithm_facts(scope)
-    assert facts["algorithm_verified_decision"] == revision
-    await db.algorithm_function_contracts.update_one({"contract_id": "F"}, {"$set": {"status": "REVOKED"}})
-    assert await manual.resolver.algorithm_facts(scope) is None
-
-
-async def test_new_specialist_evidence_at_same_revision_creates_one_new_job(durable, monkeypatch):
-    _, _, manual, _, _, repo, service = durable
-    initial = await start(service)
-    stored = await repo.collection.find_one({"_id": initial["job_id"]})
-    assert "algorithm_analysis" not in parse(PRSnapshot, stored["snapshot"]).stages()
-    monkeypatch.setattr(manual.resolver, "algorithm_facts", AsyncMock(return_value=(
-        "PRI-controlled/ALG-controlled", {"algorithm_verified_decision": "DEC-" + "a" * 32},
-    )))
-    starts = await asyncio.gather(*(start(service) for _ in range(4)))
-    assert len({item["job_id"] for item in starts}) == 1
-    assert starts[0]["job_id"] != initial["job_id"]
-    assert await repo.collection.count_documents({}) == 2
-    assert await repo.collection.find_one({"_id": initial["job_id"]}) == stored
-    refreshed = await service.get(starts[0]["job_id"], {"employee_id": "A"})
-    assert "algorithm_analysis" in parse(PRSnapshot, refreshed["snapshot"]).stages()
-
-
 @pytest.mark.parametrize("release_changes", [False, True])
-async def test_verified_algorithm_and_release_stages_are_scoped_and_fenced(durable, monkeypatch, release_changes):
+async def test_verified_release_stage_is_scoped_and_fenced(durable, monkeypatch, release_changes):
     from agents import pr_multi_agent
     from domain.models.pr_multi_agent import SpecialistReply
 
     _, _, manual, calls, _, _, service = durable
-    revision = "DEC-" + "a" * 32
-    monkeypatch.setattr(manual.resolver, "algorithm_facts", AsyncMock(
-        return_value=("PRI-verified/ALG-verified", {"algorithm_verified_decision": revision})))
     original = ("RL-verified/1", {"release_manifest_digest": "d" * 64, "release_review_state": "on_hold"})
     updated = ("RL-verified/2", {"release_manifest_digest": "f" * 64, "release_review_state": "draft"})
-    monkeypatch.setattr(manual.resolver, "release_facts", AsyncMock(side_effect=[
-        original, original, updated if release_changes else original, original, updated,
-    ]))
+    count = 0
+
+    async def release_facts(_scope):
+        nonlocal count
+        count += 1
+        return updated if release_changes and count >= 3 else original
+
+    monkeypatch.setattr(manual.resolver, "release_facts", release_facts)
 
     def grounded(observation):
         return SpecialistReply.model_validate({"summary": "Observed fact from the pinned record", "claims": [{
@@ -222,37 +277,23 @@ async def test_verified_algorithm_and_release_stages_are_scoped_and_fenced(durab
 
     async def review(view):
         calls.append(view)
-        kind = "ALGORITHM_DECISION" if view.specialist == "algorithm_analysis" else "RELEASE_REVISION"
-        assert {ref.kind for ref in view.references} == {kind}
+        assert view.specialist == "devops_analysis"
+        assert {ref.kind for ref in view.references} == {"RELEASE_REVISION"}
         return grounded(view.observations[0])
 
-    async def qa(view):
-        calls.append(view)
-        assert [item.specialist for item in view.prior_outcomes] == ["code_analysis", "algorithm_analysis"]
-        return grounded(next(row for row in view.observations if row.metric == "algorithm_verified_decision"))
-
     monkeypatch.setattr(pr_multi_agent, "_model_reply", review)
-    manual.qa_specialist = qa
     job = await start(service)
     await service.execute(job["job_id"])
     row = await service.get(job["job_id"], {"employee_id": "A"})
-    names = ["code_analysis", "algorithm_analysis", "qa_analysis", "devops_analysis"]
-    assert [view.specialist for view in calls] == names
+    names = ["code_analysis", "qa_analysis", "devops_analysis"]
+    assert [view.specialist for view in calls] == ["code_analysis", "devops_analysis"]
     assert [item.specialist for item in status_projection(row).specialists] == names
     report = row["report"]
-    assert report["collaboration"] == "MULTI_SPECIALIST"
+    assert report["collaboration"] == "TWO_SPECIALIST"
     assert report["authoritative_score"] is None
     assert (report["status"] == "STALE_ADVISORY") is release_changes
-    db, *_ = durable
-    await db.pull_requests.insert_one({"project_id": "P1", "org_id": "O1", "repo_id": "owner/repo",
-                                       "pr_number": 7, "head_sha": "a" * 40})
-    request = workflow_tests.ManualPRRequest(project_id="P1", pr_number=7, expected_head_sha="a" * 40)
-    current = await service.lookup_report(request, "owner/repo", {"employee_id": "A"})
-    assert (current is None) is release_changes
-    if not release_changes:
-        assert await service.lookup_report(request, "owner/repo", {"employee_id": "A"}) is None
-        historical = await service.get(job["job_id"], {"employee_id": "A"})
-        assert historical["report"] == report
+    assert "PHASE2_ALGORITHM_INTERFACE_UNAVAILABLE" in report["limitations"]
+    assert not any(outcome["specialist"] == "algorithm_analysis" for outcome in report["outcomes"])
 
 
 async def test_restart_resumes_committed_code_step_without_reexecution(durable):

@@ -166,7 +166,7 @@ async def test_actual_ollama_durable_graph_with_verified_ci(real, monkeypatch):
 
 
 @pytest.mark.skipif(not os.getenv("SAMANVAYA_PR_LIVE_MODEL"), reason="Opt-in live model with controlled evidence")
-async def test_actual_ollama_durable_graph_all_five(real, monkeypatch):
+async def test_actual_ollama_durable_graph_with_release_evidence(real, monkeypatch):
     from time import perf_counter
     from unittest.mock import AsyncMock
 
@@ -174,8 +174,6 @@ async def test_actual_ollama_durable_graph_all_five(real, monkeypatch):
     from api.routes import releases as release_routes
     from core.config import settings
     from domain.services import release_management
-    from test_pr_workflow_durability import seed_algorithm_evidence
-
     db, manual, _, _, service, _ = real
     manual.model_name = os.environ["SAMANVAYA_PR_LIVE_MODEL"]
     monkeypatch.setattr(settings, "OLLAMA_MODEL", manual.model_name)
@@ -185,8 +183,6 @@ async def test_actual_ollama_durable_graph_all_five(real, monkeypatch):
     request = workflow_tests.ManualPRRequest(project_id="P1", pr_number=7)
     manual.resolver.api.client.get_pull_request.return_value["state"] = "open"
     scope = (await manual.resolver.resolve({"employee_id": "A"}, request)).scope
-    await seed_algorithm_evidence(db, scope, "O1")
-    assert await manual.resolver.algorithm_facts(scope)
     await add_qa(db, organization_id="O1", artifact_provenance={
         "repository": "owner/repo", "commit_sha": scope.head_sha, "revision_kind": "pr_head",
         "workflow_run_id": 123, "run_attempt": 1, "artifact_id": 456, "artifact_sha256": "c" * 64,
@@ -217,7 +213,7 @@ async def test_actual_ollama_durable_graph_all_five(real, monkeypatch):
     assert row["status"] == "FINALIZED"
     outcomes = row["report"]["outcomes"]
     assert [item["specialist"] for item in outcomes] == [
-        "code_analysis", "algorithm_analysis", "qa_analysis", "cicd_analysis", "devops_analysis"]
+        "code_analysis", "qa_analysis", "cicd_analysis", "devops_analysis"]
     assert all(item["status"] == "SUCCEEDED" for item in outcomes)
     assert row["report"]["collaboration"] == "MULTI_SPECIALIST"
 

@@ -4,6 +4,7 @@ import base64
 import hashlib
 import json
 import math
+import os
 from collections import Counter
 from pathlib import Path
 
@@ -12,7 +13,7 @@ from domain.models.pr_multi_agent import ClaimDraft, PRSnapshot, SpecialistView
 ROOT = Path(__file__).resolve().parents[2]
 CORPUS = Path(__file__).parent / "fixtures/pr_multi_agent_evaluation_v1.json"
 PROTOCOL = ROOT / "ci/evaluation/pr-multi-agent-v1-protocol.txt"
-RESULT = PROTOCOL.with_name("pr-multi-agent-v1-results.json")
+RESULT = Path(os.getenv("SAMANVAYA_PR_EVALUATION_RESULT", str(PROTOCOL.with_name("pr-multi-agent-v1-results.json"))))
 CASES = json.loads(CORPUS.read_text(encoding="utf-8"))["cases"]
 
 

@@ -6,6 +6,7 @@ requester (limit 3) all passed the count and six jobs were queued.
 """
 
 import asyncio
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -56,7 +57,8 @@ def service(db):
     resolver = SimpleNamespace(authorize=AsyncMock(return_value=({"owner_id": "E5", "organization_id": "ORG-A"}, "o", "r")),
                                resolve=resolve, api=SimpleNamespace(client=SimpleNamespace(get_pull_request=get_pr)))
     manual = SimpleNamespace(check_enabled=lambda: None, resolver=resolver, authorize_snapshot=AsyncMock())
-    instance = DurablePRWorkflowService(manual=manual, repository=Repository(db.pr_multi_agent_jobs))
+    instance = DurablePRWorkflowService(manual=manual, repository=Repository(
+        db.pr_multi_agent_jobs, clock=lambda: datetime(2026, 11, 13, tzinfo=timezone.utc)))
     instance.get = AsyncMock(side_effect=lambda key, user: {"job_id": key, "status": "PENDING", "snapshot_id": "s"})
     return instance
 
@@ -69,6 +71,18 @@ async def test_simultaneous_starts_cannot_exceed_the_requester_quota(mock_db):
     assert await mock_db.pr_multi_agent_jobs.count_documents({}) == settings.PR_WORKFLOW_MAX_ACTIVE_PER_ACTOR
     assert len(rejected) == 6 - settings.PR_WORKFLOW_MAX_ACTIVE_PER_ACTOR
     assert {r.status_code for r in rejected} == {429}
+
+
+async def test_quota_is_atomic_across_service_instances(mock_db):
+    workflows = [service(mock_db) for _ in range(6)]
+    results = await asyncio.gather(*(
+        workflows[n % len(workflows)].start({"project_id": "P1", "pr_number": n + 1}, {"employee_id": "E5"})
+        for n in range(6)
+    ), return_exceptions=True)
+    rejected = [result for result in results if isinstance(result, HTTPException)]
+    assert await mock_db.pr_multi_agent_jobs.count_documents({}) == settings.PR_WORKFLOW_MAX_ACTIVE_PER_ACTOR
+    assert len(rejected) == 6 - settings.PR_WORKFLOW_MAX_ACTIVE_PER_ACTOR
+    assert {result.status_code for result in rejected} == {429}
 
 
 async def test_sequential_starts_within_quota_are_admitted(mock_db):

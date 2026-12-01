@@ -118,6 +118,24 @@ describe('manual PR advisory panel', () => {
     expect(screen.getByText('QA contribution')).toBeVisible();
   });
 
+  it('shows claim-level handoffs, corroboration and workflow trace', async () => {
+    ready({ ...partial, status: 'COLLABORATIVE_ADVISORY', collaboration: 'TWO_SPECIALIST',
+      transitions: ['resolve_evidence', 'code_analysis', 'security_analysis', 'reconcile', 'finalize'],
+      outcomes: [{ specialist: 'code_analysis', status: 'SUCCEEDED', summary: 'Code review' },
+        { specialist: 'security_analysis', status: 'SUCCEEDED', summary: 'Security review',
+          consumed_claim_ids: ['code_analysis-1'], model: 'local-model', latency_ms: 42 }],
+      claims: [{ ...partial.claims[0], corroborating_claim_ids: ['security_analysis-1'],
+        corroborating_specialists: ['security_analysis'] }] });
+    renderWithProviders(<ManualPRAnalysisPanel />);
+    await submit();
+    expect(await screen.findByText('Security contribution — succeeded')).toBeVisible();
+    expect(screen.getByText(/Consumed prior claims: code_analysis-1/)).toBeVisible();
+    expect(screen.getByText(/Model: local-model · 42 ms/)).toBeVisible();
+    expect(screen.getByText(/Also supported by Security/)).toBeVisible();
+    fireEvent.click(screen.getByText('Workflow trace'));
+    expect(screen.getByText('security analysis')).toBeVisible();
+  });
+
   it('shows retry exhaustion without attempting to fetch a nonexistent report', async () => {
     prWorkflowsApi.status.mockResolvedValue({ ...pending, status: 'FAILED', failure_reason: 'RETRY_EXHAUSTED' });
     renderWithProviders(<ManualPRAnalysisPanel />);
