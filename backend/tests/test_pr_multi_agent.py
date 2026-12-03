@@ -260,6 +260,26 @@ async def test_downstream_output_uses_upstream_claim_and_records_lineage(setup):
     assert first.outcomes[1].latency_ms is not None
 
 
+@pytest.mark.parametrize("invalid", ["foreign_reference", "wrong_value"])
+async def test_qa_receives_only_assessed_claims_with_valid_scope(setup, invalid):
+    db, _, service, calls = setup
+    await add_qa(db)
+
+    async def code(view):
+        result = reply(view, refs=("0" * 64,)) if invalid == "foreign_reference" else reply(view, value=800)
+        valid = reply(view).claims[0]
+        return result.model_copy(update={"claims": (*result.claims, valid)})
+
+    service.code_specialist = code
+    report = await run(service)
+    qa = calls[0]
+    assert len(qa.prior_outcomes[0].claims) == 1
+    assert [claim.claim_id for claim in qa.handoff_claims] == ["code_analysis-2"]
+    assert qa.handoff_claims[0].assertion_status == "SUPPORTED"
+    assert report.outcomes[1].consumed_claim_ids == ("code_analysis-2",)
+    assert report.claims[0].assertion_status in {"UNSUPPORTED", "CONFLICTING"}
+
+
 async def test_identical_supported_facts_are_consolidated_with_provenance(setup):
     db, _, service, _ = setup
     await add_qa(db)

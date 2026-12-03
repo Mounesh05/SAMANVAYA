@@ -137,6 +137,21 @@ class DurablePRWorkflowService:
         await self.authorize_header(header, current_user)
         return {key: value for key, value in row.items() if key != "_id"}
 
+    async def report_currentness(self, row):
+        report = row.get("report")
+        if report is None:
+            return None
+        if report["status"] == "STALE_ADVISORY":
+            return "HISTORICAL"
+        snapshot = parse(PRSnapshot, row["snapshot"])
+        state = {"actor_id": snapshot.scope.owner_id, "request": parse(ManualPRRequest, row["request"]),
+                 "snapshot": snapshot}
+        current = await self.manual.authorize_snapshot(state, check_revision=True)
+        if current:
+            current = await self.manual.resolver.workflow_evidence_current(snapshot)
+        await self.manual.authorize_snapshot(state)
+        return "CURRENT" if current else "HISTORICAL"
+
     async def lookup_report(self, request, repository, user):
         self.manual.check_enabled()
         access, owner, name = await self.manual.resolver.authorize(user, request)
@@ -147,7 +162,7 @@ class DurablePRWorkflowService:
         prs = await col("pull_requests").find({
             **project, "repo_id": {"$regex": "^" + re.escape(linked) + "$", "$options": "i", "$not": {"$type": "array"}},
             "pr_number": {"$eq": request.pr_number, "$not": {"$type": "array"}},
-        }, {"head_sha": 1}).limit(2).to_list(2)
+        }, {"head_sha": 1, "base_sha": 1}).limit(2).to_list(2)
         if len(prs) != 1 or prs[0].get("head_sha") != request.expected_head_sha:
             raise HTTPException(409, "The synchronized PR head changed or is ambiguous. Refresh the task evidence.")
         identities = await self.repository.collection.find({
@@ -163,9 +178,10 @@ class DurablePRWorkflowService:
             # Reuse the private job read, including current permissions and immutable report validation.
             row = await self.get(item["_id"], user)
             report = row.get("report")
-            if report and report["status"] != "STALE_ADVISORY" and await self.manual.resolver.workflow_evidence_current(
-                parse(PRSnapshot, row["snapshot"])
-            ):
+            base_sha = prs[0].get("base_sha")
+            if (report and report["status"] != "STALE_ADVISORY"
+                    and (base_sha is None or row["scope"]["base_sha"] == base_sha)
+                    and await self.manual.resolver.workflow_evidence_current(parse(PRSnapshot, row["snapshot"]))):
                 return report
         return None
 

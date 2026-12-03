@@ -66,9 +66,12 @@ async def project_choices(user: dict = Depends(get_current_user)):
 
 
 @router.get("/jobs/{job_id}", response_model=ManualWorkflowStatus)
-async def job_status(job_id: JobID, request: Request, user: dict = Depends(get_current_user)):
+async def job_status(job_id: JobID, request: Request, response: Response, user: dict = Depends(get_current_user)):
     async with available_storage():
-        return status_projection(await runtime(request).service.get(job_id, user))
+        response.headers["Cache-Control"] = "no-store"
+        service = runtime(request).service
+        row = await service.get(job_id, user)
+        return status_projection(row, report_currentness=await service.report_currentness(row))
 
 
 @router.post("/jobs/{job_id}/cancel", response_model=ManualWorkflowStatus)
@@ -79,9 +82,13 @@ async def cancel_job(job_id: JobID, request: Request, user: dict = Depends(get_c
 
 
 @router.get("/jobs/{job_id}/report", response_model=DurablePRReport)
-async def advisory_report(job_id: JobID, request: Request, user: dict = Depends(get_current_user)):
+async def advisory_report(job_id: JobID, request: Request, response: Response, user: dict = Depends(get_current_user)):
     async with available_storage():
-        row = await runtime(request).service.get(job_id, user)
-        if "report" not in row:
+        service = runtime(request).service
+        row = await service.get(job_id, user)
+        currentness = await service.report_currentness(row)
+        if currentness is None:
             raise HTTPException(409, "The advisory report is not available yet")
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-PR-Advisory-Currentness"] = currentness
         return parse(DurablePRReport, row["report"])

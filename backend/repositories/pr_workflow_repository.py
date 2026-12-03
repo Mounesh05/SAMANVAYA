@@ -128,18 +128,23 @@ class PRWorkflowRepository:
 
     async def acquire_admission(self, token, timeout=5):
         deadline = time.monotonic() + timeout
-        query = {"_id": ADMISSION_LOCK_ID, "$or": [
-            {"$expr": {"$lte": ["$expires_at", self.now()]}}, {"token": token}]}
-        update = [{"$set": {"token": {"$literal": token},
-            "generation": {"$add": [{"$ifNull": ["$generation", 0]}, 1]},
-            "expires_at": self.later(ADMISSION_LOCK_SECONDS)}}]
+        # MongoDB forbids $expr in upsert queries. Apply the server-clock check in the update.
+        can_claim = {"$or": [
+            {"$lte": [{"$ifNull": ["$expires_at", datetime(1970, 1, 1, tzinfo=timezone.utc)]}, self.now()]},
+            {"$eq": ["$token", {"$literal": token}]},
+        ]}
+        values = {"token": {"$literal": token},
+                  "generation": {"$add": [{"$ifNull": ["$generation", 0]}, 1]},
+                  "expires_at": self.later(ADMISSION_LOCK_SECONDS)}
+        update = [{"$set": {field: {"$cond": [can_claim, value, f"${field}"]}
+                            for field, value in values.items()}}]
         while True:
             try:
                 row = await self.collection.find_one_and_update(
-                    query, update, upsert=True, return_document=ReturnDocument.AFTER)
+                    {"_id": ADMISSION_LOCK_ID}, update, upsert=True, return_document=ReturnDocument.AFTER)
             except DuplicateKeyError:
                 row = None
-            if row is not None:
+            if row is not None and row.get("token") == token:
                 return AdmissionLease(token, row["generation"])
             if time.monotonic() >= deadline:
                 return None

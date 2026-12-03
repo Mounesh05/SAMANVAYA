@@ -20,9 +20,9 @@ const partial = { schema_version: 'pr-multi-agent-report-v2', status: 'PARTIAL_S
   snapshot: { references: [{ evidence_id: 'e1', source_reference: 'github://owner/repo/module.py@revision' }] },
   limitations: ['STRUCTURAL_FACTS_DO_NOT_PROVE_CORRECTNESS'] };
 
-function ready(report = partial) {
+function ready(report = partial, currentness = 'CURRENT') {
   prWorkflowsApi.status.mockResolvedValue({ ...pending, status: 'FINALIZED', report_available: true,
-    analysis_status: report.status, specialists: report.outcomes });
+    analysis_status: report.status, report_currentness: currentness, specialists: report.outcomes });
   prWorkflowsApi.report.mockResolvedValue(report);
 }
 
@@ -100,6 +100,14 @@ describe('manual PR advisory panel', () => {
     expect(within(screen.getByRole('region', { name: 'AI-assisted advisory report' })).getByText(/No matching QA evidence/)).toBeVisible();
     expect(screen.getByText('github://owner/repo/module.py@revision')).toBeVisible();
     expect(screen.queryByText('Collaborative advisory report')).not.toBeInTheDocument();
+  });
+
+  it('labels historical reports while keeping their findings accessible', async () => {
+    ready(partial, 'HISTORICAL');
+    renderWithProviders(<ManualPRAnalysisPanel />);
+    await submit();
+    expect(await screen.findByText(/Historical advisory/)).toBeVisible();
+    expect(screen.getByText('module.py: function_count = 1')).toBeVisible();
   });
 
   it('shows two contributions, proposals, conflicts and safe plain-text claims', async () => {

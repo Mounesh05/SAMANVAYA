@@ -144,16 +144,6 @@ class AgentOutcome(Contract):
     method: Literal["pr-specialist-v1"] = "pr-specialist-v1"
 
 
-class SpecialistView(Contract):
-    specialist: Specialist
-    snapshot_id: Digest
-    scope: PRScope
-    references: tuple[EvidenceReference, ...]
-    observations: tuple[Observation, ...]
-    prior_outcomes: tuple[AgentOutcome, ...] = ()
-    handoff_authority: Literal["ADVISORY_NOT_INDEPENDENT_EVIDENCE"] = "ADVISORY_NOT_INDEPENDENT_EVIDENCE"
-
-
 class AssessedClaim(Contract):
     claim_id: Label
     specialist: Specialist
@@ -165,6 +155,17 @@ class AssessedClaim(Contract):
     conflicts_with: tuple[Label, ...] = ()
     corroborating_claim_ids: tuple[Label, ...] = ()
     corroborating_specialists: tuple[Specialist, ...] = ()
+
+
+class SpecialistView(Contract):
+    specialist: Specialist
+    snapshot_id: Digest
+    scope: PRScope
+    references: tuple[EvidenceReference, ...]
+    observations: tuple[Observation, ...]
+    prior_outcomes: tuple[AgentOutcome, ...] = ()
+    handoff_claims: tuple[AssessedClaim, ...] = ()
+    handoff_authority: Literal["ADVISORY_NOT_INDEPENDENT_EVIDENCE"] = "ADVISORY_NOT_INDEPENDENT_EVIDENCE"
 
 
 class PRAnalysisContent(Contract):

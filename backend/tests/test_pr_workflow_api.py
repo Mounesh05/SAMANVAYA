@@ -108,6 +108,8 @@ async def test_exact_advisory_lookup_is_owner_scoped_and_never_starts_a_job(endp
     await db.users.update_one({"employee_id": "B"}, {"$set": {"role": "DEVELOPER"}})
     assert (await client.get(path, params=params)).status_code == 403
     actor["employee_id"] = "A"
+    await db.pull_requests.update_one({"id": "pr7"}, {"$set": {"base_sha": "e" * 40}})
+    assert (await client.get(path, params=params)).json() is None
     await db.pull_requests.update_one({"id": "pr7"}, {"$set": {"head_sha": "f" * 40}})
     assert (await client.get(path, params=params)).status_code == 409
     assert api.client.get_pull_request.call_count == calls
@@ -187,9 +189,15 @@ async def test_historical_report_access_does_not_rewrite_the_original_revision(e
     client, durable, _, _, _ = endpoint
     key = (await start(client)).json()["job_id"]
     await durable[-1].execute(key)
-    before = (await client.get(ROOT + f"/jobs/{key}/report")).json()
+    before = await client.get(ROOT + f"/jobs/{key}/report")
+    assert before.headers["X-PR-Advisory-Currentness"] == "CURRENT"
     durable[1].client.get_pull_request.return_value["head"]["sha"] = "f" * 40
-    assert (await client.get(ROOT + f"/jobs/{key}/report")).json() == before
+    after = await client.get(ROOT + f"/jobs/{key}/report")
+    assert after.json() == before.json()
+    assert after.headers["X-PR-Advisory-Currentness"] == "HISTORICAL"
+    assert after.headers["Cache-Control"] == "no-store"
+    status = await client.get(ROOT + f"/jobs/{key}")
+    assert status.json()["report_currentness"] == "HISTORICAL"
 
 
 async def test_runtime_is_single_owned_worker_and_recovers_pending_jobs(durable, monkeypatch):

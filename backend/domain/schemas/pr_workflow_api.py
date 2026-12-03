@@ -43,12 +43,13 @@ class ManualWorkflowStatus(Contract):
     status: JobState
     analysis_status: ReportStatus | None = None
     report_available: bool
+    report_currentness: Literal["CURRENT", "HISTORICAL"] | None = None
     specialists: tuple[SpecialistProgress, ...]
     failure_reason: Label | None = None
     limitations: tuple[Text, ...]
 
 
-def status_projection(row):
+def status_projection(row, *, report_currentness=None):
     outcomes = row["checkpoint"]["outcomes"]
     progress = []
     names = applicable_stages({item["metric"] for item in row["snapshot"].get("observations", ())})
@@ -69,5 +70,5 @@ def status_projection(row):
     return ManualWorkflowStatus(job_id=row["job_id"], project_id=scope["project_id"], repository=scope["repository"],
         pr_number=scope["pr_number"], head_sha=scope["head_sha"], base_sha=scope["base_sha"], snapshot_id=row["snapshot_id"],
         status=row["status"], analysis_status=row.get("analysis_status"), report_available="report" in row,
-        specialists=tuple(progress), failure_reason=(row.get("last_error") or {}).get("code"),
+        report_currentness=report_currentness, specialists=tuple(progress), failure_reason=(row.get("last_error") or {}).get("code"),
         limitations=tuple(row["snapshot"]["limitations"]))

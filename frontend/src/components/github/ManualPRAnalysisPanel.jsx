@@ -210,6 +210,9 @@ function AnalysisForm({ user }) {
       {data.limitations?.length > 0 && <ul>{data.limitations.map((item) => <li key={item}>{label(item)}</li>)}</ul>}
     </section>}
     {data?.report_available && report.isPending && <p role="status">Loading advisory report…</p>}
+    {analysis && data?.report_currentness === 'HISTORICAL' && (
+      <p role="status">Historical advisory. The PR revision or its evidence has changed.</p>
+    )}
     {analysis && <AdvisoryReport report={analysis} />}
   </Card>;
 }
