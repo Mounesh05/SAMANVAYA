@@ -14,6 +14,7 @@ from domain.services.algorithm_benchmark_service import AlgorithmBenchmarkServic
 from repositories.project_repository import ProjectRepository
 from intelligence.algorithms.runner import BenchmarkFailure, BenchmarkUnavailable
 from intelligence.algorithms.structure import analyze_python
+from intelligence.analyzers.common.secrets_scanner import first_secret
 from domain.schemas.behavioral_compatibility import ContractProposal, ContractApproval, BehavioralComparisonRequest
 from domain.services.function_contract_service import FunctionContractService
 from domain.services.behavioral_compatibility_service import BehavioralCompatibilityService
@@ -131,14 +132,25 @@ async def inspect_structure(body: StructureRequest, user: dict = Depends(enginee
             "execution_performed": False, "environment": report["environment"]}
 
 
+def reject_credentials(candidates):
+    """Submitted source is stored verbatim for the worker, so refuse it before storage if it holds a credential."""
+    for candidate in candidates:
+        found = first_secret(candidate.get("source") or "")
+        if found:
+            raise HTTPException(status_code=422, detail=f"Candidate '{candidate.get('name')}' source appears to contain a "
+                                f"credential ({found}). Remove it and submit again; nothing was stored.")
+
+
 @router.post("/runs", status_code=202)
 async def start_run(body: BenchmarkRequest, background_tasks: BackgroundTasks,
                     user: dict = Depends(engineering_user)):
     await project_access(user, body.project_id)
     if not settings.ALGORITHM_BENCHMARK_ENABLED:
         raise HTTPException(status_code=503, detail="Algorithm benchmarks are disabled by the administrator")
+    request = body.model_dump()
+    reject_credentials(request["candidates"])
     try:
-        result = await service.create(body.model_dump(), user)
+        result = await service.create(request, user)
     except BenchmarkBusy as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
@@ -284,6 +296,7 @@ async def approve_contract(contract_id: str, body: ContractApproval, user: dict 
 async def start_compatibility(body: BehavioralComparisonRequest, background_tasks: BackgroundTasks,
                               user: dict = Depends(engineering_user)):
     await project_access(user, body.project_id)
+    reject_credentials([body.previous.model_dump(), body.current.model_dump()])
     try:
         # Missing/proposed/conflicting contracts can be reported without executing
         # code, even when benchmarking is disabled.

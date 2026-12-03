@@ -7,6 +7,7 @@ record. Neither step executes the analysed source.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import subprocess
@@ -17,6 +18,18 @@ from .lower_python import lower_module as lower_python
 from .report import analyze, unknown_record
 
 _NODE_LOWERING = Path(__file__).resolve().parents[3] / "benchmark_worker" / "semantic_ir.cjs"
+
+
+def _engine_fingerprint():
+    """Hash of the engine's own source: results from an older engine are never reused for a PR revision."""
+    digest = hashlib.sha256()
+    for path in sorted(Path(__file__).parent.glob("*.py")) + [_NODE_LOWERING]:
+        text = path.read_bytes().replace(b"\r\n", b"\n")  # same fingerprint on Windows and Linux checkouts
+        digest.update(path.name.encode() + b"\0" + text + b"\0")
+    return digest.hexdigest()[:16]
+
+
+ENGINE_FINGERPRINT = _engine_fingerprint()
 
 
 def lower(source: str, path: str, language: str) -> dict:
@@ -49,4 +62,4 @@ def function_cost(module, language, function):
         return unknown_record(language, "The semantic analysis could not establish a bound.")
 
 
-__all__ = ["IR_VERSION", "IRValidationError", "analyze", "lower", "lower_python", "unknown_record", "validate_module"]
+__all__ = ["ENGINE_FINGERPRINT", "IR_VERSION", "IRValidationError", "analyze", "lower", "lower_python", "unknown_record", "validate_module"]

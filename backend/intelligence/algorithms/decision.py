@@ -13,7 +13,7 @@ from benchmark_worker.python_worker import make_input
 from domain.schemas.decision_policy import DecisionPolicy, PEAK_TRACKED
 from intelligence.algorithms.measurements import availability
 
-ENGINE_VERSION = "deterministic-decision-v1"
+ENGINE_VERSION = "deterministic-decision-v2"
 FINGERPRINT_VERSION = "typed-json-sha256-v1"
 
 
@@ -320,6 +320,8 @@ def evaluate_decision(request, evidence, policy, run_id="evidence"):
     status = ("REQUIREMENT_CONFLICT" if any(c["requirement_conflict"] for c in candidates) else
               "NO_ELIGIBLE_IMPLEMENTATION" if all(s == "INELIGIBLE" for s in states) else
               "INSUFFICIENT_EVIDENCE" if not suitable else
+              # One candidate compares nothing; unknown requirements stay reported in their own field.
+              "ELIGIBILITY_ONLY" if len(candidates) == 1 else
               "CONDITIONAL_COMPARISON" if policy["unknown_requirements"] or "UNVERIFIED" in states else
               "ELIGIBILITY_ONLY" if len(suitable) == 1 else "MULTIPLE_ELIGIBLE")
     missing = [{"candidate": c["candidate"], "dataset_id": d["dataset_id"], "measurement": kind,

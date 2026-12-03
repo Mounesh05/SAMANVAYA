@@ -128,7 +128,7 @@ function ManualProposal({ projectId, onProposed, parent }) {
   return <details className="ai-disclosure" open={parent ? true : undefined}>
     <summary>{parent ? 'Propose revised version' : 'New proposal'}</summary>
     <form className="ai-stack" onSubmit={submit}>
-      {parent && <p>Revises {idOf(parent)} ? {label(parent.status)}. Submit the complete replacement and a new version.</p>}
+      {parent && <p>Revises {idOf(parent)} · {label(parent.status)}. Submit the complete replacement and a new version.</p>}
       <Select label="Proposal type" value={kind} placeholder={null} disabled={Boolean(parent) || proposal.isPending}
         options={[{value:'contract',label:'Functional contract'},{value:'source',label:'Requirement source'}]} onChange={e => {setKind(e.target.value);setError('');proposal.reset();}} />
       <Input label="Independent source reference" value={reference} onChange={e => setReference(e.target.value)} maxLength={500}/>

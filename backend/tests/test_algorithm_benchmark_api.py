@@ -410,3 +410,14 @@ async def test_foreign_project_is_indistinguishable_from_a_missing_project(api):
     foreign = await api.client.get("/algorithms/projects/foreign/history")
     missing = await api.client.get("/algorithms/projects/missing/history")
     assert (foreign.status_code, foreign.json()) == (missing.status_code, missing.json()) == (404, {"detail": "Project not found"})
+
+
+async def test_candidate_source_holding_a_credential_is_refused_before_storage(api, body):
+    token = "gh" + "p_" + "Zq7Rk2Lm9Wv4Tb8Ny3Hd6Jc1Fs5Gx0Pa2Ue7Q"  # assembled so the repo itself holds no token
+    body["candidates"][0]["source"] = f"TOKEN = '{token}'\ndef sort(xs):\n    return sorted(xs)\n"
+    response = await api.client.post("/algorithms/runs", json=body)
+    assert response.status_code == 422
+    assert "github_token" in response.json()["detail"] and token not in response.text
+    assert await api.service.collection.count_documents({}) == 0
+    body["candidates"][0]["source"] = "KEY = 'AKIAIOSFODNN7EXAMPLE'\ndef sort(xs):\n    return sorted(xs)\n"
+    assert (await api.client.post("/algorithms/runs", json=body)).status_code == 202

@@ -1,5 +1,8 @@
 import React from 'react';
 
+// Three significant figures: raw float noise (5.229999970879362e-7) is not evidence.
+const num = (v) => (typeof v === 'number' ? Number(v.toPrecision(3)) : v ?? 'unavailable');
+
 export function DecisionResults({ decision, revisions = [] }) {
   if (!decision) return null;
   return <section aria-label="Deterministic decision">
@@ -13,9 +16,9 @@ export function DecisionResults({ decision, revisions = [] }) {
       {candidate.missing_required_dataset_ids.length > 0 && <p>Missing required datasets: {candidate.missing_required_dataset_ids.join(', ')}</p>}
       <ul>{candidate.datasets.map((dataset) => <li key={dataset.dataset_id}>
         {dataset.dataset_id}: eligibility {dataset.eligibility}; correctness {dataset.correctness}.
-        {' '}Timing {dataset.timing.status}: count {dataset.timing.count}, median {dataset.timing.median ?? 'unavailable'} s,
-        min {dataset.timing.minimum ?? 'unavailable'} s, max {dataset.timing.maximum ?? 'unavailable'} s,
-        variability (range/median) {dataset.timing.variability_ratio ?? 'unavailable'}.
+        {' '}Timing {dataset.timing.status}: count {dataset.timing.count}, median {num(dataset.timing.median)} s,
+        min {num(dataset.timing.minimum)} s, max {num(dataset.timing.maximum)} s,
+        variability (range/median) {num(dataset.timing.variability_ratio)}.
         {' '}Memory {dataset.memory.status}: {dataset.memory.bytes ?? 'unavailable'} bytes ({dataset.memory.metric || 'metric unavailable'}).
         <p>Evidence: {dataset.evidence_reference}</p>
       </li>)}</ul>

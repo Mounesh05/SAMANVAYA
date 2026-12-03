@@ -60,11 +60,32 @@ def grounded_response(value, facts):
         prose = (suggestion["why"] + " " + suggestion["action"]).lower()
         if not any(word in prose for word in concepts if len(word) > 2):
             raise ValueError("Suggestion does not address the observed field")
+    _reject_false_absence(plain, facts)
     validated = validate_advisory(plain, set(by_id))
     for suggestion, original in zip(validated["suggestions"], report.suggestions):
         suggestion["observation"] = {"ref": original.evidence_refs[0], "field": original.field,
                                      "value": by_id[original.evidence_refs[0]][original.field]}
     return validated
+
+
+# Prose words for evidence the facts can hold, keyed by the fact fields that hold it.
+_ABSENCE_CONCEPTS = {"bound": ("time_bound", "space_bound"), "complexity": ("time_bound", "space_bound"),
+                     "pattern": ("patterns",), "contract": ("contract_present",),
+                     "measurement": ("median_seconds",), "timing": ("median_seconds",)}
+_ABSENT = r"\b(?:no|not|without|missing|lacks?|lacking|absent|unavailable|none)\b(?:\W+\w+){0,3}?\W+%s"
+
+
+def _present(value):
+    return value not in (None, False, [], "") and not (isinstance(value, str) and value.lower() in {"unknown", "unavailable"})
+
+
+def _reject_false_absence(advisory, facts):
+    """Prose may not call evidence absent when a supplied fact holds it (e.g. "no bounds" beside O(1))."""
+    prose = " ".join([advisory["summary"], *advisory.get("limitations", []),
+                      *(s[k] for s in advisory["suggestions"] for k in ("why", "action"))]).lower()
+    for word, fields in _ABSENCE_CONCEPTS.items():
+        if any(_present(f.get(field)) for f in facts for field in fields) and re.search(_ABSENT % word, prose):
+            raise ValueError("Advice claims %s evidence is absent but the facts contain it" % word)
 
 
 def _bounded_text(value, limit=180):
