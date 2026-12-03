@@ -821,7 +821,7 @@ function policyDecision() {
     task_suitability: { status: 'NO_ELIGIBLE_IMPLEMENTATION', eligible_candidates: [] },
     candidates: [{ candidate: 'sort-1', task_eligibility: 'INELIGIBLE', correctness: 'PASS', missing_required_dataset_ids: [],
       datasets: [{ dataset_id: 'small', eligibility: 'INELIGIBLE', correctness: 'PASS', evidence_reference: 'run-1/results/sort-1/datasets/small',
-        timing: { status: 'AVAILABLE', count: 5, median: 0.01, minimum: 0.009, maximum: 0.02, variability_ratio: 1.1 },
+        timing: { status: 'AVAILABLE', count: 5, median: 0.01, minimum: 0.009, maximum: 0.020000000004371, variability_ratio: 1.1 },
         memory: { status: 'UNAVAILABLE', bytes: null, metric: 'memray_peak_tracked_allocations_bytes' } }],
       constraint_evaluations: [{ constraint_id: 'latency', status: 'FAIL', classification: 'MANDATORY', dataset_id: 'small', source_reference: 'project:spec/1', observed_maximum: 0.02, threshold: 0.01 }] }],
     dataset_comparisons: [{ dataset_id: 'small', status: 'NO_ELIGIBLE_IMPLEMENTATION', winner: null, reason: 'Maximum invocation exceeds requirement.' }],
@@ -849,6 +849,7 @@ describe('Authoritative deterministic benchmark decisions', () => {
     expect(region).toHaveTextContent('Scope: small');
     expect(region).toHaveTextContent('project:spec/1');
     expect(region).toHaveTextContent('median 0.01 s');
+    expect(region).toHaveTextContent('max 0.02 s,'); // float noise is rounded to three significant figures
     expect(region).toHaveTextContent('Memory UNAVAILABLE');
     expect(region).toHaveTextContent('Budget unknown');
     expect(region).toHaveTextContent('Revision: 2 (DEC-2)');
