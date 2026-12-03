@@ -126,7 +126,8 @@ class Phase2AlgorithmEvidenceV1(Phase2Contract):
 class Phase2AlgorithmEvidenceReader(Protocol):
     """Read-only integration point; Phase 2 owns persistence and result generation."""
 
-    async def read_scoped_result(self, scope: PRScope) -> Phase2AlgorithmEvidenceV1 | None:
+    async def read_scoped_results(self, scope: PRScope) -> tuple[Phase2AlgorithmEvidenceV1 | None, ...]:
+        """None marks a malformed stored row, which callers must reject."""
         ...
 
 

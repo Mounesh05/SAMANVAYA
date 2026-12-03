@@ -165,7 +165,7 @@ class PREvidenceResolver:
                 observations.extend(excerpts)
             await self.quality_observations(scope, references, observations)
             await self.ci_observations(scope, references, observations, limitations)
-            limitations.append("PHASE2_ALGORITHM_INTERFACE_UNAVAILABLE")
+            limitations.extend(await self.algorithm_observations(scope, references, observations))
             ref = await self.dependency_observations(scope, references, observations)
             if ref:
                 references.append(ref)
@@ -251,9 +251,47 @@ class PREvidenceResolver:
         if dependency_ref:
             current.append(dependency_ref)
         await self.workflow_observations(snapshot.scope, current, observations)
+        await self.algorithm_observations(snapshot.scope, current, observations)
         pinned_observations = {row.observation_id for row in snapshot.observations if _refreshable(row)}
         current_observations = {row.observation_id for row in observations if _refreshable(row)}
         return pinned == set(current) and pinned_observations == current_observations
+
+    async def algorithm_observations(self, scope, references, observations):
+        """Pin current Phase 2 evidence; returns limitations. Phase 2 stays the scoring authority."""
+        from domain.models.phase2_algorithm_evidence import validate_phase2_record
+        from domain.services.phase2_algorithm_reader import PersistedPhase2Reader
+
+        records, limitations = [], []
+        for record in await PersistedPhase2Reader().read_scoped_results(scope):
+            try:
+                if record is None:
+                    raise ValueError("Malformed Phase 2 record")
+                records.append(validate_phase2_record(record, scope))
+            except ValueError:
+                limitations.append("PHASE2_ALGORITHM_EVIDENCE_REJECTED")
+        if not records:
+            return limitations or ["PHASE2_ALGORITHM_INTERFACE_UNAVAILABLE"]
+        for record in records:
+            ref = self.reference(scope, "ALGORITHM_DECISION", f"phase2://{record.report_id}/{record.candidate_id}",
+                                 canonical_digest(record.model_dump(mode="json")))
+            references.append(ref)
+            subject = record.candidate_id
+            facts = {"algorithm_static_status": record.static.status, "algorithm_authority": record.authority.state,
+                     "algorithm_correctness": record.correctness.status, "algorithm_benchmark": record.benchmark.status,
+                     "algorithm_decision": record.decision.status}
+            if record.has_current_static_facts:
+                facts.update({k: v for k, v in (("algorithm_time_bound", record.static.time_bound),
+                                                ("algorithm_space_bound", record.static.space_bound)) if v})
+            if record.has_approved_decision:
+                facts["algorithm_winner"] = record.decision.winner
+            observations.extend(self.observation(ref, subject, metric, value) for metric, value in facts.items())
+            if record.has_verified_benchmark:
+                observations.append(self.observation(ref, subject, "algorithm_verified_decision", True))
+                for label, value in (("baseline", record.benchmark.baseline_value), ("candidate", record.benchmark.candidate_value)):
+                    observations.append(self.observation(ref, subject, f"algorithm_{label}_median_ns",
+                        min(round(value * 1e9), 1_000_000_000), measurement_scope="Phase 2 approved dataset median (capped at 1 s)",
+                        unit="ns"))
+        return limitations
 
     async def release_facts(self, scope):
         from api.routes.releases import visible_candidate
