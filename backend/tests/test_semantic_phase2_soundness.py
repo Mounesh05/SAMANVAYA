@@ -620,3 +620,11 @@ def dfs_dependencies(graph: dict[str, list[str]], start: str) -> list[str]:
 '''
     record = result(source, "python", "dfs_dependencies")
     assert (record["status"], record["time_complexity"]) == ("estimated", "O(n + m)")
+
+
+def test_pr_analysis_identity_follows_the_engine_source():
+    from intelligence.algorithms import semantic
+    from domain.services import pr_algorithm_intelligence_service as service
+    assert service.ANALYSIS_REVISION.endswith(":" + semantic.ENGINE_FINGERPRINT)
+    first = semantic._engine_fingerprint()
+    assert first == semantic.ENGINE_FINGERPRINT  # deterministic for an unchanged engine

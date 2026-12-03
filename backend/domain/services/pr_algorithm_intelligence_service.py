@@ -26,7 +26,8 @@ from intelligence.algorithms.discovery.classification import NESTED, TEST, TEST_
 from intelligence.algorithms.discovery.service import discover_sources, source_language, safe_relative_path
 
 METHOD = "pr-algorithm-intelligence-v1"
-ANALYSIS_REVISION = "authority-lifecycle-semantic-v1"
+# A changed cost engine re-analyses unchanged PR revisions instead of reusing older bounds.
+ANALYSIS_REVISION = "authority-lifecycle-semantic-v1:" + semantic.ENGINE_FINGERPRINT
 TERMINAL = {"completed", "insufficient_evidence", "unsupported", "failed", "superseded"}
 _SLOTS = asyncio.Semaphore(2)
 _TASKS = set()
