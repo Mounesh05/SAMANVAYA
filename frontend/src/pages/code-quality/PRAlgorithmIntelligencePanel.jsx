@@ -40,7 +40,7 @@ export function PRAlgorithmIntelligencePanel({ prId, source, projectId, compact 
     {!history.isLoading && !history.error && !runs.length && <p>{source ? 'No stored analysis matches this PR head.' : 'No automatic PR analyses recorded yet.'}</p>}
     {runs.map(run => {
       if (compact) return <details key={run.run_id} className="ai-disclosure">
-        <summary>{run.repository} ? PR #{run.pr_number} ? {statusLabel(run.status)}{run.historical_only && ' ? Historical'}</summary>
+        <summary>{run.repository} · PR #{run.pr_number} · {statusLabel(run.status)}{run.historical_only && ' · Historical'}</summary>
         <a href={'/algorithm-intelligence/pr/' + encodeURIComponent(run.run_id) + '?project=' + encodeURIComponent(run.project_id)}>Open report</a>
         <AnalysisReport run={run} refresh={() => history.refetch()} onReview={onReview ? () => onReview(run.project_id) : undefined} />
       </details>;
