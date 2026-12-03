@@ -84,7 +84,8 @@ async def github_webhook(
     result = await event_processor.process_github_event(
         event_type=x_github_event,
         payload=payload,
-        signature=sig
+        signature=sig,
+        verified_delivery=True,
     )
     
     return result

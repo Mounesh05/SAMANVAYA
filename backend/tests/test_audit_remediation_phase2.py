@@ -364,8 +364,10 @@ async def test_ai02_cancel_fences_the_running_worker(mock_db, monkeypatch):
     clock = lambda: datetime(2026, 1, 1, tzinfo=timezone.utc)  # noqa: E731
     repository = PRWorkflowRepository(mock_db.pr_multi_agent_jobs, clock=clock)
     await mock_db.pr_multi_agent_jobs.insert_one({"_id": "job", "schema_version": JOB_VERSION, "status": "RUNNING",
-                                                   "generation": 1, "attempts": 1, "worker_id": "w1"})
+                                                   "generation": 1, "attempts": 1, "worker_id": "w1",
+                                                   "scope": {"owner_id": "E5"}})
     try:
+        assert await repository.cancel("job", "someone-else") is False
         cancelled = await repository.cancel("job", "E5")
     except NotImplementedError:
         pytest.skip("mongomock lacks pipeline updates; covered by the Mongo integration suite")

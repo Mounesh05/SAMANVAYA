@@ -15,15 +15,21 @@ from core.permissions import Permission
 from domain.models.ai_evidence import GitHubFileEvidenceV1
 from domain.models.performance_evidence import canonical_digest
 from domain.models.pr_multi_agent import MAX_TEXT_LENGTH
-from domain.models.pr_multi_agent import EvidenceReference, Observation, PRScope, PRSnapshot
+from domain.models.pr_multi_agent import EvidenceReference, FactIdentity, Observation, PRScope, PRSnapshot
 from domain.services.ai_evidence_service import _repository, _file, MAX_SOURCE_BYTES
 from domain.services.ai_run_access import invocation_scope, permissions
 from domain.services.auth_service import AuthService
+from domain.services.dependency_scope import input_ecosystem
 from intelligence.algorithms.discovery.service import discover_sources, source_language
 from repositories.user_repository import UserRepository
 
 MAX_FILES = 4
 MAX_CI_RUNS = 4
+
+
+def _refreshable(observation):
+    return (observation.metric in {"static_finding", "security_verified_finding"}
+            or observation.metric.startswith(("ci_", "algorithm_", "release_", "dependency_")))
 
 
 def pr_revisions(pr, repository, number):
@@ -85,7 +91,9 @@ class PREvidenceResolver:
             references, observations = [], []
             for row in files[:MAX_FILES]:
                 path = row.get("filename") if isinstance(row, dict) else None
-                if not isinstance(path, str) or row.get("status") == "removed" or not source_language(path):
+                language = source_language(path) if isinstance(path, str) else None
+                dependency_input = isinstance(path, str) and input_ecosystem(path) is not None
+                if not (language or dependency_input) or row.get("status") == "removed":
                     limitations.append("UNSUPPORTED_OR_REMOVED_SOURCE")
                     continue
                 try:
@@ -106,6 +114,8 @@ class PREvidenceResolver:
                 evidence = self.reference(scope, "STATIC_SOURCE", f"github://{repository}/{path}@{head}",
                                           verified["content_sha256"])
                 references.append(evidence)
+                if dependency_input:
+                    continue
                 # Bounded, line-addressable source DATA lets specialists review
                 # behavior instead of guessing quality from aggregate counts.
                 lines = verified["content"].splitlines()
@@ -135,8 +145,10 @@ class PREvidenceResolver:
                     limitations.append("STATIC_DISCOVERY_PARTIAL_OR_UNAVAILABLE")
                 if discovery.status != "unavailable":
                     metric = "function_count" if discovery.status == "available" else "retained_function_count"
-                    observations.append(self.observation(evidence, path, metric, len(discovery.functions)))
-                observations.append(self.observation(evidence, path, "source_bytes", len(raw)))
+                    observations.append(self.observation(evidence, path, metric, len(discovery.functions),
+                                                         measurement_scope="parsed source file", unit="functions"))
+                observations.append(self.observation(evidence, path, "source_bytes", len(raw),
+                                                     measurement_scope="whole source blob", unit="bytes"))
                 kinds = Counter(fact.kind for function in discovery.functions for fact in function.evidence)
                 for kind, count in sorted(kinds.items())[:3]:
                     observations.append(self.observation(evidence, path, "static_structure_" + kind, count))
@@ -154,11 +166,16 @@ class PREvidenceResolver:
             await self.quality_observations(scope, references, observations)
             await self.ci_observations(scope, references, observations, limitations)
             limitations.append("PHASE2_ALGORITHM_INTERFACE_UNAVAILABLE")
+            ref = await self.dependency_observations(scope, references, observations)
+            if ref:
+                references.append(ref)
+            elif references:
+                limitations.append("VERIFIED_DEPENDENCY_EVIDENCE_UNAVAILABLE")
             await self.workflow_observations(scope, references, observations)
             observations = list({row.observation_id: row for row in observations}.values())
             if len(observations) > 64:
-                observations = sorted(observations, key=lambda row: row.metric not in {'source_excerpt', 'static_finding'}
-                                      and not row.metric.startswith(('ci_', 'algorithm_', 'release_')))[:64]
+                observations = sorted(observations, key=lambda row: (not _refreshable(row),
+                                      row.metric != "source_excerpt"))[:64]
                 limitations.append('OBSERVATION_SCOPE_BOUNDED')
             latest = await self.api.client.get_pull_request(owner, repo, request.pr_number)
             if pr_revisions(latest, repository, request.pr_number) != (head, base):
@@ -169,6 +186,52 @@ class PREvidenceResolver:
             return PRSnapshot(snapshot_id=canonical_digest(body), scope=scope, references=tuple(references),
                               observations=tuple(observations), limitations=unique_limits)
 
+    async def dependency_observations(self, scope, sources, observations):
+        from domain.services.dependency_collection import attach_collected_dependencies
+        from domain.services.quality_advisory import dependency_suggestion, shared_dependency_groups
+        from domain.services.quality_interpretation import dependency_entries, SEVERITY_ORDER
+        from intelligence.evidence.models import CodeQualityEvidence
+
+        prefix, suffix = f"github://{scope.repository}/", f"@{scope.head_sha}"
+        hashes = {ref.source_reference[len(prefix):-len(suffix)]: ref.content_sha256
+                  for ref in sources if ref.kind == "STATIC_SOURCE"
+                  and ref.source_reference.startswith(prefix) and ref.source_reference.endswith(suffix)}
+        if not hashes:
+            return None
+        evidence = CodeQualityEvidence(repository_id=scope.project_id, primary_language="unknown")
+        context = {"project_id": scope.project_id, "organization_id": scope.organization_id, "commit_sha": scope.head_sha,
+                   "source_provenance": {"method": "github-contents-v1", "project_id": scope.project_id,
+                       "organization_id": scope.organization_id, "revision": scope.head_sha,
+                       "repository": scope.repository, "source_hashes": hashes}}
+        await attach_collected_dependencies(evidence, context, client=self.api.client, paths=list(hashes), include_inputs=True)
+        security = evidence.security
+        coverage = security.dependency_scope
+        if not coverage:
+            return None
+        findings = sorted(security.dependency_vulnerabilities,
+                          key=lambda item: (SEVERITY_ORDER.get(item.get("severity"), 5), item["package"]))
+        provenance = security.dependency_advisory_provenance
+        ref = self.reference(scope, "DEPENDENCY_RECEIPT",
+                             f"Dependency receipt: run {coverage['workflow_run_id']}, attempt {coverage['run_attempt']}",
+                             canonical_digest([coverage, provenance, findings]))
+        subject = "PR dependency scope"
+        observations.append(self.observation(ref, subject, "dependency_coverage", coverage["state"]))
+        if provenance:
+            entries = dependency_entries(findings)
+            groups = list(shared_dependency_groups(entries))
+            observations.append(self.observation(ref, subject, "dependency_advisories_reported", len(findings)))
+            for item, related in groups[:6]:
+                suggestion = dependency_suggestion(item, related)
+                manifests = ", ".join(suggestion["components"])
+                record = f"{suggestion['why']} Applicable manifests: {manifests}."[:MAX_TEXT_LENGTH]
+                observations.extend((
+                    self.observation(ref, item["ref"], "dependency_advisory", record),
+                    self.observation(ref, item["ref"], "dependency_remediation", suggestion["action"]),
+                ))
+            if len(groups) > 6 or len(findings) > len(entries):
+                observations.append(self.observation(ref, subject, "dependency_guidance_bounded", True))
+        return ref
+
     async def workflow_observations(self, scope, references, observations):
         release = await self.release_facts(scope)
         if release is not None:
@@ -178,18 +241,18 @@ class PREvidenceResolver:
             observations.extend(self.observation(ref, subject, metric, value) for metric, value in facts.items())
 
     async def workflow_evidence_current(self, snapshot):
-        mutable_kinds = {"CI_SUBMISSION", "ALGORITHM_DECISION", "RELEASE_REVISION"}
+        mutable_kinds = {"CI_SUBMISSION", "ALGORITHM_DECISION", "RELEASE_REVISION", "DEPENDENCY_RECEIPT"}
         pinned = {ref for ref in snapshot.references if ref.kind in mutable_kinds}
         current, observations = [], []
         limitations = []
         await self.quality_observations(snapshot.scope, snapshot.references, observations)
         await self.ci_observations(snapshot.scope, current, observations, limitations)
+        dependency_ref = await self.dependency_observations(snapshot.scope, snapshot.references, observations)
+        if dependency_ref:
+            current.append(dependency_ref)
         await self.workflow_observations(snapshot.scope, current, observations)
-        def mutable_observation(row):
-            return (row.metric in {"static_finding", "security_verified_finding"}
-                    or row.metric.startswith(("ci_", "algorithm_", "release_")))
-        pinned_observations = {row.observation_id for row in snapshot.observations if mutable_observation(row)}
-        current_observations = {row.observation_id for row in observations if mutable_observation(row)}
+        pinned_observations = {row.observation_id for row in snapshot.observations if _refreshable(row)}
+        current_observations = {row.observation_id for row in observations if _refreshable(row)}
         return pinned == set(current) and pinned_observations == current_observations
 
     async def release_facts(self, scope):
@@ -262,18 +325,26 @@ class PREvidenceResolver:
         identity = canonical_digest([scope.model_dump(), kind, source, digest])
         return EvidenceReference(evidence_id=identity, scope=scope, kind=kind, source_reference=source, content_sha256=digest,
             method={"STATIC_SOURCE": "github-blob-and-static-discovery-v1", "CI_SUBMISSION": "scoped-ci-submission-v1",
-                    "ALGORITHM_DECISION": "scoped-algorithm-decision-v1", "RELEASE_REVISION": "scoped-release-revision-v1"}[kind],
+                    "ALGORITHM_DECISION": "scoped-algorithm-decision-v1", "RELEASE_REVISION": "scoped-release-revision-v1",
+                    "DEPENDENCY_RECEIPT": "scoped-dependency-receipt-v1"}[kind],
             verification_scope={"STATIC_SOURCE": "SOURCE_IDENTITY_AND_BYTES", "CI_SUBMISSION": "LOCAL_RECORDED_SUBMISSION",
                                 "ALGORITHM_DECISION": "APPROVED_CONTRACT_BENCHMARK",
-                                "RELEASE_REVISION": "VERIFIED_RELEASE_MANIFEST"}[kind])
+                                "RELEASE_REVISION": "VERIFIED_RELEASE_MANIFEST",
+                                "DEPENDENCY_RECEIPT": "VERIFIED_DEPENDENCY_RECEIPT"}[kind])
 
     @staticmethod
-    def observation(reference, subject, metric, value):
-        if metric in {"source_excerpt", "static_finding", "security_verified_finding"} and isinstance(value, str):
+    def observation(reference, subject, metric, value, *, measurement_scope=None, unit=None):
+        if isinstance(value, str) and (metric.startswith("dependency_")
+                                      or metric in {"source_excerpt", "static_finding", "security_verified_finding"}):
             from intelligence.analyzers.common.secrets_scanner import _redact_all_secrets
             value = _redact_all_secrets(value)[:MAX_TEXT_LENGTH]
-        return Observation(observation_id=canonical_digest([reference.evidence_id, subject, metric, value]),
-                           evidence_id=reference.evidence_id, subject=subject, metric=metric, value=value)
+        fact = (FactIdentity(subject=subject, revision=reference.scope.head_sha, measurement_scope=measurement_scope,
+                             measurement_type=metric, unit=unit) if measurement_scope else None)
+        identity = [reference.evidence_id, subject, metric, value]
+        if fact:
+            identity.append(fact.model_dump())
+        return Observation(observation_id=canonical_digest(identity),
+                           evidence_id=reference.evidence_id, subject=subject, metric=metric, value=value, fact=fact)
 
     async def ci_observations(self, scope, references, observations, limitations):
         from domain.services.task_delivery_service import verified_report_artifact
@@ -320,5 +391,6 @@ class PREvidenceResolver:
                 conclusion = artifact.get("workflow_conclusion")
                 if conclusion in ("success", "failure", "cancelled", "timed_out", "neutral", "skipped",
                                   "action_required", "startup_failure", "stale"):
-                    observations.append(self.observation(reference, subject, "ci_workflow_conclusion", conclusion))
+                    observations.append(self.observation(reference, subject, "ci_workflow_conclusion", conclusion,
+                                                         measurement_scope="workflow attempt", unit="status"))
             limitations.append("CI_COUNTS_ARE_RECORDED_SUBMISSIONS_NOT_INDEPENDENT_EXECUTION_PROOF")

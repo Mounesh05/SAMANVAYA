@@ -32,8 +32,9 @@ class DurablePRWorkflowService:
         # starts cannot all pass the count. Held only for those two fast steps.
         self._admission = asyncio.Lock()
 
-    async def authorize_header(self, header, user):
-        self.manual.check_enabled()
+    async def authorize_header(self, header, user, *, allow_disabled=False):
+        if not allow_disabled:
+            self.manual.check_enabled()
         identity = user.get("employee_id") if isinstance(user, dict) else None
         if header is None or not isinstance(identity, str) or identity != header["scope"].get("owner_id"):
             raise HTTPException(404, "Workflow not available")
@@ -50,13 +51,17 @@ class DurablePRWorkflowService:
     def summary(row):
         return {"job_id": row["job_id"], "status": row["status"], "snapshot_id": row["snapshot_id"]}
 
-    async def start(self, request, current_user):
+    async def start(self, request, current_user, *, expected_target=None, check_intake=None):
         self.manual.check_enabled()
         request = request if isinstance(request, ManualPRRequest) else ManualPRRequest.model_validate(request)
         async with asyncio.timeout(75):
             access, owner, repo = await self.manual.resolver.authorize(current_user, request)
+            if expected_target and expected_target[0].casefold() != (owner + "/" + repo).casefold():
+                raise HTTPException(409, "Webhook repository no longer matches the project")
             pr = await self.manual.resolver.api.client.get_pull_request(owner, repo, request.pr_number)
             head, base = pr_revisions(pr, owner + "/" + repo, request.pr_number)
+            if expected_target and expected_target[1] != base:
+                raise HTTPException(409, "Webhook PR base changed")
             if request.expected_head_sha is not None and request.expected_head_sha != head:
                 raise HTTPException(409, "Requested PR revision changed")
             scope = PRScope(owner_id=access["owner_id"], organization_id=access["organization_id"], project_id=request.project_id,
@@ -77,6 +82,8 @@ class DurablePRWorkflowService:
             await self.repository.ensure_indexes()
             published_key = None
             async with self._admission:
+                if check_intake is not None:
+                    check_intake()
                 admission = await self.repository.acquire_admission(uuid4().hex)
                 if admission is None:
                     raise HTTPException(429, "Another analysis is being prepared. Retry shortly.")
@@ -96,6 +103,8 @@ class DurablePRWorkflowService:
                             await self._enforce_quota(scope)
                         if not await self.repository.owns_admission(admission):
                             raise HTTPException(503, "Analysis admission changed. Retry shortly.")
+                        if check_intake is not None:
+                            check_intake()
                         published_key = (await self.repository.create(pinned, snapshot, refreshed=True) if refresh
                                          else await self.repository.create(pinned, snapshot))
                 finally:
@@ -115,26 +124,26 @@ class DurablePRWorkflowService:
 
     async def cancel(self, key, current_user):
         """AI-02: the requester stops their own queued or running analysis."""
-        self.manual.check_enabled()
         header = await self.repository.header(key)
-        scope, _ = await self.authorize_header(header, current_user)
+        scope, _ = await self.authorize_header(header, current_user, allow_disabled=True)
         if header["status"] not in ("PENDING", "RUNNING", "RETRY_WAIT"):
             raise HTTPException(409, "This analysis has already finished")
         if not await self.repository.cancel(key, scope.owner_id):
             raise HTTPException(409, "This analysis has already finished")
-        return await self.get(key, current_user)
+        return await self.get(key, current_user, allow_disabled=True)
 
-    async def get(self, key, current_user):
-        self.manual.check_enabled()
+    async def get(self, key, current_user, *, allow_disabled=False):
+        if not allow_disabled:
+            self.manual.check_enabled()
         header = await self.repository.header(key)
-        scope, _ = await self.authorize_header(header, current_user)
+        scope, _ = await self.authorize_header(header, current_user, allow_disabled=allow_disabled)
         # Authorization is resolved from current account data before reading any evidence/model fields.
         row = await self.repository.collection.find_one({"_id": key,
             **{"scope." + field: value for field, value in scope.model_dump(mode="json").items()}})
         if row is None:
             raise HTTPException(404, "Workflow not available")
         self.repository.validate(row)
-        await self.authorize_header(header, current_user)
+        await self.authorize_header(header, current_user, allow_disabled=allow_disabled)
         return {key: value for key, value in row.items() if key != "_id"}
 
     async def report_currentness(self, row):
@@ -191,9 +200,11 @@ class DurablePRWorkflowService:
             if not await self.repository.renew(lease):
                 raise LeaseLost("Heartbeat lost ownership")
 
-    async def execute(self, key):
+    async def execute(self, key, *, before_claim=None):
         self.manual.check_enabled()
         async with self._slot:
+            if before_claim is not None:
+                before_claim()
             lease = await self.repository.claim(key, self.worker_id)
             if lease is None:
                 return
@@ -241,9 +252,9 @@ class DurablePRWorkflowService:
         except (LeaseLost, PyMongoError):
             pass
 
-    async def run_ready(self, limit=20):
+    async def run_ready(self, limit=20, *, before_claim=None):
         """Explicit restart/recovery pump; callers await it. Never registered at application startup."""
         self.manual.check_enabled()
         await self.repository.ensure_indexes()
         for key in await self.repository.ready_ids(limit):
-            await self.execute(key)
+            await self.execute(key, before_claim=before_claim)

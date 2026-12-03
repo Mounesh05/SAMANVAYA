@@ -110,6 +110,25 @@ describe('manual PR advisory panel', () => {
     expect(screen.getByText('module.py: function_count = 1')).toBeVisible();
   });
 
+  it('renders deterministic dependency guidance and unresolved authoritative values', async () => {
+    const fact = { subject: 'Run 7', measurement_type: 'ci_reported_failed_tests', unit: 'tests' };
+    const observations = [
+      { observation_id: 'a', evidence_id: 'e1', metric: 'dependency_coverage', value: 'partial' },
+      { observation_id: 'b', evidence_id: 'e1', metric: 'dependency_remediation', value: 'Review fixed version and rerun the audit.' },
+    ];
+    ready({ ...partial, snapshot: { ...partial.snapshot, observations }, authoritative_disputes: [
+      [{ observation_id: 'c', evidence_id: 'e1', value: 2, fact },
+        { observation_id: 'd', evidence_id: 'e1', value: 3, fact }],
+    ] });
+    renderWithProviders(<ManualPRAnalysisPanel />);
+    await submit();
+    const scope = await screen.findByRole('region', { name: 'Dependency evidence' });
+    expect(within(scope).getByText(/Review fixed version/)).toBeVisible();
+    const conflict = screen.getByRole('region', { name: 'Conflicting evidence' });
+    expect(within(conflict).getByText(/Run 7/)).toBeVisible();
+    expect(within(conflict).getAllByRole('listitem')).toHaveLength(2);
+  });
+
   it('shows two contributions, proposals, conflicts and safe plain-text claims', async () => {
     ready({ ...partial, status: 'PARTIAL_COLLABORATIVE_ADVISORY', collaboration: 'TWO_SPECIALIST',
       outcomes: [...partial.outcomes.slice(0, 1), { specialist: 'qa_analysis', status: 'SUCCEEDED', summary: 'QA contribution' }],

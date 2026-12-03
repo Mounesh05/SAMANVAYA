@@ -62,7 +62,7 @@ def path_ecosystem(path):
     return LANGUAGE_ECOSYSTEM.get(source_language(path))
 
 
-def applicable_components(components, unsupported, paths, repository_scope=False):
+def applicable_components(components, unsupported, paths, repository_scope=False, *, include_inputs=False):
     """Map analysed paths to the dependency evidence that governs them."""
     anchors = []  # (ecosystem, root, kind, reference)
     for component in components:
@@ -75,7 +75,7 @@ def applicable_components(components, unsupported, paths, repository_scope=False
             anchors.append((ecosystem, _directory(entry["path"]), "unsupported", entry["path"]))
     governing, ungoverned, unsupported_paths = {}, [], set()
     for path in sorted(set(paths)):
-        ecosystem = path_ecosystem(path)
+        ecosystem = path_ecosystem(path) or (input_ecosystem(path) if include_inputs else None)
         matches = [anchor for anchor in anchors if anchor[0] == ecosystem and _contains(anchor[1], path)]
         if not matches:
             ungoverned.append(path)

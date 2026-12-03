@@ -167,7 +167,7 @@ class PRWorkflowRepository:
         produces afterwards is stored.
         """
         row = await self.collection.find_one_and_update(
-            {"_id": key, "schema_version": JOB_VERSION, "status": {"$in": ACTIVE}},
+            {"_id": key, "schema_version": JOB_VERSION, "scope.owner_id": actor_id, "status": {"$in": ACTIVE}},
             [{"$set": {"status": "CANCELLED", "generation": {"$add": ["$generation", 1]},
                        "cancelled_by": {"$literal": actor_id}, "cancelled_at": self.now(),
                        "last_error": {"category": "CANCELLED", "code": "CANCELLED_BY_REQUESTER"}}}],

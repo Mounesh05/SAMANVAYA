@@ -332,6 +332,100 @@ async def test_interpretation_requires_the_reference_owning_its_observation(setu
     assert report.status == "PARTIAL_COLLABORATIVE_ADVISORY"
 
 
+@pytest.mark.parametrize(("path", "covered"), [
+    ("frontend/src/module.js", True), ("frontend/package.json", True), ("backend/module.py", False),
+])
+async def test_verified_dependency_guidance_reaches_only_governed_pr_scope(setup, path, covered):
+    from copy import deepcopy
+    from domain.services import dependency_collection as collector
+    from test_dependency_scope import COMPONENTS, NPM_REPORT, SCOPE
+
+    db, api, service, calls = setup
+    source = b"{}" if path.endswith(".json") else (
+        b"function f(x) { return x; }" if path.endswith(".js") else SOURCE)
+    content_hash = hashlib.sha256(source).hexdigest()
+    blob = hashlib.sha1(b"blob " + str(len(source)).encode() + b"\0" + source).hexdigest()
+    api.client.get_pr_files.return_value[0]["filename"] = path
+    api.client.get_file.return_value.update(path=path, sha=blob, size=len(source), content=base64.b64encode(source).decode())
+    api.client.get_source_tree.return_value["tree"][0].update(path=path, sha=blob)
+    binding = {**SCOPE, "project_id": "P1", "organization_id": "O1", "repository": "owner/repo"}
+    key = collector.DependencyCollection.key("P1", "O1")
+    policy = {"identity": "test-policy"}
+    await db[collector.CONFIGS].insert_one({**binding, "_id": key, "installation_status": "installed", "policy": policy})
+    components = deepcopy(COMPONENTS)
+    npm = deepcopy(NPM_REPORT)
+    npm["artifact_provenance"].update(repository="owner/repo", commit_sha=HEAD)
+    if path.endswith(".json"):
+        npm["manifests"][path] = content_hash
+        components[-1]["inputs"][path] = content_hash
+    await db[collector.RECEIPTS].insert_one({**binding, "config_id": key, "policy_identity": policy["identity"],
+        "revision": HEAD, "status": "partial", "components": components, "reports": [npm], "workflow_run_id": 12,
+        "run_attempt": 1})
+    api.client.get_repository = AsyncMock(return_value={"id": binding["repository_id"], "full_name": "owner/repo"})
+    await add_qa(db)
+
+    async def code(view):
+        calls.append(view)
+        return SpecialistReply(summary="Controlled dependency review", claims=())
+
+    service.code_specialist = code
+    report = await run(service)
+    dependency = {row.metric: row.value for row in report.snapshot.observations if row.metric.startswith("dependency_")}
+    assert dependency["dependency_coverage"] == ("complete" if covered else "unmeasured")
+    assert ("dependency_remediation" in dependency) == covered
+    if covered:
+        assert "vitest 5.1.2" in dependency["dependency_remediation"]
+        assert "frontend/package-lock.json" in dependency["dependency_advisory"]
+    else:
+        assert "dependency_advisories_reported" not in dependency
+    assert any(ref.kind == "DEPENDENCY_RECEIPT" for ref in calls[0].references)
+    assert all(ref.kind != "DEPENDENCY_RECEIPT" for ref in calls[-1].references)
+    assert await service.resolver.workflow_evidence_current(report.snapshot)
+    await db[collector.CONFIGS].update_one({"_id": key}, {"$set": {"policy.identity": "revoked-policy"}})
+    assert not await service.resolver.workflow_evidence_current(report.snapshot)
+
+
+async def test_cross_authority_conflicts_preserve_all_values_without_majority_vote(setup, monkeypatch):
+    from agents.pr_multi_agent import authoritative_disputes
+    from domain.services.pr_multi_agent_evidence import PREvidenceResolver
+
+    db, _, service, _ = setup
+    await add_qa(db)
+    original = service.resolver.ci_observations
+
+    async def collect(scope, refs, rows, limits):
+        await original(scope, refs, rows, limits)
+        for authority, count, unit, measurement_scope in (
+            ("a", 2, "tests", "attempt 1"), ("b", 2, "tests", "attempt 1"), ("c", 3, "tests", "attempt 1"),
+            ("d", 5, "suites", "attempt 1"), ("e", 6, "tests", "attempt 2"), ("f", 8, "tests", "attempt 1"),
+        ):
+            ref = PREvidenceResolver.reference(scope, "CI_SUBMISSION", f"authority/{authority}", authority * 64)
+            refs.append(ref)
+            observation = PREvidenceResolver.observation(ref, "Run 7", "ci_reported_failed_tests", count,
+                                                         measurement_scope=measurement_scope, unit=unit)
+            if authority == "f":
+                observation = observation.model_copy(update={"fact": observation.fact.model_copy(
+                    update={"revision": scope.base_sha})})
+            rows.append(observation)
+
+    async def qa(view):
+        from domain.models.pr_multi_agent import ClaimDraft
+        disputed = next(row for row in view.observations if row.fact and row.value == 2)
+        return SpecialistReply(summary="Controlled observed disagreement", claims=(ClaimDraft(
+            kind="OBSERVATION", statement="Two failures recorded", topic=disputed.metric,
+            observation_id=disputed.observation_id, asserted_value=disputed.value,
+            evidence_refs=(disputed.evidence_id,)),))
+
+    monkeypatch.setattr(service.resolver, "ci_observations", collect)
+    service.qa_specialist = qa
+    report = await run(service)
+    assert len(report.authoritative_disputes) == 1
+    assert sorted(row.value for row in report.authoritative_disputes[0]) == [2, 2, 3]
+    assert report.authoritative_disputes == authoritative_disputes(report.snapshot)
+    assert report.claims[-1].reason == "AUTHORITATIVE_RECORDS_DISAGREE"
+    assert report.claims[-1].supported_conclusion is None
+
+
 async def test_wrong_structured_claim_conflicts_with_observed_ci_counts(setup):
     db, _, service, _ = setup
     await add_qa(db)

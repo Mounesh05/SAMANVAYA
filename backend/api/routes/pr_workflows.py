@@ -15,10 +15,10 @@ from domain.schemas.pr_workflow_api import (
 )
 from domain.services.ai_run_access import accessible_projects
 from domain.services.pr_multi_agent_evidence import PREvidenceResolver
-from domain.services.pr_workflow_runtime import require_manual_workflow
+from domain.services.pr_workflow_runtime import require_manual_workflow, require_worker
 from repositories.pr_workflow_repository import InvalidWorkflowRecord, parse
 
-router = APIRouter(tags=["Manual PR advisory analysis"], dependencies=[Depends(require_manual_workflow)])
+router = APIRouter(tags=["Manual PR advisory analysis"])
 JobID = Annotated[str, Path(pattern=r"^[a-f0-9]{64}$")]
 
 
@@ -37,13 +37,14 @@ async def available_storage():
         raise HTTPException(503, "Manual PR analysis is temporarily unavailable") from None
 
 
-@router.post("/pr-analysis", status_code=202, response_model=ManualWorkflowAccepted)
+@router.post("/pr-analysis", status_code=202, response_model=ManualWorkflowAccepted, dependencies=[Depends(require_manual_workflow)])
 async def start_analysis(body: ManualPRRequest, request: Request, user: dict = Depends(get_current_user)):
     async with available_storage():
         return await runtime(request).submit(body, user)
 
 
-@router.get("/pr-analysis/report", response_model=DurablePRReport | None)
+@router.get("/pr-analysis/report", response_model=DurablePRReport | None,
+            dependencies=[Depends(require_worker)])
 async def lookup_report(request: Request, response: Response, project_id: Label, head_sha: Revision,
                         repository: Annotated[str, Query(min_length=3, max_length=201)],
                         pr_number: Annotated[int, Query(ge=1, le=2**31 - 1)],
@@ -56,7 +57,7 @@ async def lookup_report(request: Request, response: Response, project_id: Label,
         return parse(DurablePRReport, report) if report is not None else None
 
 
-@router.get("/projects", response_model=WorkflowProjects)
+@router.get("/projects", response_model=WorkflowProjects, dependencies=[Depends(require_worker)])
 async def project_choices(user: dict = Depends(get_current_user)):
     async with available_storage():
         principal = await PREvidenceResolver.current_actor(user)
@@ -65,7 +66,7 @@ async def project_choices(user: dict = Depends(get_current_user)):
                                               for row in rows[:100]), truncated=len(rows) > 100)
 
 
-@router.get("/jobs/{job_id}", response_model=ManualWorkflowStatus)
+@router.get("/jobs/{job_id}", response_model=ManualWorkflowStatus, dependencies=[Depends(require_worker)])
 async def job_status(job_id: JobID, request: Request, response: Response, user: dict = Depends(get_current_user)):
     async with available_storage():
         response.headers["Cache-Control"] = "no-store"
@@ -76,12 +77,16 @@ async def job_status(job_id: JobID, request: Request, response: Response, user: 
 
 @router.post("/jobs/{job_id}/cancel", response_model=ManualWorkflowStatus)
 async def cancel_job(job_id: JobID, request: Request, user: dict = Depends(get_current_user)):
-    """AI-02: cancel your own queued or running advisory analysis."""
+    """A requester can cancel an existing job even while intake is disabled."""
+    from core.config import settings
+
+    if settings.ENVIRONMENT not in {"development", "test"}:
+        raise HTTPException(404, "Manual PR analysis is unavailable")
     async with available_storage():
         return status_projection(await runtime(request).service.cancel(job_id, user))
 
 
-@router.get("/jobs/{job_id}/report", response_model=DurablePRReport)
+@router.get("/jobs/{job_id}/report", response_model=DurablePRReport, dependencies=[Depends(require_worker)])
 async def advisory_report(job_id: JobID, request: Request, response: Response, user: dict = Depends(get_current_user)):
     async with available_storage():
         service = runtime(request).service

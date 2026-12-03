@@ -70,7 +70,7 @@ async def test_real_mongo_duplicate_starts_atomic_claims_server_time_and_fencing
         await repo.read_owned(lease)
 
 
-CRASH_AFTER_CODE = '''
+CRASH_DURING_CODE = '''
 import asyncio, os, sys
 from motor.motor_asyncio import AsyncIOMotorClient
 from domain.models.pr_multi_agent import AgentOutcome, ClaimDraft
@@ -81,6 +81,8 @@ async def main():
     repo = PRWorkflowRepository(client[sys.argv[2]][sys.argv[3]])
     lease = await repo.claim(sys.argv[4], "separate-process")
     row = await repo.read_owned(lease)
+    if sys.argv[5] == "before":
+        os._exit(23)
     fact = next(item for item in row["snapshot"]["observations"] if item["metric"] == "function_count")
     claim = ClaimDraft(kind="OBSERVATION", statement="Controlled observation", topic="function_count",
         evidence_refs=(fact["evidence_id"],), observation_id=fact["observation_id"], asserted_value=fact["value"])
@@ -92,12 +94,13 @@ asyncio.run(main())
 '''
 
 
-async def test_real_mongo_abrupt_process_exit_after_step_resumes_without_rerunning_code(real):
+@pytest.mark.parametrize("boundary", ["before", "after"])
+async def test_real_mongo_abrupt_process_exit_recovers_from_exact_checkpoint(real, boundary):
     db, manual, calls, repo, service, _ = real
     await add_qa(db)
     job = await start(service)
-    process = await asyncio.create_subprocess_exec(sys.executable, "-c", CRASH_AFTER_CODE, os.environ["MONGO_URI"],
-        repo.collection.database.name, repo.collection.name, job["job_id"],
+    process = await asyncio.create_subprocess_exec(sys.executable, "-c", CRASH_DURING_CODE, os.environ["MONGO_URI"],
+        repo.collection.database.name, repo.collection.name, job["job_id"], boundary,
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
     try:
         stdout, stderr = await asyncio.wait_for(process.communicate(), 30)
@@ -107,14 +110,108 @@ async def test_real_mongo_abrupt_process_exit_after_step_resumes_without_rerunni
             process.kill()
             await process.wait()
     partial = await repo.collection.find_one({"_id": job["job_id"]})
-    assert partial["status"] == "RUNNING" and "report" not in partial and len(partial["step_results"]) == 1
+    assert partial["status"] == "RUNNING" and "report" not in partial
+    assert len(partial["step_results"]) == int(boundary == "after")
     await expire(repo, job["job_id"])
     restarted = DurablePRWorkflowService(manual=manual, repository=PRWorkflowRepository(repo.collection))
     await restarted.run_ready()
     final = await restarted.get(job["job_id"], {"employee_id": "A"})
     assert final["status"] == "FINALIZED" and final["generation"] == 2
-    assert [view.specialist for view in calls] == ["qa_analysis"]
+    expected = ["qa_analysis"] if boundary == "after" else ["code_analysis", "qa_analysis"]
+    assert [view.specialist for view in calls] == expected
     assert len(final["step_results"]) == 2 and final["report"]["durable"] is True
+
+
+QUOTA_PROCESS = """
+import asyncio, json, sys
+from types import SimpleNamespace
+from fastapi import HTTPException
+from motor.motor_asyncio import AsyncIOMotorClient
+
+from core.config import settings
+from domain.models.pr_multi_agent import PRScope, PRSnapshot
+from domain.services.pr_workflow_durable import DurablePRWorkflowService
+from repositories.pr_workflow_repository import PRWorkflowRepository, snapshot_digest
+
+async def main():
+    settings.PR_WORKFLOW_MAX_ACTIVE_PER_ACTOR = 2
+    settings.PR_WORKFLOW_MAX_ACTIVE_PER_ORG = 3
+    settings.PR_WORKFLOW_MAX_ACTIVE_TOTAL = 4
+    uri, database, collection, scenario, sequence = sys.argv[1:]
+    client = AsyncIOMotorClient(uri, serverSelectionTimeoutMS=3000)
+    repo = PRWorkflowRepository(client[database][collection])
+    async def authorize(user, request):
+        owner = user["employee_id"]
+        return {"owner_id": owner, "organization_id": user["fixture_org"]}, "o", "r"
+    async def actual_pr(owner, repo_name, number):
+        return {"number": number, "head": {"sha": "a" * 40},
+                "base": {"sha": "b" * 40, "repo": {"full_name": "o/r"}}}
+    async def resolve(user, request):
+        scope = PRScope(owner_id=user["employee_id"], organization_id=user["fixture_org"],
+                        project_id=request.project_id, repository="o/r", pr_number=request.pr_number,
+                        head_sha="a" * 40, base_sha="b" * 40)
+        snapshot = PRSnapshot(snapshot_id="0" * 64, scope=scope, references=(), observations=())
+        return snapshot.model_copy(update={"snapshot_id": snapshot_digest(snapshot)})
+    async def current(snapshot):
+        return True
+    async def check_snapshot(state):
+        return True
+    resolver = SimpleNamespace(authorize=authorize, resolve=resolve, workflow_evidence_current=current,
+                               api=SimpleNamespace(client=SimpleNamespace(get_pull_request=actual_pr)))
+    service = DurablePRWorkflowService(
+        manual=SimpleNamespace(check_enabled=lambda: None, resolver=resolver, authorize_snapshot=check_snapshot),
+        repository=repo)
+    worker = int(sequence)
+    await repo.collection.insert_one({"_id": f"barrier-{worker}"})
+    async with asyncio.timeout(15):
+        while await repo.collection.count_documents({"_id": {"$in": ["barrier-0", "barrier-1"]}}) < 2:
+            await asyncio.sleep(0.03)
+
+    def identity(n):
+        return {"employee_id": "same" if scenario == "actor" else f"worker-{worker}-{n}",
+                "fixture_org": "shared" if scenario != "global" else f"org-{worker}"}
+    # Header reauthorization receives only the persisted principal identity.
+    actors = {identity(n)["employee_id"]: identity(n) for n in range(3)}
+    async def reauthorize(user, request):
+        return await authorize(actors[user["employee_id"]], request)
+    resolver.authorize = reauthorize
+    outcomes = []
+    for n in range(3):
+        try:
+            await service.start({"project_id": "P1", "pr_number": 1 + 3 * worker + n}, identity(n))
+            outcomes.append(202)
+        except HTTPException as exc:
+            outcomes.append(exc.status_code)
+    print(json.dumps({"outcomes": outcomes}))
+    client.close()
+
+asyncio.run(main())
+"""
+
+
+@pytest.mark.parametrize(("scenario", "limit", "denial"), [("actor", 2, 429), ("org", 3, 429), ("global", 4, 503)])
+async def test_real_mongo_admission_quotas_across_processes(real, scenario, limit, denial):
+    import json
+
+    _, _, _, repo, _, _ = real
+    workers = []
+    try:
+        for worker in range(2):
+            workers.append(await asyncio.create_subprocess_exec(
+                sys.executable, "-c", QUOTA_PROCESS, os.environ["MONGO_URI"], repo.collection.database.name,
+                repo.collection.name, scenario, str(worker), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE))
+        completed = await asyncio.wait_for(asyncio.gather(*(worker.communicate() for worker in workers)), timeout=45)
+        outcomes = []
+        for worker, (out, err) in zip(workers, completed):
+            assert worker.returncode == 0, err.decode()
+            outcomes.extend(json.loads(out)["outcomes"])
+        assert outcomes.count(202) == limit and outcomes.count(denial) == 6 - limit
+        assert (await repo.active_counts("same", "shared"))["total"] == limit
+    finally:
+        for worker in workers:
+            if worker.returncode is None:
+                worker.kill()
+                await worker.wait()
 
 
 async def test_real_mongo_competing_workers_publish_one_immutable_report(real):

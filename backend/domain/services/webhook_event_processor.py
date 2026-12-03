@@ -38,7 +38,8 @@ import logging
 import hashlib
 import json
 import re
-from pymongo.errors import DuplicateKeyError
+import httpx
+from pymongo.errors import DuplicateKeyError, PyMongoError
 from fastapi import HTTPException
 
 logger = logging.getLogger(__name__)
@@ -54,6 +55,7 @@ class WebhookEventProcessor:
     max_inflight = 4
     lease_seconds = 60
     poll_seconds = 5
+    pr_workflow_runtime = None
 
     def __init__(self):
         self.event_repo = WebhookEventRepository()
@@ -178,7 +180,9 @@ class WebhookEventProcessor:
         self,
         event_type: str,
         payload: Dict[str, Any],
-        signature: str
+        signature: str,
+        *,
+        verified_delivery: bool = False,
     ) -> Dict[str, Any]:
         """
         Main entry point for GitHub webhook processing.
@@ -211,6 +215,7 @@ class WebhookEventProcessor:
             event_type=event_type,
             event_action=event_action,
             source="github",
+            verified_delivery=verified_delivery,
             repository=repository,
             project_id=project_id,
             payload=payload,
@@ -261,6 +266,15 @@ class WebhookEventProcessor:
         heartbeat = asyncio.create_task(self._renew_lease(event_id, lease_id, asyncio.current_task()))
         try:
             event = WebhookEvent(**event_data)
+            runtime = self.pr_workflow_runtime
+            advisory = None
+            if runtime is not None:
+                try:
+                    advisory = await runtime.submit_webhook(event)
+                except (HTTPException, httpx.HTTPError, TimeoutError, PyMongoError):
+                    if event.retry_count < 3:
+                        raise
+                    logger.warning("Automatic advisory intake exhausted retries for webhook %s", event.id)
             
             # Route to appropriate handler
             handler = self._get_event_handler(event.event_type)
@@ -277,6 +291,8 @@ class WebhookEventProcessor:
             
             # Process event
             result = await handler(event)
+            if advisory is not None:
+                result.setdefault("triggers_executed", []).append("pr_multi_agent_intake")
             
             # Mark as completed
             await self.event_repo.mark_completed(

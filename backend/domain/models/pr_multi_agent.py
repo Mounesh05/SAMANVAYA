@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_serializer, model_validator
 
 MAX_TEXT_LENGTH = 800
 Text = Annotated[str, StringConstraints(strict=True, strip_whitespace=True, min_length=1, max_length=MAX_TEXT_LENGTH)]
@@ -54,11 +54,19 @@ class PRScope(Contract):
 class EvidenceReference(Contract):
     evidence_id: Digest
     scope: PRScope
-    kind: Literal["STATIC_SOURCE", "CI_SUBMISSION", "ALGORITHM_DECISION", "RELEASE_REVISION"]
+    kind: Literal["STATIC_SOURCE", "CI_SUBMISSION", "ALGORITHM_DECISION", "RELEASE_REVISION", "DEPENDENCY_RECEIPT"]
     source_reference: Text
     content_sha256: Digest
-    method: Literal["github-blob-and-static-discovery-v1", "scoped-ci-submission-v1", "scoped-algorithm-decision-v1", "scoped-release-revision-v1"]
-    verification_scope: Literal["SOURCE_IDENTITY_AND_BYTES", "LOCAL_RECORDED_SUBMISSION", "APPROVED_CONTRACT_BENCHMARK", "VERIFIED_RELEASE_MANIFEST"]
+    method: Literal["github-blob-and-static-discovery-v1", "scoped-ci-submission-v1", "scoped-algorithm-decision-v1", "scoped-release-revision-v1", "scoped-dependency-receipt-v1"]
+    verification_scope: Literal["SOURCE_IDENTITY_AND_BYTES", "LOCAL_RECORDED_SUBMISSION", "APPROVED_CONTRACT_BENCHMARK", "VERIFIED_RELEASE_MANIFEST", "VERIFIED_DEPENDENCY_RECEIPT"]
+
+
+class FactIdentity(Contract):
+    subject: Text
+    revision: Revision
+    measurement_scope: Text
+    measurement_type: Label
+    unit: Label
 
 
 class Observation(Contract):
@@ -68,6 +76,14 @@ class Observation(Contract):
     metric: Label
     value: Value
     status: Literal["OBSERVED"] = "OBSERVED"
+    fact: FactIdentity | None = None
+
+    @model_serializer(mode="wrap")
+    def serialize(self, handler):
+        data = handler(self)
+        if self.fact is None:
+            data.pop("fact", None)
+        return data
 
 
 class PRSnapshot(Contract):
@@ -98,6 +114,9 @@ class PRSnapshot(Contract):
                    "ci_verified_artifact": "CI_SUBMISSION", "release_manifest_digest": "RELEASE_REVISION"}
         if any(row.metric in markers and kinds[row.evidence_id] != markers[row.metric] for row in self.observations):
             raise ValueError("Specialist evidence marker has the wrong source kind")
+        if any(row.fact and (row.fact.revision not in {self.scope.head_sha, self.scope.base_sha}
+                             or row.fact.measurement_type != row.metric) for row in self.observations):
+            raise ValueError("Fact identity must match its measurement and pinned revisions")
         if len({item.observation_id for item in self.observations}) != len(self.observations):
             raise ValueError("Observation identities must be unique")
         return self
@@ -176,10 +195,18 @@ class PRAnalysisContent(Contract):
     eligible_specialists: tuple[Specialist, ...]
     outcomes: tuple[AgentOutcome, ...]
     claims: tuple[AssessedClaim, ...]
+    authoritative_disputes: tuple[tuple[Observation, ...], ...] = ()
     transitions: tuple[str, ...]
     limitations: tuple[Text, ...]
     read_only: Literal[True] = True
     authoritative_score: None = None
+
+    @model_serializer(mode="wrap")
+    def serialize(self, handler):
+        data = handler(self)
+        if not self.authoritative_disputes:
+            data.pop("authoritative_disputes", None)
+        return data
 
 
 class PRAdvisoryReport(PRAnalysisContent):

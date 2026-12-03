@@ -18,6 +18,7 @@ class WebhookEvent(BaseModel):
     event_action: Optional[str] = Field(None, description="Event action (opened, closed, etc.)")
     
     # Source information
+    verified_delivery: bool = False
     source: str = Field(default="github", description="Webhook source (github, gitlab, etc.)")
     repository: str = Field(..., description="Full repo name (owner/repo)")
     project_id: Optional[str] = Field(None, description="Associated Samanvaya project")

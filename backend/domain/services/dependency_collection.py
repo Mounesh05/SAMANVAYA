@@ -605,7 +605,7 @@ async def retained_npm_remediation(client, owner, repo, report):
         return report
 
 
-async def attach_collected_dependencies(evidence, context, *, client=None, paths=None):
+async def attach_collected_dependencies(evidence, context, *, client=None, paths=None, include_inputs=False):
     project, org, revision = (context.get(key) for key in ("project_id", "organization_id", "commit_sha"))
     provenance = context.get("source_provenance") or {}
     repository = provenance.get("repository")
@@ -652,7 +652,8 @@ async def attach_collected_dependencies(evidence, context, *, client=None, paths
         for report in reports]
     # Without an explicit analysed scope the caller asked for the repository-wide view.
     applicability = applicable_components(components, receipt.get("unsupported"), paths or [],
-                                          repository_scope=paths is None or context.get("coverage_scope") == "repository")
+                                          repository_scope=paths is None or context.get("coverage_scope") == "repository",
+                                          include_inputs=include_inputs)
     applicable = set(applicability["applicable_components"])
     excluded = [report for report in reports if report["component_id"] not in applicable]
     reports = [report for report in reports if report["component_id"] in applicable]

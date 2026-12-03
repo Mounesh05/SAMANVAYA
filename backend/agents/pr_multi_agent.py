@@ -93,7 +93,7 @@ async def _model_reply(view: SpecialistView):
                     any(part in row.subject.lower() for part in ("test", "spec"))]
         responsibility = "Review actual test assertions, published CI observations, and applicable approved algorithm measurements. Identify specific untested behaviors. Do not repeat the Code review or claim execution beyond recorded CI reports."
     if view.specialist == 'code_analysis':
-        selected.sort(key=lambda row: row.metric != 'static_finding')
+        selected.sort(key=lambda row: not row.metric.startswith("dependency_") and row.metric != "static_finding")
         responsibility += ' A static diagnostic establishes that a tool reported it, not that a runtime failure was demonstrated.'
     if view.specialist == "security_analysis":
         selected.sort(key=lambda row: row.metric != "security_verified_finding")
@@ -151,14 +151,27 @@ async def cicd_specialist(view: SpecialistView):
     return await _model_reply(view)
 
 
+def authoritative_disputes(snapshot):
+    groups = {}
+    for observation in snapshot.observations:
+        if observation.fact is not None:
+            groups.setdefault(observation.fact, []).append(observation)
+    return tuple(tuple(sorted(records, key=lambda row: row.observation_id))
+                 for _, records in sorted(groups.items(), key=lambda item: item[0].model_dump_json())
+                 if len({(type(row.value), row.value) for row in records}) > 1)
+
+
 def _assess_outcome(snapshot, outcome):
     if outcome.status != "SUCCEEDED":
         return
     observations = {row.observation_id: row for row in snapshot.observations}
+    disputed = {row.observation_id for group in authoritative_disputes(snapshot) for row in group}
     if outcome.specialist in OPTIONAL_STAGE_MARKERS:
         allowed = snapshot.stage_evidence_ids(outcome.specialist)
     else:
         kinds = {"STATIC_SOURCE", "CI_SUBMISSION"}
+        if outcome.specialist == "code_analysis":
+            kinds.add("DEPENDENCY_RECEIPT")
         if outcome.specialist == "qa_analysis":
             kinds.add("ALGORITHM_DECISION")
         allowed = {ref.evidence_id for ref in snapshot.references if ref.kind in kinds}
@@ -167,7 +180,9 @@ def _assess_outcome(snapshot, outcome):
         reason, conclusion = "MISSING_OR_FOREIGN_SOURCE", None
         if draft.evidence_refs and all(ref in allowed for ref in draft.evidence_refs):
             observation = observations.get(draft.observation_id)
-            if draft.kind == "INTERPRETATION":
+            if draft.observation_id in disputed and observation.evidence_id in draft.evidence_refs:
+                status, reason = "CONFLICTING", "AUTHORITATIVE_RECORDS_DISAGREE"
+            elif draft.kind == "INTERPRETATION":
                 if draft.observation_id is None or (observation is not None and observation.evidence_id in draft.evidence_refs):
                     status, reason = "PROPOSED", "INTERPRETATION_REQUIRES_INDEPENDENT_VALIDATION"
             elif observation is not None and observation.evidence_id in draft.evidence_refs and draft.asserted_value is not None:
@@ -183,6 +198,7 @@ def _assess_outcome(snapshot, outcome):
 def reconcile(snapshot, outcomes):
     """Support only exact structured facts. Free model wording remains advisory."""
     assessed = [claim for outcome in outcomes for claim in _assess_outcome(snapshot, outcome)]
+    canonical = {row.observation_id: row.fact or row.observation_id for row in snapshot.observations}
     conflicts: dict[str, list[str]] = {row.claim_id: [] for row in assessed}
     disputed: set[str] = set()
     for index, left in enumerate(assessed):
@@ -195,7 +211,8 @@ def reconcile(snapshot, outcomes):
             opposing = (left.assertion_status == right.assertion_status == "PROPOSED" and shared_scope and same_observation
                 and left.draft.topic == right.draft.topic
                 and {left.draft.position, right.draft.position} == {"AFFIRM", "DENY"})
-            factual = (left.draft.observation_id is not None and left.draft.observation_id == right.draft.observation_id
+            factual = (left.draft.observation_id in canonical and right.draft.observation_id in canonical
+                and canonical[left.draft.observation_id] == canonical[right.draft.observation_id]
                 and left.assertion_status in {"SUPPORTED", "CONFLICTING"} and right.assertion_status in {"SUPPORTED", "CONFLICTING"}
                 and (type(left.draft.asserted_value) is not type(right.draft.asserted_value) or left.draft.asserted_value != right.draft.asserted_value))
             if opposing or factual:
@@ -208,7 +225,7 @@ def reconcile(snapshot, outcomes):
         for row in assessed]
     consolidated, positions = [], {}
     for row in assessed:
-        key = (row.draft.observation_id, type(row.draft.asserted_value), row.draft.asserted_value)
+        key = (canonical.get(row.draft.observation_id), type(row.draft.asserted_value), row.draft.asserted_value)
         if row.assertion_status == "SUPPORTED" and row.draft.kind == "OBSERVATION" and row.draft.observation_id:
             if key in positions:
                 index = positions[key]
@@ -279,6 +296,8 @@ class PRMultiAgentGraph:
         snapshot = state["snapshot"]
         evidence_ids = {ref.evidence_id for ref in snapshot.references if ref.kind == source_kind}
         scoped = specialist in OPTIONAL_STAGE_MARKERS
+        if specialist == "code_analysis":
+            evidence_ids |= {ref.evidence_id for ref in snapshot.references if ref.kind == "DEPENDENCY_RECEIPT"}
         if scoped:
             evidence_ids &= snapshot.stage_evidence_ids(specialist)
         if specialist == "qa_analysis":
@@ -287,7 +306,7 @@ class PRMultiAgentGraph:
         view_ids = evidence_ids if scoped else {
             ref.evidence_id for ref in snapshot.references if ref.kind in (
                 {"STATIC_SOURCE", "CI_SUBMISSION", "ALGORITHM_DECISION"} if specialist == "qa_analysis"
-                else {"STATIC_SOURCE", "CI_SUBMISSION"}
+                else {"STATIC_SOURCE", "CI_SUBMISSION", "DEPENDENCY_RECEIPT"}
             )
         }
         allowed_prior = {
@@ -359,7 +378,8 @@ class PRMultiAgentGraph:
         qa = state["outcomes"].get("qa_analysis")
         exchanged = qa is not None and qa.status == "SUCCEEDED" and any(
             claim_id.startswith("code_analysis-") for claim_id in qa.consumed_claim_ids)
-        incomplete = not exchanged or len(succeeded) < len(eligible) or any(
+        disputes = authoritative_disputes(snapshot)
+        incomplete = bool(disputes) or not exchanged or len(succeeded) < len(eligible) or any(
             row.assertion_status in {"UNSUPPORTED", "CONFLICTING"} for row in state["claims"])
         gaps = any(limit != "CI_COUNTS_ARE_RECORDED_SUBMISSIONS_NOT_INDEPENDENT_EXECUTION_PROOF" for limit in snapshot.limitations)
         status: ReportStatus
@@ -378,5 +398,5 @@ class PRMultiAgentGraph:
                   "CONFLICT_DETECTION_ONLY_MATCHING_TYPED_TOPICS_AND_OBSERVATIONS",
                   "TASK2_INTERNAL_EPHEMERAL_EXECUTION_NO_DURABILITY")
         report = PRAdvisoryReport(scope=snapshot.scope, snapshot=snapshot, status=status, collaboration=collaboration,
-            eligible_specialists=eligible, outcomes=outcomes, claims=state["claims"], transitions=trace, limitations=limits)
+            eligible_specialists=eligible, outcomes=outcomes, claims=state["claims"], authoritative_disputes=disputes, transitions=trace, limitations=limits)
         return {"report": report, "trace": trace}

@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock
 
 import httpx
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 
 import test_pr_workflow_durability as durability_tests
 import test_pr_workflow_durability_mongo as mongo_tests
@@ -175,6 +175,90 @@ async def test_disabled_and_production_gates_reject_all_endpoints_without_new_wo
     assert not durable[3]
 
 
+async def test_owner_can_cancel_during_intake_rollback(endpoint, monkeypatch):
+    client, durable, actor, _, _ = endpoint
+    key = (await start(client)).json()["job_id"]
+    monkeypatch.setattr(settings, "PR_MULTI_AGENT_INTERNAL_ENABLED", False)
+    actor["employee_id"] = "B"
+    assert (await client.post(ROOT + f"/jobs/{key}/cancel")).status_code == 404
+    actor["employee_id"] = "A"
+    response = await client.post(ROOT + f"/jobs/{key}/cancel")
+    assert response.status_code == 200 and response.json()["status"] == "CANCELLED"
+    assert (await start(client)).status_code == 404
+    assert not durable[3]
+
+
+async def test_automatic_intake_requires_verified_delivery_and_pinned_scope(durable, monkeypatch):
+    from domain.models.webhook_event import WebhookEvent
+
+    db, api, _, _, _, _, service = durable
+    event = WebhookEvent(id="WH-1", source="github", repository="owner/repo", event_type="pull_request",
+        event_action="synchronize", project_id="P1", payload={"number": 7, "pull_request": api.client.get_pull_request.return_value})
+    runtime = PRWorkflowRuntime(service_factory=lambda: service)
+    monkeypatch.setattr(runtime, "_loop", lambda: asyncio.Event().wait())
+    monkeypatch.setattr(settings, "PR_MULTI_AGENT_MANUAL_ENABLED", False)
+    monkeypatch.setattr(settings, "PR_MULTI_AGENT_AUTO_PROJECT_ACTORS", {"P1": "A"})
+    monkeypatch.setattr(settings, "PR_MULTI_AGENT_AUTO_ENABLED", True)
+    await runtime.start()
+    try:
+        await runtime.submit_webhook(event)
+        assert not api.client.get_pull_request.called
+        trusted = event.model_copy(update={"verified_delivery": True})
+        await runtime.submit_webhook(trusted.model_copy(update={"repository": "other/repo"}))
+        await runtime.submit_webhook(trusted.model_copy(update={"payload": {**trusted.payload, "number": 8}}))
+        assert await db.pr_multi_agent_jobs.count_documents({}) == 0
+        await runtime.submit_webhook(trusted)
+        await runtime.submit_webhook(trusted)
+        assert await db.pr_multi_agent_jobs.count_documents({"scope.head_sha": "a" * 40}) == 1
+        await db.users.update_one({"employee_id": "A"}, {"$set": {"project_ids": []}})
+        await runtime.submit_webhook(trusted)
+        assert await db.pr_multi_agent_jobs.count_documents({}) == 1
+    finally:
+        await runtime.stop()
+
+
+async def test_signed_webhook_uses_same_durable_identity_as_manual_intake(durable, monkeypatch):
+    import hashlib
+    import hmac
+    import json
+    from api.routes import webhooks
+    from test_webhook_recovery import processor, drain
+
+    db, api, _, _, _, _, service = durable
+    runtime = PRWorkflowRuntime(service_factory=lambda: service)
+    monkeypatch.setattr(runtime, "_loop", lambda: asyncio.Event().wait())
+    monkeypatch.setattr(settings, "PR_MULTI_AGENT_AUTO_ENABLED", True)
+    monkeypatch.setattr(settings, "PR_MULTI_AGENT_AUTO_PROJECT_ACTORS", {"P1": "A"})
+    secret = "phase3-synthetic-webhook-test-secret"
+    monkeypatch.setattr(settings, "GITHUB_WEBHOOK_SECRET", secret)
+    worker = processor(db, AsyncMock(return_value={"triggers_executed": ["pr_sync"]}))
+    worker.pr_workflow_runtime = runtime
+    monkeypatch.setattr(webhooks, "event_processor", worker)
+    app = FastAPI()
+    app.include_router(webhooks.router)
+    payload = json.dumps({"number": 7, "action": "opened", "repository": {"full_name": "owner/repo"},
+                          "pull_request": api.client.get_pull_request.return_value}).encode()
+    headers = {"X-GitHub-Event": "pull_request", "X-Hub-Signature-256":
+               "sha256=" + hmac.new(secret.encode(), payload, hashlib.sha256).hexdigest()}
+    await runtime.start()
+    try:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            assert (await client.post("/github", content=payload + b" ", headers=headers)).status_code == 401
+            first = await client.post("/github", content=payload, headers=headers)
+            duplicate = await client.post("/github", content=payload, headers=headers)
+            assert first.status_code == duplicate.status_code == 200
+            assert duplicate.json()["duplicate"]
+        await drain(worker)
+        event = await worker.event_repo.find_by_id(first.json()["event_id"])
+        assert event["verified_delivery"] and event["triggers_executed"] == ["pr_sync", "pr_multi_agent_intake"]
+        row = await db.pr_multi_agent_jobs.find_one({"scope.owner_id": "A"})
+        manual = await service.start({"project_id": "P1", "pr_number": 7}, {"employee_id": "A"})
+        assert row["job_id"] == manual["job_id"]
+        assert await db.pr_multi_agent_jobs.count_documents({}) == 1
+    finally:
+        await runtime.stop()
+
+
 async def test_authentication_is_required_and_stopped_worker_cannot_accept_work(endpoint):
     client, _, _, runtime, app = endpoint
     app.dependency_overrides.clear()
@@ -260,10 +344,10 @@ async def test_api_intake_is_bounded_and_does_not_create_background_tasks(endpoi
     client, durable, _, _, _ = endpoint
     began, finish = asyncio.Event(), asyncio.Event()
     original = durable[-1].start
-    async def held(*args):
+    async def held(*args, **kwargs):
         began.set()
         await finish.wait()
-        return await original(*args)
+        return await original(*args, **kwargs)
     monkeypatch.setattr(durable[-1], "start", held)
     first = asyncio.create_task(start(client))
     await asyncio.wait_for(began.wait(), 5)
@@ -308,6 +392,57 @@ async def test_runtime_shutdown_retains_checkpoint_and_restart_resumes(durable, 
     assert [view.specialist for view in durable[3]] == ["code_analysis", "qa_analysis"]
 
 
+async def test_manual_channel_disable_drains_existing_claim_without_opening_intake(durable, monkeypatch):
+    _, _, manual, _, _, repository, service = durable
+    job = await durability_tests.start(service)
+    monkeypatch.setattr(settings, "PR_MULTI_AGENT_MANUAL_ENABLED", True)
+    entered, release = asyncio.Event(), asyncio.Event()
+    code = manual.code_specialist
+
+    async def controlled_code(view):
+        entered.set()
+        await release.wait()
+        return await code(view)
+
+    manual.code_specialist = controlled_code
+    runtime = PRWorkflowRuntime(service_factory=lambda: service)
+    runtime.poll_seconds = 0.01
+    await runtime.start()
+    try:
+        await asyncio.wait_for(entered.wait(), 2)
+        monkeypatch.setattr(settings, "PR_MULTI_AGENT_MANUAL_ENABLED", False)
+        with pytest.raises(HTTPException) as denied:
+            await runtime.submit({"project_id": "P1", "pr_number": 7}, {"employee_id": "A"})
+        assert denied.value.status_code == 404
+        release.set()
+        await asyncio.wait_for(asyncio.shield(runtime._task), 2)
+        assert (await repository.header(job["job_id"]))["status"] == "FINALIZED"
+    finally:
+        await runtime.stop()
+
+
+async def test_disable_during_queue_scan_prevents_next_claim(durable, monkeypatch):
+    _, _, _, calls, _, repository, service = durable
+    job = await durability_tests.start(service)
+    monkeypatch.setattr(settings, "PR_MULTI_AGENT_MANUAL_ENABLED", True)
+    runtime = PRWorkflowRuntime(service_factory=lambda: service)
+    runtime.poll_seconds = 0.01
+
+    async def ready(limit):
+        monkeypatch.setattr(settings, "PR_MULTI_AGENT_MANUAL_ENABLED", False)
+        return [job["job_id"]]
+
+    monkeypatch.setattr(repository, "ready_ids", ready)
+    await runtime.start()
+    try:
+        await asyncio.wait_for(asyncio.shield(runtime._task), 2)
+        row = await repository.header(job["job_id"])
+        assert row["status"] == "PENDING" and row["attempts"] == 0
+        assert not calls
+    finally:
+        await runtime.stop()
+
+
 async def test_runtime_poll_errors_are_retried_with_one_owned_task(durable, monkeypatch):
     monkeypatch.setattr(settings, "PR_MULTI_AGENT_MANUAL_ENABLED", True)
     original = durable[-1].run_ready
@@ -325,7 +460,7 @@ async def test_runtime_poll_errors_are_retried_with_one_owned_task(durable, monk
         async with asyncio.timeout(5):
             while len(calls) < 2:
                 await asyncio.sleep(0.01)
-        assert runtime.running and all(row == {"limit": 1} for row in calls)
+        assert runtime.running and all(row["limit"] == 1 and callable(row["before_claim"]) for row in calls)
     finally:
         await runtime.stop()
 
@@ -355,7 +490,7 @@ async def test_lifespan_stops_manual_worker_before_closing_database(monkeypatch)
     monkeypatch.setattr(main, "close_db", close)
     async with main.lifespan(main.app):
         assert isinstance(main.app.state.pr_workflow_runtime, Runtime)
-    assert order == ["webhook-start", "manual-start", "manual-stop", "webhook-stop", "database-close"]
+    assert order == ["manual-start", "webhook-start", "webhook-stop", "manual-stop", "database-close"]
 
 
 async def test_duplicate_after_publication_returns_existing_job_and_immutable_report(endpoint):

@@ -237,6 +237,27 @@ function AdvisoryReport({ report }) {
       <summary>Workflow trace</summary>
       <ol>{report.transitions?.map((step, index) => <li key={`${step}-${index}`}>{label(step)}</li>)}</ol>
     </details>
+    {report.snapshot?.observations?.some((item) => item.metric === 'dependency_coverage') && (
+      <section aria-label="Dependency evidence">
+        <h4>Dependency evidence</h4>
+        <ul>{report.snapshot.observations.filter((item) => item.metric.startsWith('dependency_')).map((item) => (
+          <li key={item.observation_id}>{label(item.metric)}: {String(item.value)}
+            {' '}<code>{references.get(item.evidence_id)}</code></li>
+        ))}</ul>
+      </section>
+    )}
+    {report.authoritative_disputes?.length > 0 && (
+      <section aria-label="Conflicting evidence">
+        <h4>Conflicting evidence</h4>
+        {report.authoritative_disputes.map((records) => (
+          <div key={records[0].observation_id}>
+            <p>{records[0].fact.subject} ? {label(records[0].fact.measurement_type)} ({records[0].fact.unit})</p>
+            <ul>{records.map((item) => <li key={item.observation_id}>{String(item.value)}
+              {' '}<code>{references.get(item.evidence_id)}</code></li>)}</ul>
+          </div>
+        ))}
+      </section>
+    )}
     <h4>Claims and evidence</h4>
     <ul>{report.claims?.map((claim) => <li key={claim.claim_id} style={{ marginBottom: '1rem' }}>
       <strong>{claimLabels[claim.assertion_status] || 'Unsupported claim'}</strong> · {names[claim.specialist]}

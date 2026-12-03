@@ -83,16 +83,7 @@ def build_request(project_id, commit_sha, evidence, findings, result, comparison
                **({"dependency_scope": {key: evidence.security.dependency_scope.get(key) for key in (
                    "rule", "scope", "state", "applicable_components", "unsupported_inputs", "ungoverned_count")}}
                   if evidence.security.dependency_scope else {}),
-               "dependency_advisories": [
-                   {"ref": f"dependency:{index}", "package": item["package"],
-                    "ids": (item.get("advisory_ids") or [item.get("id")])[:5],
-                    "versions": sorted({v["version"] for v in item.get("installations", [])}
-                                       or ({item["version"]} if item.get("version") else set()))[:5],
-                    "severity": item.get("severity"), "direct": item.get("direct"),
-                    "components": item.get("input_paths", [])[:10], "fix_versions": item.get("fix_versions", [])[:5],
-                    **({"npm_fix": item["npm_fix"]} if item.get("npm_fix") else {})}
-                   for index, item in enumerate(dependencies[:MAX_OBSERVATIONS], 1)
-               ],
+               "dependency_advisories": dependency_entries(dependencies),
                "omitted_findings": max(0, len(observed) - len(observations)),
                "quality_score": result.get("quality_score"), "risk_score": result.get("risk_score")}
     if evidence.testing.test_count_provenance:
@@ -107,6 +98,19 @@ def build_request(project_id, commit_sha, evidence, findings, result, comparison
             "evidence_available": result.get("quality_score") is not None,
             "quality_result": {"quality_score": result.get("quality_score"), "quality_grade": result.get("quality_grade")},
             "risk_result": {"risk_score": result.get("risk_score"), "risk_level": result.get("risk_level")}}
+
+
+def dependency_entries(dependencies):
+    return [
+        {"ref": f"dependency:{index}", "package": item["package"],
+         "ids": (item.get("advisory_ids") or [item.get("id")])[:5],
+         "versions": sorted({v["version"] for v in item.get("installations", [])}
+                            or ({item["version"]} if item.get("version") else set()))[:5],
+         "severity": item.get("severity"), "direct": item.get("direct"),
+         "components": item.get("input_paths", [])[:10], "fix_versions": item.get("fix_versions", [])[:5],
+         **({"npm_fix": item["npm_fix"]} if item.get("npm_fix") else {})}
+        for index, item in enumerate(dependencies[:MAX_OBSERVATIONS], 1)
+    ]
 
 
 async def run_interpretation(authority, request):

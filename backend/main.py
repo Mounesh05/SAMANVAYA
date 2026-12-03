@@ -96,9 +96,10 @@ async def lifespan(app: FastAPI):
     dependency_recovery = asyncio.create_task(run_dependency_collection())
     workflow_runtime = PRWorkflowRuntime()
     app.state.pr_workflow_runtime = workflow_runtime
+    event_processor.pr_workflow_runtime = workflow_runtime
     try:
-        await event_processor.start()
         await workflow_runtime.start()
+        await event_processor.start()
         # Pull requests of linked repositories without webhooks (e.g. localhost).
         await pr_poller.start()
         # CQ-05: restart never-claimed analysis runs; fail interrupted ones.
@@ -113,8 +114,9 @@ async def lifespan(app: FastAPI):
             await dependency_recovery
         await code_quality_recovery.stop()
         await pr_poller.stop()
-        await workflow_runtime.stop()
         await event_processor.stop()
+        event_processor.pr_workflow_runtime = None
+        await workflow_runtime.stop()
         await close_db()
 
 

@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     UVICORN_PORT: int = Field(default=8000, ge=1, le=65535)
     PR_MULTI_AGENT_INTERNAL_ENABLED: bool = False
     PR_MULTI_AGENT_MANUAL_ENABLED: bool = False  # Manual API/UI worker, development/test only.
+    PR_MULTI_AGENT_AUTO_ENABLED: bool = False
+    PR_MULTI_AGENT_AUTO_PROJECT_ACTORS: dict[str, str] = Field(default_factory=dict)
     RELEASE_MANAGEMENT_ENABLED: bool = False
     RELEASE_TRUSTED_WORKFLOW_PATH: str = ""
     RELEASE_TRUSTED_WORKFLOW_SHA256: str = ""
