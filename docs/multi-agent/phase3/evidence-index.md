@@ -39,3 +39,19 @@ Implementation: `4d840ac7670913e557f4f3b2a7c55de0d2cac1a4`.
 The full 60-row matrix retains outstanding live and owner-dependent gates. The current matrix records 19 PASS, 24 PARTIAL, and 17 BLOCKED. The MongoDB tests used standalone storage and scripted inference.
 
 The full backend run ended at 75% with no final summary. A fail-fast isolated rerun reported **548 passed, 3 skipped, 1 failed** before stopping at `tests/test_algorithm_benchmark_service.py::test_cancel_queued_duplicate_does_not_fail_running_owner`. The unchanged test reached an Ollama transport call and exceeded its two-second wait. With an isolated HTTP test double returning an immediate 503, **all 54 Algorithm benchmark service tests passed**. Phase 3 did not change the benchmark service, specialist, or its tests. This is a controlled preservation check. The full-suite gate remains partial.
+
+## Scope, admission, and rollback continuation
+
+Implementation commit f9448b79a2f7e0b7bda1e9687bbc4a7be9de5fcb. This run supersedes the interrupted backend verification above.
+
+| Check | Result | Scope and receipt |
+|---|---|---|
+| Complete backend regression | **4,671 passed, 128 skipped, zero failures** in 269.89 seconds | Exact committed source; standalone MongoDB 8.3 at loopback 27021 and a controlled loopback HTTP 503 provider. The opt-in Algorithm approval restart test used the installed mongod binary with a separate temporary database. Results include Phase 3 process quotas and Code checkpoint boundaries. The raw receipt is %TEMP%/phase3-next-b2d086939ba44874bb8a8fcd398b37c9/pytest.log, SHA-256 f8493c7d3e0c0e0169b887f2fbba5f2f261229ff650c1933bb1a0149732446f1. |
+| Full frontend regression | **542 passed in 71 files**; lint and build passed | Vitest thread pool with four workers; Oxlint and production Vite build. Existing lint and ineffective-dynamic-import warnings remain. Browser session validation remains separate. |
+| Frozen controlled evaluation | **Passed** | Nine fixtures with five paired repetitions. Legacy and collaborative raw counts were 18 TP, 3 FP, 0 FN. The supported tier had 18 TP, 0 FP, 0 FN, and all three seeded disputes were detected. No unsupported promotions. Report records the exact source SHA above. The raw receipt is %TEMP%/phase3-next-b2d086939ba44874bb8a8fcd398b37c9/controlled-evaluation.json, SHA-256 7b2aa808a01ba5013744e19cade9ff2ae32cd3c6bd0c9db5c401889ba540669d. |
+| Real MongoDB multiprocess quotas and recovery | **Passed** | Separate synchronized processes admitted exactly 2/3/4 jobs for actor/org/global cases. Before-checkpoint exit replayed incomplete work, after-checkpoint exit reused Code, and the final durable report published once. Ollama and upstream PR evidence stayed controlled. |
+| Signed intake, disable/drain, cancellation, and tenant access | **Passed with controlled inputs** | Actual HMAC request signing against the mounted API; stored delivery trust, pinned repository/base/head, automatic/manual deduplication, active-owner checks, rollback on queue-scan and in-flight paths, and cancellation fencing. Real GitHub delivery remains open. |
+| Canonical fact and dependency fixtures | **Passed** | Same subject/revision/scope/type/unit can carry multiple opposing authoritative values. Different identity dimensions remain incomparable. Verified source and manifest scopes retain deterministic guidance with empty model claims; an unrelated scope receives no package recommendations or invented zero count. |
+| Static checks | **Passed** | Ruff E9/F63/F7/F82 on changed Python files; repository diff and staged diff checks. |
+
+The backend skips are opt-in Docker and isolated worker cases, live GitHub/Ollama cases, optional external database cases, or platform prerequisites. The backend log lists each reason. Temporary receipts complement the retained earlier committed evidence and the current 60-row matrix.

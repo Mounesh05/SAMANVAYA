@@ -13,3 +13,6 @@
 | Separate controlled evidence from live qualification. | Scripted responses verify graph plumbing and exact validators, not model accuracy, latency, resource use, or human acceptance. |
 | Preserve the immutable report body on historical reads. | Status and response headers carry currentness. Synchronized task lookup uses its stored revision and retains its local-only contract. |
 | Commit locally only. | No push, merge, deployment, external repository change, or Phase 2 integration was performed. |
+| Adopt only existing applicable approval policies. | The read-only report does not require a new approval. Existing release, QA, and employee approval flows keep their authority. |
+| Share durable identity between manual and verified automatic intake for the same owner and snapshot. | Automatic policy is default off, with a designated current project actor. Signed HTTP receipts enter the existing webhook worker and upstream revision is rechecked before durable admission. |
+| Retain every conflicting authoritative value for the same fact identity. | Subject, pinned revision, scope, measurement type and unit define comparability. Repetition does not establish truth. Distinct source and observation identities remain auditable. |

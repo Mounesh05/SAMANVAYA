@@ -18,3 +18,11 @@ See [acceptance-status.csv](acceptance-status.csv), [evidence-index.md](evidence
 The follow-up fixed the MongoDB admission upsert, validates scoped claims before specialist handoffs, and labels historical reads without altering stored reports. **172 focused backend tests passed with 4 live-model skips.** The real Mongo tests exercised a separate-process exit after checkpoint persistence with scripted inference. **35 focused frontend tests passed**, as did the build and lint. The isolated smoke stack returned HTTP 200 on backend port 8001 and frontend port 5174. The frontend proxy returned HTTP 401 for an anonymous workflow request. The 60 acceptance rows now record **19 PASS, 24 PARTIAL, and 17 BLOCKED**.
 
 The broader backend regression did not produce a complete result. Its first failure was reproduced in an unchanged Algorithm benchmark cancellation test whose advisory stage reached an Ollama endpoint. The full Algorithm benchmark service suite passed 54 tests on retry with a controlled provider outage.
+
+## Continuation from 22bcdc59
+
+Implementation commit f9448b79a2f7e0b7bda1e9687bbc4a7be9de5fcb adds verified component-scoped dependency recommendations, canonical fact identities and authoritative disagreements, default-off signed GitHub intake, and rollback/drain controls. The Phase 2 read-only v1 contract remains fixture-only. No current policy requires an approval pause for the read-only workflow.
+
+The complete backend run passed **4,671 tests with 128 skips**. Full frontend checks passed **542 tests**, lint and build. Real MongoDB 8.3 verified process-level quotas and crash recovery before and after the Code checkpoint with scripted inference. The updated acceptance matrix records **29 PASS, 16 PARTIAL, 14 BLOCKED, and 1 NOT_RUN**.
+
+Phase 3 remains partially accepted. Live Ollama and GitHub, held-out independent labels, authenticated browser behavior, and accepted Phase 2 evidence remain open. The blockers ledger identifies the exact pilot configuration and evidence prerequisites. The isolated Phase 3 branch was the only source checkout changed. No push, merge, deploy or branch deletion was performed.
