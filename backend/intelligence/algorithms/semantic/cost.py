@@ -673,6 +673,8 @@ class Analyzer:
         if iter_expr.get("k") == "call":
             callee = iter_expr.get("callee") or {}
             args = iter_expr.get("args") or []
+            if _reversed_arg(iter_expr, self) is not None:  # reversed(neighbours) visits the same entries
+                return self.matches_neighbors(args[0], amortize)
             return (callee.get("k") == "attr" and callee.get("attr") == "get"
                     and (callee.get("object") or {}).get("name") == graph
                     and args and (args[0] or {}).get("name") == node)
@@ -1045,8 +1047,9 @@ class Analyzer:
             return None
         loop = loops[0]
         iter_expr = loop.get("iter") or {}
+        core = _reversed_arg(iter_expr, self) or iter_expr
         graph = None
-        for candidate in (iter_expr, *(iter_expr.get("values") or [])):
+        for candidate in (core, *(core.get("values") or [])):
             if candidate.get("k") == "index" and (candidate.get("object") or {}).get("k") == "name":
                 graph = candidate["object"]["name"]
             if candidate.get("k") == "call" and (candidate.get("callee") or {}).get("attr") == "get":
@@ -1063,15 +1066,16 @@ class Analyzer:
         late = False
         if any((pushed or {}).get("name") != neighbor for _, pushed in insertions):
             return None
-        if all(any(g[0] == neighbor for g in guards) for guards, _ in insertions):
+        guarded = all(any(g[0] == neighbor for g in guards) for guards, _ in insertions)
+        if guarded:
             for guards, _ in insertions:
                 guard = next(g for g in guards if g[0] == neighbor)
                 if seen not in (None, guard[1]):
                     return None
                 seen = guard[1]
-            if not self.inserts_into(body, seen, neighbor):
-                return None
-        else:
+            # The guarding set may be filled when a vertex is removed instead (checked below).
+            guarded = self.inserts_into(body, seen, neighbor)
+        if not guarded:
             # Lazy deletion: pushes are unguarded, but a removed node is expanded only once.
             seen = self.expansion_guard(body, node_var, loop, work)
             if seen is None:
@@ -2428,6 +2432,15 @@ class Analyzer:
 
 
 # ---------------------------------------------------------------- helpers
+def _reversed_arg(node, analyzer):
+    """The operand of Python's builtin ``reversed(x)``, else None."""
+    callee = (node or {}).get("callee") or {}
+    args = (node or {}).get("args") or []
+    if (node or {}).get("k") == "call" and callee.get("k") == "name" and callee.get("name") == "reversed"             and analyzer.language == "python" and analyzer.builtin_visible("reversed") and len(args) == 1:
+        return args[0]
+    return None
+
+
 def _path(node):
     """``a`` / ``a.b.c`` for a name or attribute chain; None for anything else."""
     if not isinstance(node, dict):

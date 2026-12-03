@@ -596,3 +596,27 @@ def test_elements_moved_by_a_transfer_are_counted_in_the_target():
 def test_empty_constructor_costs_constant_time():
     record = result(AMORTIZED["python"], "python", "empty_set")
     assert (record["status"], record["time_complexity"]) == ("estimated", "O(1)")
+
+
+def test_dfs_marking_on_pop_with_guarded_reversed_pushes():
+    # TaskFlow PR #4 shape: pushes are guarded by the set, but the set is filled on pop.
+    source = '''
+def dfs_dependencies(graph: dict[str, list[str]], start: str) -> list[str]:
+    if start not in graph:
+        return []
+    visited = set()
+    stack = [start]
+    order = []
+    while stack:
+        node = stack.pop()
+        if node in visited:
+            continue
+        visited.add(node)
+        order.append(node)
+        for neighbor in reversed(graph.get(node, [])):
+            if neighbor not in visited:
+                stack.append(neighbor)
+    return order
+'''
+    record = result(source, "python", "dfs_dependencies")
+    assert (record["status"], record["time_complexity"]) == ("estimated", "O(n + m)")
