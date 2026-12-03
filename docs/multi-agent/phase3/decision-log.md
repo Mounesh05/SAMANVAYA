@@ -11,4 +11,5 @@
 | Do not add a human-approval pause to a read-only advisory absent a policy trigger. | The blueprint says advisory-only analysis generally needs no HITL. Existing HITL handles business actions; wiring an approval would imply authority the PR workflow does not have. If policy later requires review, implement a separately authorized, durable, identity-bound pause/resume path. |
 | Keep deterministic claim reconciliation as the current synthesis boundary. | No new recommendation engine or model-generated authority was introduced. Ranked action recommendations and independent adjudication remain a documented gap rather than a claimed feature. |
 | Separate controlled evidence from live qualification. | Scripted responses verify graph plumbing and exact validators, not model accuracy, latency, resource use, or human acceptance. |
+| Preserve the immutable report body on historical reads. | Status and response headers carry currentness. Synchronized task lookup uses its stored revision and retains its local-only contract. |
 | Commit locally only. | No push, merge, deployment, external repository change, or Phase 2 integration was performed. |

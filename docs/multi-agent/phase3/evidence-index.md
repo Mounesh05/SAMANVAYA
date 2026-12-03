@@ -23,3 +23,19 @@ Base commit: `d75db857c9f622b25523db0d5f2e95d5170ac6cc`
 - Frontend trace panel: `frontend/src/components/github/ManualPRAnalysisPanel.test.jsx`
 
 Acceptance-level dispositions are recorded in [acceptance-status.csv](acceptance-status.csv). They distinguish controlled passes from partial, live-blocked, and not-run gates.
+
+## Follow-up verification on 2026-12-03
+
+Implementation: `4d840ac7670913e557f4f3b2a7c55de0d2cac1a4`.
+
+| Evidence | Result | Scope |
+|---|---|---|
+| Focused backend workflow, API, quota, synthetic Phase 2, evaluation, and durability suite | **172 passed, 4 skipped** | Disposable standalone MongoDB 8.3 on loopback port 27021. All four skips require actual model inference. Real storage tests covered duplicate intake, server-time fencing, separate-process abrupt exit after Code persistence, competing workers, and ASGI API polling. All GitHub and model evidence was controlled. |
+| Frontend PR workflow, task delivery and API suites | **35 passed** | Vitest native config and thread pool, with historical display coverage. Production build and scoped Oxlint passed. Browser acceptance remains open. |
+| Backend static gate | **Passed** | Ruff `E9,F63,F7,F82` for changed Python files, and `git diff --check`. |
+| Isolated HTTP smoke | **Passed** | Actual backend readiness on 8001 and frontend index on 5174 returned HTTP 200. The frontend proxy forwarded the anonymous workflow request and received HTTP 401. A fresh MongoDB instance ran on 27020 with an isolated database, and all smoke services were stopped. |
+| Frozen controlled evaluation rerun | **Passed** | Nine fixtures, five paired repetitions, 45 legacy and 90 collaborative scripted calls. Both raw tiers had 18 TP, 3 FP, and 0 FN. The collaborative supported tier had 18 TP, 0 FP, and 0 FN, with all 3 seeded disagreements detected. No unsupported promotions. Raw receipt lives at `%TEMP%/phase3-4d840ac-controlled-evaluation.json`, SHA-256 `651e3565944c646d7b042c1a7cb53189f13d08435f1f15e94474987b54a9baed`. The previous committed receipt remains available. |
+
+The full 60-row matrix retains outstanding live and owner-dependent gates. The current matrix records 19 PASS, 24 PARTIAL, and 17 BLOCKED. The MongoDB tests used standalone storage and scripted inference.
+
+The full backend run ended at 75% with no final summary. A fail-fast isolated rerun reported **548 passed, 3 skipped, 1 failed** before stopping at `tests/test_algorithm_benchmark_service.py::test_cancel_queued_duplicate_does_not_fail_running_owner`. The unchanged test reached an Ollama transport call and exceeded its two-second wait. With an isolated HTTP test double returning an immediate 503, **all 54 Algorithm benchmark service tests passed**. Phase 3 did not change the benchmark service, specialist, or its tests. This is a controlled preservation check. The full-suite gate remains partial.
