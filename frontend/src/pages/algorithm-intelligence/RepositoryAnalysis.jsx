@@ -60,10 +60,10 @@ export function AlgorithmRunPage() {
         status:'analyzed',static_status:'analyzed',complexity:current.structure?.static_cost,static:{test_expectations:(current.evidence || []).filter(e=>e.kind==='test_expectation')},
         evidence_refs:(current.evidence || []).map(e=>e.id)})), analysis_truncated:doc.is_truncated || doc.function_discovery?.truncated};
     },refetchInterval:q=>['pending','running','analyzing','benchmarking'].includes(q.state.data?.status) ? 3000 : false});
-  return <main className="ai-workspace"><a href={'/algorithm-intelligence'+(projectId?'?project='+encodeURIComponent(projectId):'')}>Algorithm Intelligence</a>
+  return <div className="ai-workspace"><a href={'/algorithm-intelligence'+(projectId?'?project='+encodeURIComponent(projectId):'')}>Algorithm Intelligence</a>
     <Card title={isPR?'Pull request analysis':'Function discovery'}>
       {!projectId || result.isError || !['pr','discovery'].includes(kind) || (result.isSuccess && !result.data) ? <p role="alert">Report unavailable for this project.</p> :
         result.isPending ? <p>Loading report…</p> : <AnalysisReport key={scope+runId} run={result.data} kind={kind} refresh={()=>result.refetch()}
           onReview={()=>window.location.assign('/algorithm-intelligence?section=Requirements&project='+encodeURIComponent(projectId))}/>}
-    </Card></main>;
+    </Card></div>;
 }

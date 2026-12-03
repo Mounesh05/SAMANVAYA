@@ -139,6 +139,16 @@ def test_unknown_threshold_does_not_invent_constraints_or_block_time():
     assert result["task_suitability"]["status"] == "CONDITIONAL_COMPARISON"
 
 
+def test_single_candidate_with_unknown_requirements_is_eligibility_only():
+    request, evidence, policy = fixture()
+    request["candidates"] = request["candidates"][:1]
+    evidence["results"] = evidence["results"][:1]
+    evidence["environment"]["workers"] = evidence["environment"]["workers"][:1]
+    result = decide(request, evidence, policy, unknown_requirements=[{"id": "memory", "description": "Budget unknown"}])
+    assert result["task_suitability"]["status"] == "ELIGIBILITY_ONLY"
+    assert result["unknown_requirements"]
+
+
 def test_missing_dataset_coverage_is_unverified_including_missing_declared_case():
     request, evidence, policy = fixture()
     result = decide(request, evidence, policy, constraints=[constraint("DATASET_COVERAGE", required_dataset_ids=["missing"])])
