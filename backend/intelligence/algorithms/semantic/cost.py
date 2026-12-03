@@ -681,10 +681,20 @@ class Analyzer:
             if node.get("k") == "call":
                 callee = node.get("callee") or {}
                 value = env.get((callee.get("object") or {}).get("name"))
-                if value:
+                if value and value.kind != "module":
                     model = library.method_model(self.language, value.kind, callee.get("attr"))
                     if model and model.get("grows"):
                         changes.add(id(value))
+                # Module functions that grow their first argument, e.g. heapq.heappush(heap, x).
+                owner = (callee.get("object") or {}).get("name")
+                qualified = (f"{value.module}.{callee.get('attr')}" if value is not None and value.kind == "module"
+                             else f"{self.imports[owner]}.{callee.get('attr')}" if callee.get("k") == "attr"
+                             and value is None and owner in self.imports
+                             else self.imports.get(callee.get("name")) if callee.get("k") == "name" else None)
+                model = library.PY_MODULES.get(qualified) if self.language == "python" and qualified else None
+                args = node.get("args") or []
+                if model and model.get("grows0") and args and args[0].get("k") == "name" and env.get(args[0]["name"]):
+                    changes.add(id(env[args[0]["name"]]))
 
         walk(statements, visit)
         return changes
@@ -1770,6 +1780,8 @@ class Analyzer:
         if model.get("shrinks0"):
             self.guard_iteration_mutation(a0, line)
         cost_kind = model.get("cost", "1")
+        if self.language == "python" and label in ("min", "max") and len(args) > 1:
+            cost_kind = "args"  # min(a, b, ...) compares its arguments; min(iterable) scans it
         identifier = self.ev("library", line, f"{label}: {cost_kind}")
         if cost_kind == "1":
             cost = Sym.one()
@@ -1907,6 +1919,9 @@ class Analyzer:
         calls_per_path = self.max_calls(function.get("body") or [], {id(s["node"]) for s in sites})
         if calls_per_path is None:
             return self.unknown("recursive call inside a loop; the number of calls per invocation is not bounded", line), Sym.unk("recursion")
+        if local_time.is_unknown:
+            # Solving T(n) = a·T(n/b) + f(n) with an unbounded f(n) would silently treat it as O(1).
+            return self.unknown("the work done per call is not bounded, so no recurrence is solved", line), Sym.unk("recursion")
         measure_val = frame["env"].get(measure) if measure in frame["env"] else None
         if isinstance(measure, tuple):
             lo, hi = measure
@@ -1917,7 +1932,8 @@ class Analyzer:
                 magnitude = self.dim(f"interval:{lo}:{hi}", f"initial interval width between '{lo}' and '{hi}'",
                                      "derived", f"{lo},{hi}")
             self.assume("The endpoints are integers and midpoint arithmetic does not overflow the runtime representation.")
-        elif measure_val is not None and measure_val.kind in COLLECTIONS:
+        elif measure_val is not None and (measure_val.kind in COLLECTIONS or self.measured_by_size(function, measure)):
+            # An untyped parameter the function measures with len()/.length recurses on its size, not its value.
             magnitude = self.size_of(measure_val, line)
         else:
             magnitude = self.mag_of(measure_val, line) if measure_val is not None else None
@@ -2000,17 +2016,26 @@ class Analyzer:
                 return ("div", 2, pair)
         return None
 
+    def measured_by_size(self, function, measure):
+        from .ir import walk
+        found = []
+        walk(function.get("body") or [], lambda node: found.append(node) if _measures_size(node, measure) else None)
+        return bool(found)
+
     def has_base_case(self, body, measure, relations):
         # Only a dominating lower threshold stops descent. A test that mentions
         # the parameter, returns beyond an upper threshold, or merely hits a
         # cache can leave a descending recursive path unbounded.
+        recursive = self.stack[-1].split(".")[-1]
         for stmt in body:
-            if stmt.get("s") != "if":
-                return False
             test = stmt.get("test") or {}
             then = stmt.get("then") or []
-            if not then or len(then) != 1 or then[0].get("s") not in ("return", "raise"):
-                return False
+            if stmt.get("s") != "if" or not then or len(then) != 1 or then[0].get("s") not in ("return", "raise"):
+                # A statement that neither recurses nor reassigns the measure cannot let a
+                # descending path skip a later guard (e.g. `if memo is None: memo = {}`).
+                if recursive in _names(stmt) or (not isinstance(measure, tuple) and self.writes_name([stmt], {measure})):
+                    return False
+                continue
             if _names(then[0].get("value")) & {self.stack[-1].split(".")[-1]}:
                 return False
             if test.get("k") != "compare":
@@ -2026,7 +2051,7 @@ class Analyzer:
                 matches = (left.get("op") == "-" and (left.get("left") or {}).get("name") == hi
                            and (left.get("right") or {}).get("name") == lo)
             else:
-                matches = left.get("k") == "name" and left.get("name") == measure
+                matches = (left.get("k") == "name" and left.get("name") == measure) or _measures_size(left, measure)
             if matches and (all(r[0] == "dec" for r in relations) or
                             limit >= (1 if op == "<=" else 2)):
                 return True
@@ -2145,6 +2170,14 @@ class Analyzer:
         return max(count for count in bounds if count is not None) if bounds is not None else None
 
     # ------------------------------------------------------------ space
+    def retained(self, val, depth=0):
+        """Elements a local collection retains, including those of nested local collections (a table of rows)."""
+        size = val.size or Sym.one()
+        inner = val.elem
+        if depth < 4 and inner is not None and inner.local and inner.kind in COLLECTIONS and inner is not val:
+            return mul(size, add(Sym.one(), self.retained(inner, depth + 1)))
+        return size
+
     def space(self, frame):
         returned_ids = set()
         output = Sym.zero()
@@ -2162,7 +2195,7 @@ class Analyzer:
             for owned in held(val):
                 if id(owned) not in returned_ids:
                     returned_ids.add(id(owned))
-                    output = add(output, owned.size or Sym.one())
+                    output = add(output, self.retained(owned))
         aux = Sym.one()
         seen = set()
         for val in frame["env"].values():
@@ -2170,7 +2203,7 @@ class Analyzer:
                 if id(owned) in seen or id(owned) in returned_ids:
                     continue
                 seen.add(id(owned))
-                aux = add(aux, owned.size or Sym.one())
+                aux = add(aux, self.retained(owned))
         temps = [t for t in frame["temps"] if t is not None]
         output_dims = output.dimensions() if not output.is_zero else set()
         for temp in temps:
@@ -2197,6 +2230,15 @@ def _const_value(node):
 
 def _is_const(val, value):
     return val is not None and val.const == value
+
+
+def _measures_size(node, name):
+    """len(name) in Python or name.length in JavaScript/TypeScript."""
+    if node.get("k") == "call" and (node.get("callee") or {}).get("name") == "len":
+        args = node.get("args") or []
+        return len(args) == 1 and args[0].get("k") == "name" and args[0].get("name") == name
+    return (node.get("k") == "attr" and node.get("attr") == "length"
+            and (node.get("object") or {}).get("k") == "name" and node["object"].get("name") == name)
 
 
 def _names(node):

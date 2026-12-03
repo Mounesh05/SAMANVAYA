@@ -166,3 +166,106 @@ def test_python_unmodified_collection_bound_is_still_linear():
 def test_javascript_instance_state_counts_toward_auxiliary_space():
     record = result(JAVASCRIPT, "javascript", "container")
     assert (record["time_complexity"], record["space_complexity"]) == ("O(n)", "O(n)")
+
+
+SECOND = '''
+import heapq
+from heapq import heappush, heappop
+
+def top_k(xs, k):
+    heap = []
+    for x in xs:
+        heapq.heappush(heap, x)
+        if len(heap) > k:
+            heapq.heappop(heap)
+    return heap
+
+def top_k_imported(xs, k):
+    heap = []
+    for x in xs:
+        heappush(heap, x)
+        if len(heap) > k:
+            heappop(heap)
+    return heap
+
+def lcs(a, b):
+    table = [[0] * (len(b) + 1) for _ in range(len(a) + 1)]
+    for i in range(1, len(a) + 1):
+        for j in range(1, len(b) + 1):
+            if a[i - 1] == b[j - 1]:
+                table[i][j] = table[i - 1][j - 1] + 1
+            else:
+                table[i][j] = max(table[i - 1][j], table[i][j - 1])
+    return table[len(a)][len(b)]
+
+def pair(a, b):
+    return max(a, b)
+
+def merge_sort(xs):
+    if len(xs) <= 1:
+        return xs
+    mid = len(xs) // 2
+    left = merge_sort(xs[:mid])
+    right = merge_sort(xs[mid:])
+    out = []
+    i = j = 0
+    while i < len(left) and j < len(right):
+        if left[i] <= right[j]:
+            out.append(left[i]); i += 1
+        else:
+            out.append(right[j]); j += 1
+    out.extend(left[i:])
+    out.extend(right[j:])
+    return out
+
+def halves(xs):
+    if len(xs) <= 1:
+        return 0
+    mid = len(xs) // 2
+    return halves(xs[:mid]) + halves(xs[mid:])
+
+def fib_memo(n, memo=None):
+    if memo is None:
+        memo = {}
+    if n <= 1:
+        return n
+    if n in memo:
+        return memo[n]
+    memo[n] = fib_memo(n - 1, memo) + fib_memo(n - 2, memo)
+    return memo[n]
+'''
+
+
+@pytest.mark.parametrize("name", ["top_k", "top_k_imported"])
+def test_a_heap_growing_inside_its_loop_is_not_costed_at_its_initial_size(name):
+    """heappush/heappop cost O(log k); costing them at the initial size 1 reported O(n) tight."""
+    record = result(SECOND, "python", name)
+    assert record["status"] != "estimated" and record["time_complexity"] is None
+    assert any("loop-carried collection size" in reason for reason in record["unknown_reasons"])
+
+
+def test_dynamic_programming_table_is_sized_in_time_and_space():
+    record = result(SECOND, "python", "lcs")
+    assert (record["status"], record["time_complexity"], record["space_complexity"]) == ("estimated", "O(n·m)", "O(n·m)")
+
+
+def test_min_and_max_of_several_values_compare_their_arguments():
+    assert result(SECOND, "python", "pair")["time_complexity"] == "O(1)"
+
+
+def test_unbounded_work_per_call_never_solves_a_recurrence_as_constant():
+    """merge_sort's merge step reads unsized recursive results; it must not become T(n)=2T(n/2)+O(1)."""
+    record = result(SECOND, "python", "merge_sort")
+    assert record["time_complexity"] is None and record["status"] == "unknown"
+
+
+def test_recursion_on_slices_is_measured_by_size_and_charges_the_copies():
+    record = result(SECOND, "python", "halves")
+    assert record["status"] == "estimated"
+    assert (record["time_complexity"], record["space_complexity"]) == ("O(n log n)", "O(n)")
+    assert record["dimension_bindings"] == {"n": "number of elements in parameter 'xs'"}
+
+
+def test_a_leading_statement_that_does_not_recurse_does_not_hide_the_base_case():
+    record = result(SECOND, "python", "fib_memo")
+    assert record["status"] == "estimated" and not record["unknown_reasons"]
