@@ -628,3 +628,72 @@ def test_pr_analysis_identity_follows_the_engine_source():
     assert service.ANALYSIS_REVISION.endswith(":" + semantic.ENGINE_FINGERPRINT)
     first = semantic._engine_fingerprint()
     assert first == semantic.ENGINE_FINGERPRINT  # deterministic for an unchanged engine
+
+
+CLOSING = '''
+def pair_sum(xs, target):
+    i, j = 0, len(xs) - 1
+    while i < j:
+        s = xs[i] + xs[j]
+        if s == target:
+            return (i, j)
+        if s < target:
+            i += 1
+        else:
+            j -= 1
+    return None
+
+def stalls(xs, target):
+    i, j = 0, len(xs) - 1
+    while i < j:
+        if xs[i] + xs[j] < target:
+            i += 1
+    return None
+
+def retreats(xs, target):
+    i, j = 0, len(xs) - 1
+    while i < j:
+        if xs[i] < target:
+            i += 1
+        else:
+            i -= 1
+    return None
+
+def resets_inside(xs, target):
+    i, j = 0, len(xs) - 1
+    while i < j:
+        for x in xs:
+            i = 0
+        i += 1
+    return None
+
+def digits(n):
+    total = 0
+    while n > 0:
+        total += n % 10
+        n //= 10
+    return total
+
+def grows_condition(xs):
+    while len(xs) > 0:
+        xs += [1]
+    return xs
+'''
+
+
+def test_two_pointers_closing_on_every_path_are_linear():
+    assert result(CLOSING, "python", "pair_sum")["time_complexity"] == "O(n)"
+
+
+@pytest.mark.parametrize("name", ["stalls", "retreats", "resets_inside", "grows_condition"])
+def test_two_pointer_and_resize_loops_without_progress_stay_unknown(name):
+    assert result(CLOSING, "python", name)["time_complexity"] is None
+
+
+def test_untyped_value_divided_down_is_logarithmic():
+    assert result(CLOSING, "python", "digits")["time_complexity"] == "O(log n)"
+
+
+@pytest.mark.parametrize("language", ["python", "javascript", "typescript"])
+def test_two_stack_queue_moves_add_no_space(language):
+    assert result(AMORTIZED[language], language, "drain")["space_complexity"] == "O(n)"

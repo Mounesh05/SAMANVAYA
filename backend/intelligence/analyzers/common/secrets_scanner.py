@@ -264,6 +264,16 @@ def _redact_all_secrets(line: str) -> str:
     return redacted
 
 
+def first_secret(text: str, label: str = "") -> str | None:
+    """Pattern name of the first non-fixture credential in ``text``, or None. Never returns the value."""
+    for line in text.splitlines():
+        for pattern_name, pattern, _, _ in SECRET_PATTERNS:
+            for match in re.finditer(pattern, line):
+                if not _is_obvious_test_fixture(pattern_name, match.group(0), line, label):
+                    return pattern_name
+    return None
+
+
 def scan_secrets(
     files: List[str],
     repo_path: str,

@@ -815,7 +815,7 @@ class Analyzer:
         def visit(node):
             if node.get("s") == "assign":
                 targets = [target.get("name") for target in node.get("targets", ()) if target.get("k") == "name"]
-                if node.get("op"):
+                if node.get("op") in ("+", "*"):    # the only augmented ops that resize a Python list
                     augmented.extend(targets)
                 elif (node.get("value") or {}).get("k") == "name":
                     edges.extend((node["value"]["name"], target) for target in targets)
@@ -926,7 +926,10 @@ class Analyzer:
         self.frame["loop_sizes"].append(dict.fromkeys(self.changing_collections(body)))
         body_cost = self.block(body)
         self.frame["loop_sizes"].pop()
-        self.apply_growth(self.frame["growth"].pop(), trips)
+        moved = self.frame["growth"].pop()
+        if not sval.local:
+            self.apply_growth(moved, trips)
+        # else: moved elements were counted when inserted into the local source; a move adds no space.
         identifier = self.ev("loop", line, f"transfer of every element of '{source}' into '{target}'")
         if sval.local:
             self.cases.add("amortized")
@@ -1281,6 +1284,9 @@ class Analyzer:
             interval = self.interval_progress(op, left, right, body, line)
             if interval is not None:
                 return interval
+            closing = self.closing_progress(op, left, right, body, line)
+            if closing is not None:
+                return closing
             for var, bound, direction in ((left, right, "up"), (right, left, "down")):
                 if var.get("k") != "name":
                     continue
@@ -1371,6 +1377,9 @@ class Analyzer:
         if len(kinds) != 1:
             return self.unknown(f"'{var}' changes in more than one way; progress is not proven", line), ""
         (uop, amount), = kinds
+        if self.writes_name(self._nested_bodies(body), {var}):
+            # `paths` skips inner loops, so a reset there (``i = 0``) would go unseen.
+            return self.unknown(f"'{var}' is also written inside an inner loop; progress is not proven", line), ""
         update_clause = getattr(self, "_current_update", None) or []
         in_update = any(self.update_of(st, var) for st in update_clause)
         all_paths = in_update or (paths is not None and all(paths))
@@ -1454,6 +1463,49 @@ class Analyzer:
         if magnitude is None:
             return self.unknown(f"initial width of [{lo}, {hi}] is not statically known", line), ""
         return log_of(magnitude), f"each iteration replaces [{lo}, {hi}] by a half around the midpoint, so trips are logarithmic in its initial width"
+
+    def closing_progress(self, op, left, right, body, line):
+        """Two pointers ``lo < hi``: every path raises lo or lowers hi (or exits), so trips <= hi - lo."""
+        if op not in ("<", "<=") or left.get("k") != "name" or right.get("k") != "name" or left["name"] == right["name"]:
+            return None
+        lo, hi = left["name"], right["name"]
+        bad, seen = [], set()
+
+        def closes(st):
+            moved = False
+            for var, sign in ((lo, "+"), (hi, "-")):
+                update = self.update_of(st, var)
+                if update is None:
+                    continue
+                if update[0] == sign and (_const_value(update[1]) or 0) > 0:
+                    moved = True
+                    seen.add(var)
+                else:
+                    bad.append(var)
+            return moved
+
+        paths = self.paths(body, closes)
+        # Only both pointers moving is a two-pointer loop; one moving counter keeps the precise counter rule.
+        if paths is None or not all(paths) or bad or seen != {lo, hi} or self.writes_name(self._nested_bodies(body), {lo, hi}):
+            return None
+        env = self.frame["env"]
+        lo_val, hi_val = env.get(lo), env.get(hi)
+        if lo_val is None or not isinstance(lo_val.const, (int, float)) or isinstance(lo_val.const, bool) or lo_val.const < 0:
+            return None
+        magnitude = self.mag_of(hi_val, line)
+        if magnitude is None:
+            return None
+        return magnitude.loose(), f"every iteration raises '{lo}' or lowers '{hi}', so trips ≤ their initial gap"
+
+    def _nested_bodies(self, statements):
+        """Statements inside inner loops/try blocks, whose updates `paths` does not see."""
+        out = []
+        for stmt in statements or []:
+            if stmt.get("s") in ("for_each", "while", "try"):
+                out.append(stmt)
+            elif stmt.get("s") == "if":
+                out.extend(self._nested_bodies(stmt.get("then")) + self._nested_bodies(stmt.get("else")))
+        return out
 
     def writes_name(self, statements, names):
         found = []
