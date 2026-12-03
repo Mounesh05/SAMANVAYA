@@ -196,8 +196,11 @@ class Analyzer:
     def size_of(self, val, line=0):
         if val is None:
             return self.unknown("collection size is not statically known", line)
-        if any(id(val) in changing for changing in self.frame["loop_sizes"]):
-            return self.unknown("loop-carried collection size is not bounded independently of this iteration", line)
+        for changing in self.frame["loop_sizes"]:
+            if id(val) in changing:
+                if changing[id(val)] is not None:
+                    return changing[id(val)]
+                return self.unknown("loop-carried collection size is not bounded independently of this iteration", line)
         if val.possible_values:
             return max_(*(self.size_of(item, line) for item in val.possible_values)).loose()
         if val.kind == "lazy" and val.size is None and val.elem is not None:
@@ -660,8 +663,35 @@ class Analyzer:
             return bool(values) and self.matches_neighbors(values[0], amortize)
         return False
 
-    def changing_collections(self, statements):
-        """Find already-bound collection sizes that may vary between iterations."""
+    def loop_size_bounds(self, statements, trips, line):
+        """Collections that grow inside a counted loop, mapped to an upper bound on their size in any iteration.
+
+        Bounded only when every growth site adds one element and sits outside inner loops: then the size is at most
+        the size before the loop plus the trip count. Anything else stays None (unknown).
+        """
+        changing = self.changing_collections(statements)
+        if not changing:
+            return {}
+        from .ir import walk
+        inner = []
+        walk(statements, lambda node: inner.append(node) if node.get("s") in ("for_each", "while") else None)
+        nested = set()
+        for loop in inner:
+            nested |= self.changing_collections(loop.get("body") or [])
+        unit = self.changing_collections(statements, unit_only=True)
+        values = {id(val): val for val in self.frame["env"].values() if val is not None}
+        bounds = {}
+        for identity in changing:
+            bounded = (identity in unit and identity not in nested and identity in values
+                       and isinstance(trips, Sym) and not trips.is_unknown)
+            bounds[identity] = add(self.size_of(values[identity], line), trips).loose() if bounded else None
+        return bounds
+
+    def changing_collections(self, statements, unit_only=False):
+        """Find already-bound collection sizes that may vary between iterations.
+
+        unit_only: only growth by one element per call (append, heappush), whose total is bounded by the call count.
+        """
         from .ir import walk
 
         env = self.frame["env"]
@@ -683,7 +713,7 @@ class Analyzer:
                 value = env.get((callee.get("object") or {}).get("name"))
                 if value and value.kind != "module":
                     model = library.method_model(self.language, value.kind, callee.get("attr"))
-                    if model and model.get("grows"):
+                    if model and model.get("grows") and (not unit_only or model["grows"] == "one"):
                         changes.add(id(value))
                 # Module functions that grow their first argument, e.g. heapq.heappush(heap, x).
                 owner = (callee.get("object") or {}).get("name")
@@ -693,7 +723,8 @@ class Analyzer:
                              else self.imports.get(callee.get("name")) if callee.get("k") == "name" else None)
                 model = library.PY_MODULES.get(qualified) if self.language == "python" and qualified else None
                 args = node.get("args") or []
-                if model and model.get("grows0") and args and args[0].get("k") == "name" and env.get(args[0]["name"]):
+                if (model and model.get("grows0") and (not unit_only or model["grows0"] == "one") and args
+                        and args[0].get("k") == "name" and env.get(args[0]["name"])):
                     changes.add(id(env[args[0]["name"]]))
 
         walk(statements, visit)
@@ -712,7 +743,7 @@ class Analyzer:
             element = Val("str")
         self.bind(target, element, line)
         self.frame["growth"].append({})
-        self.frame["loop_sizes"].append(self.changing_collections(stmt.get("body")))
+        self.frame["loop_sizes"].append(self.loop_size_bounds(stmt.get("body"), trips, line))
         if active is not None:
             self.frame["iterating"].append((active.possible_values or (active,), _label(iterator)))
         try:
@@ -817,7 +848,7 @@ class Analyzer:
             saved_counter = (var, env.get(var))
             env[var] = Val("int", mag=bound_mag, exact=exact, exact_range=bound_mag if exact else None)
         self.frame["growth"].append({})
-        self.frame["loop_sizes"].append(self.changing_collections(stmt.get("body")))
+        self.frame["loop_sizes"].append(dict.fromkeys(self.changing_collections(stmt.get("body"))))
         body = add(self.block(stmt.get("body")), self.block(stmt.get("update")), test_cost)
         self.frame["loop_sizes"].pop()
         growth = self.frame["growth"].pop()

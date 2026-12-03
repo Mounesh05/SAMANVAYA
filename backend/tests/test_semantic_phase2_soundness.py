@@ -238,10 +238,49 @@ def fib_memo(n, memo=None):
 
 @pytest.mark.parametrize("name", ["top_k", "top_k_imported"])
 def test_a_heap_growing_inside_its_loop_is_not_costed_at_its_initial_size(name):
-    """heappush/heappop cost O(log k); costing them at the initial size 1 reported O(n) tight."""
+    """heappush/heappop cost O(log k); costing them at the initial size 1 reported O(n) tight.
+
+    The heap holds at most its initial size plus one element per iteration, so O(n log n) is a sound upper bound.
+    """
     record = result(SECOND, "python", name)
-    assert record["status"] != "estimated" and record["time_complexity"] is None
+    assert (record["status"], record["time_complexity"], record["time_bound"]) == ("estimated", "O(n log n)", "upper")
+
+
+GROWTH = '''
+import heapq
+def nested_push(xs):
+    heap = []
+    for x in xs:
+        for y in xs:
+            heapq.heappush(heap, y)
+    return 0
+
+def extend_scan(xs):
+    out = []
+    for x in xs:
+        out.extend(xs)
+        len(out)
+    return 0
+
+def growing_search(xs):
+    seen = []
+    for x in xs:
+        if x not in seen:
+            seen.append(x)
+    return seen
+'''
+
+
+def test_growth_inside_an_inner_loop_keeps_the_size_unbounded():
+    record = result(GROWTH, "python", "nested_push")
+    assert record["time_complexity"] is None
     assert any("loop-carried collection size" in reason for reason in record["unknown_reasons"])
+
+
+@pytest.mark.parametrize("name, time, bound", [("extend_scan", "O(n²)", "tight"), ("growing_search", "O(n²)", "upper")])
+def test_growing_collections_are_bounded_by_the_loop(name, time, bound):
+    record = result(GROWTH, "python", name)
+    assert (record["status"], record["time_complexity"], record["time_bound"]) == ("estimated", time, bound)
 
 
 def test_dynamic_programming_table_is_sized_in_time_and_space():

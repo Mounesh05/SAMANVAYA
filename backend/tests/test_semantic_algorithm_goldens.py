@@ -79,14 +79,24 @@ def test_cached_discovery_cost_cannot_be_applied_to_different_source():
     "def visit(x):\n if x > 1: return 0\n return visit(x-1)",
     "def visit(x):\n if x <= 1: return visit(x-1)\n return visit(x-2)",
     "def visit(q):\n z=[]\n for x in q:\n  z=z+[x]\n return z",
-    "def visit(q):\n z=[]\n for x in q:\n  for y in z: pass\n  z.append(x)\n return z",
-    "def visit(q):\n z=[]\n for x in q:\n  z.append(x)\n  for y in z: pass\n return z",
+    # Doubling growth (extend by itself) is not one element per iteration: no finite bound.
+    "def visit(q):\n z=[1]\n for x in q:\n  z.extend(z)\n  for y in z: pass\n return z",
 ])
 def test_unproved_loop_or_recursion_cannot_receive_a_finite_time_bound(source):
     module = semantic.lower(source, "input.py", "python")
     result = semantic.analyze(module, "visit")
     assert result["time_complexity"] is None
     assert result["unknown_reasons"]
+
+
+@pytest.mark.parametrize("source", [
+    "def visit(q):\n z=[]\n for x in q:\n  for y in z: pass\n  z.append(x)\n return z",
+    "def visit(q):\n z=[]\n for x in q:\n  z.append(x)\n  for y in z: pass\n return z",
+])
+def test_one_element_growth_per_iteration_bounds_the_inner_scan(source):
+    # z holds at most |q| + 1 elements in any iteration, so the inner scan is O(n) and the total O(n²) (upper).
+    result = semantic.analyze(semantic.lower(source, "input.py", "python"), "visit")
+    assert (result["time_complexity"], result["time_bound"]) == ("O(n²)", "upper")
 
 @pytest.mark.parametrize("language,path,source", [
     ("python", "input.py", "def visit():\n a=[1]\n b=a\n for x in a: b.append(x)\n return a"),
