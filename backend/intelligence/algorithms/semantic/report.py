@@ -76,7 +76,7 @@ def analyze(module: dict, qualified: str) -> dict:
     opaque_in_time = any(d.startswith("opaque:") for d in time.dimensions())
     if time.is_unknown:
         status = "unknown" if space.is_unknown else "partial"
-    elif opaque_in_time:
+    elif opaque_in_time or analyzer.type_assumed:
         status = "conditional"
     elif space.is_unknown:
         status = "partial"

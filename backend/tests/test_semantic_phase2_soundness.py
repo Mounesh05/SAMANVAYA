@@ -292,10 +292,10 @@ def test_min_and_max_of_several_values_compare_their_arguments():
     assert result(SECOND, "python", "pair")["time_complexity"] == "O(1)"
 
 
-def test_unbounded_work_per_call_never_solves_a_recurrence_as_constant():
-    """merge_sort's merge step reads unsized recursive results; it must not become T(n)=2T(n/2)+O(1)."""
+def test_merge_sort_sizes_its_recursive_results_by_exact_element_count():
+    """Every return holds at most |xs| elements (counted exactly), so T(n) = 2T(n/2) + O(n)."""
     record = result(SECOND, "python", "merge_sort")
-    assert record["time_complexity"] is None and record["status"] == "unknown"
+    assert (record["status"], record["time_complexity"], record["space_complexity"]) == ("estimated", "O(n log n)", "O(n)")
 
 
 def test_recursion_on_slices_is_measured_by_size_and_charges_the_copies():
@@ -308,3 +308,291 @@ def test_recursion_on_slices_is_measured_by_size_and_charges_the_copies():
 def test_a_leading_statement_that_does_not_recurse_does_not_hide_the_base_case():
     record = result(SECOND, "python", "fib_memo")
     assert record["status"] == "estimated" and not record["unknown_reasons"]
+
+
+UNTYPED = {
+    "python": '''
+def alias_growth(xs, ys):
+    alias = xs
+    for y in ys:
+        alias.append(y)
+    total = 0
+    for x in xs:
+        total += x
+    return total
+
+def dynamic_bound(xs):
+    alias = xs
+    i = 0
+    while i < len(xs):
+        alias.append(0)
+        i += 1
+    return i
+
+def grows_while_iterating(xs):
+    for x in xs:
+        xs.append(x)
+
+def dict_like(xs):
+    xs.append(1)
+    return xs.get(0)
+''',
+    "javascript": '''
+function grow(xs, ys) { const a = xs; for (const y of ys) a.push(y); let c = 0; for (const x of xs) c += x; return c; }
+function copy(xs) { return xs.map(x => x); }
+function dynamicBound(xs) { const a = xs; let i = 0; while (i < xs.length) { a.push(0); i++; } return i; }
+''',
+}
+
+
+@pytest.mark.parametrize("language, name, time", [
+    ("python", "alias_growth", "O(n + m)"), ("javascript", "grow", "O(n + m)"), ("javascript", "copy", "O(n)")])
+def test_untyped_list_methods_are_conditional_on_a_builtin_list(language, name, time):
+    record = result(UNTYPED[language], language, name)
+    assert (record["status"], record["time_complexity"]) == ("conditional", time)
+    assert any("assumed to be a built-in" in text for text in record["assumptions"])
+
+
+@pytest.mark.parametrize("language, name", [
+    ("python", "dynamic_bound"), ("javascript", "dynamicBound"), ("python", "grows_while_iterating"), ("python", "dict_like")])
+def test_the_builtin_list_assumption_never_hides_growth_or_unmodelled_methods(language, name):
+    record = result(UNTYPED[language], language, name)
+    assert record["time_complexity"] is None and record["unknown_reasons"]
+
+
+MERGES = {
+    "python": '''
+def merge(a, b):
+    out = []
+    i = j = 0
+    while i < len(a) and j < len(b):
+        if a[i] <= b[j]:
+            out.append(a[i])
+            i += 1
+        else:
+            out.append(b[j])
+            j += 1
+    return out + a[i:] + b[j:]
+
+def sort_with_helper(xs):
+    if len(xs) <= 1:
+        return xs
+    mid = len(xs) // 2
+    return merge(sort_with_helper(xs[:mid]), sort_with_helper(xs[mid:]))
+
+def keeps_all_twice(xs):
+    if len(xs) <= 1:
+        return xs
+    mid = len(xs) // 2
+    left = keeps_all_twice(xs[:mid])
+    right = keeps_all_twice(xs[mid:])
+    return left + right + left
+
+def appends_twice(xs):
+    if len(xs) <= 1:
+        return xs
+    mid = len(xs) // 2
+    left = appends_twice(xs[:mid])
+    right = appends_twice(xs[mid:])
+    out = []
+    i = 0
+    while i < len(left):
+        out.append(left[i])
+        out.append(left[i])
+        i += 1
+    out.extend(right)
+    return out
+
+def aliased(xs):
+    if len(xs) <= 1:
+        return xs
+    mid = len(xs) // 2
+    left = aliased(xs[:mid])
+    right = aliased(xs[mid:])
+    out = []
+    other = out
+    i = 0
+    while i < len(left):
+        other.append(left[i])
+        out.append(left[i])
+        i += 1
+    out.extend(right)
+    return out
+''',
+    "javascript": '''
+function mergeSort(a) {
+  if (a.length <= 1) return a;
+  const mid = Math.floor(a.length / 2);
+  const l = mergeSort(a.slice(0, mid));
+  const r = mergeSort(a.slice(mid));
+  const out = [];
+  let i = 0;
+  let j = 0;
+  while (i < l.length && j < r.length) {
+    if (l[i] <= r[j]) { out.push(l[i]); i += 1; } else { out.push(r[j]); j += 1; }
+  }
+  return out.concat(l.slice(i)).concat(r.slice(j));
+}
+''',
+}
+MERGES["typescript"] = MERGES["javascript"].replace("(a)", "(a: number[])")
+
+
+@pytest.mark.parametrize("language, name", [
+    ("python", "sort_with_helper"), ("javascript", "mergeSort"), ("typescript", "mergeSort")])
+def test_merge_sort_variants_are_n_log_n_in_every_language(language, name):
+    record = result(MERGES[language], language, name)
+    assert (record["status"], record["time_complexity"], record["space_complexity"]) == ("estimated", "O(n log n)", "O(n)")
+
+
+@pytest.mark.parametrize("name", ["keeps_all_twice", "appends_twice", "aliased"])
+def test_results_that_may_outgrow_their_input_are_never_sized_by_it(name):
+    # keeps_all_twice returns 1.5·|xs| per level, compounding to n^1.585; an asymptotic
+    # "O(n) elements" argument would wrongly give O(n log n).
+    record = result(MERGES["python"], "python", name)
+    assert record["time_complexity"] is None and record["status"] == "unknown"
+
+
+AMORTIZED = {
+    "python": '''
+def dfs_late(graph, start):
+    seen = set()
+    stack = [start]
+    while stack:
+        node = stack.pop()
+        if node in seen:
+            continue
+        seen.add(node)
+        for nb in graph[node]:
+            stack.append(nb)
+    return seen
+
+def forgets(graph, start):
+    seen = set()
+    stack = [start]
+    while stack:
+        node = stack.pop()
+        if node in seen:
+            continue
+        seen.add(node)
+        for nb in graph[node]:
+            stack.append(nb)
+        seen.discard(node)
+    return seen
+
+def never_marks(graph, start):
+    seen = set()
+    stack = [start]
+    while stack:
+        node = stack.pop()
+        if node in seen:
+            continue
+        for nb in graph[node]:
+            stack.append(nb)
+    return seen
+
+def nested_push(graph, start, xs):
+    seen = set()
+    stack = [start]
+    while stack:
+        node = stack.pop()
+        if node in seen:
+            continue
+        seen.add(node)
+        for nb in graph[node]:
+            for x in xs:
+                stack.append(nb)
+    return seen
+
+class TwoStackQueue:
+    def __init__(self):
+        self.inbox = []
+        self.outbox = []
+    def push(self, x):
+        self.inbox.append(x)
+    def pop(self):
+        if not self.outbox:
+            while self.inbox:
+                self.outbox.append(self.inbox.pop())
+        return self.outbox.pop()
+
+def drain(xs):
+    q = TwoStackQueue()
+    for x in xs:
+        q.push(x)
+    total = 0
+    for _ in xs:
+        total += q.pop()
+    return total
+
+def then_scan(xs):
+    q = TwoStackQueue()
+    for x in xs:
+        q.push(x)
+    q.pop()
+    c = 0
+    for y in q.outbox:
+        c += y
+    return c
+
+def empty_set():
+    return set()
+''',
+    "javascript": '''
+function dfsLate(graph, start) {
+  const seen = new Set();
+  const stack = [start];
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (seen.has(node)) continue;
+    seen.add(node);
+    for (const nb of graph[node]) stack.push(nb);
+  }
+  return seen;
+}
+class Queue2 {
+  constructor() { this.inbox = []; this.outbox = []; }
+  push(x) { this.inbox.push(x); }
+  pop() {
+    if (this.outbox.length === 0) { while (this.inbox.length > 0) this.outbox.push(this.inbox.pop()); }
+    return this.outbox.pop();
+  }
+}
+function drain(xs) { const q = new Queue2(); for (const x of xs) q.push(x); let t = 0; for (const _ of xs) t += q.pop(); return t; }
+''',
+}
+AMORTIZED["typescript"] = AMORTIZED["javascript"]
+
+
+@pytest.mark.parametrize("language, name", [("python", "dfs_late"), ("javascript", "dfsLate"), ("typescript", "dfsLate")])
+def test_lazy_deletion_dfs_expands_each_vertex_once(language, name):
+    record = result(AMORTIZED[language], language, name)
+    assert (record["status"], record["time_complexity"]) == ("estimated", "O(n + m)")
+
+
+@pytest.mark.parametrize("name", ["forgets", "never_marks", "nested_push"])
+def test_lazy_deletion_needs_a_monotone_mark_and_one_push_per_edge(name):
+    record = result(AMORTIZED["python"], "python", name)
+    assert record["time_complexity"] is None
+
+
+@pytest.mark.parametrize("language", ["python", "javascript", "typescript"])
+def test_two_stack_queue_transfers_are_paid_by_the_insertions(language):
+    record = result(AMORTIZED[language], language, "drain")
+    assert (record["status"], record["time_complexity"]) == ("estimated", "O(n)")
+    assert "amortized" in record["cases"]
+
+
+def test_a_single_dequeue_is_linear_in_the_held_elements_without_aggregate_context():
+    record = result(AMORTIZED["python"], "python", "TwoStackQueue.pop")
+    assert record["time_complexity"] == "O(n)"
+    assert record["dimension_bindings"]["n"].startswith("elements held in instance state")
+
+
+def test_elements_moved_by_a_transfer_are_counted_in_the_target():
+    assert result(AMORTIZED["python"], "python", "then_scan")["time_complexity"] == "O(n)"
+
+
+def test_empty_constructor_costs_constant_time():
+    record = result(AMORTIZED["python"], "python", "empty_set")
+    assert (record["status"], record["time_complexity"]) == ("estimated", "O(1)")

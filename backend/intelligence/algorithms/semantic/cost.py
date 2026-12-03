@@ -16,6 +16,7 @@ import math
 from dataclasses import dataclass, field, replace
 
 from . import library
+from .conservation import conserving_param
 from .algebra import Sym, add, big_o, canonical, log_of, max_, mul, render
 from .ir import IR_VERSION
 
@@ -139,6 +140,21 @@ def _split_args(text):
     return parts
 
 
+def _returns_collection(function, params):
+    """True when some return yields a collection parameter, slice, literal collection or a local built from one."""
+    from .ir import walk
+    built, returned = set(), []
+
+    def visit(node):
+        if node.get("s") == "assign" and (node.get("value") or {}).get("k") in ("collection", "comprehension", "slice"):
+            built.update(t.get("name") for t in node.get("targets") or [] if t.get("k") == "name")
+        if node.get("s") == "return" and node.get("value"):
+            returned.append(node["value"])
+    walk(function.get("body") or [], visit)
+    return any(value.get("k") in ("collection", "comprehension", "slice")
+               or (value.get("k") == "name" and value["name"] in params | built) for value in returned)
+
+
 # ---------------------------------------------------------------- analyzer
 class Analyzer:
     def __init__(self, module, target):
@@ -159,6 +175,8 @@ class Analyzer:
         self.derivation = []
         self.opaque = set()
         self.space_conditional = False
+        self.type_assumed = False   # an untyped parameter was treated as a built-in list/array
+        self.conserving = {}        # qualified -> size-conserving parameter index (or None)
         self.stack = []           # active qualified names
         self.frames = []          # per function frame state
         self.class_fields = {}
@@ -813,11 +831,13 @@ class Analyzer:
             if not discovered:
                 break
             aliases.update(discovered)
-        if self.language == "python" and val.kind == "list" and aliases.intersection(augmented):
+        # An untyped value may be a built-in list/array; erring towards "resizes" only yields unknown.
+        kind = val.kind if val.kind != "unknown" else ("list" if self.language == "python" else "array")
+        if self.language == "python" and kind == "list" and aliases.intersection(augmented):
             return True
         for receiver, method in calls:
             if receiver in aliases:
-                model = library.method_model(self.language, val.kind, method)
+                model = library.method_model(self.language, kind, method)
                 if model and (model.get("grows") or model.get("shrinks")):
                     return True
         return False
@@ -838,6 +858,9 @@ class Analyzer:
         worklist = self.guarded_worklist(stmt)
         if worklist is not None:
             return add(test_cost, worklist)
+        transfer = self.transfer_loop(stmt)
+        if transfer is not None:
+            return add(test_cost, transfer)
         self.last_counter = None
         trips, how = self.while_trips(stmt)
         counter = self.last_counter
@@ -864,6 +887,69 @@ class Analyzer:
             total = total.loose()
         self.apply_growth(growth, trips)
         return add(test_cost, total)
+
+    def transfer_loop(self, stmt):
+        """``while A: B.append(A.pop())`` moves every element of A to B once.
+
+        Sizes use the real per-call trip count |A|. For time, when A was created in the analysed
+        code, every element entering A was already charged at its insertion and leaves A only here,
+        so across the whole run the transfers cost no more than those insertions (aggregate
+        accounting); each execution of the loop is then charged O(1). Otherwise, O(|A|) per call.
+        """
+        body = stmt.get("body") or []
+        if stmt.get("update") or stmt.get("else") or len(body) != 1 or body[0].get("s") != "expr":
+            return None
+        call = body[0].get("value") or {}
+        callee, args = call.get("callee") or {}, call.get("args") or []
+        if call.get("k") != "call" or callee.get("k") != "attr" or len(args) != 1 \
+                or callee.get("attr") != ("append" if self.language == "python" else "push"):
+            return None
+        inner = args[0]
+        inner_callee = inner.get("callee") or {}
+        if inner.get("k") != "call" or inner_callee.get("k") != "attr" or inner_callee.get("attr") != "pop" or inner.get("args"):
+            return None
+        source, target = _path(inner_callee.get("object")), _path(callee.get("object"))
+        if source is None or target is None or source == target or _path(self.emptiness_operand(stmt.get("test"))) != source:
+            return None
+        _, sval = self.expr(inner_callee["object"])
+        _, tval = self.expr(callee["object"])
+        if sval is None or tval is None or sval is tval or sval.possible_values or tval.possible_values \
+                or sval.kind not in ("list", "array") or tval.kind not in ("list", "array"):
+            return None
+        line = stmt.get("line", 0)
+        trips = self.size_of(sval, line)
+        if trips.is_unknown:
+            return None
+        self.frame["growth"].append({})
+        self.frame["loop_sizes"].append(dict.fromkeys(self.changing_collections(body)))
+        body_cost = self.block(body)
+        self.frame["loop_sizes"].pop()
+        self.apply_growth(self.frame["growth"].pop(), trips)
+        identifier = self.ev("loop", line, f"transfer of every element of '{source}' into '{target}'")
+        if sval.local:
+            self.cases.add("amortized")
+            self.assume(f"Aggregate accounting: each element inserted into '{source}' is moved to '{target}' at most once.")
+            self.note(f"Line {line}: '{source}' was created in the analysed code and loses elements only through this "
+                      f"transfer, so all transfers together cost at most the insertions already counted.")
+            return add(Sym.one(), body_cost).with_evidence([identifier]).loose()
+        self.note(f"Line {line}: the loop moves the |{source}| elements already held into '{target}'.")
+        return mul(trips, add(Sym.one(), body_cost)).with_evidence([identifier]).loose()
+
+    def emptiness_operand(self, test):
+        """The collection whose non-emptiness is the loop test: ``A``, ``len(A)``, ``A.length``, ``... > 0``."""
+        if not isinstance(test, dict):
+            return None
+        k = test.get("k")
+        if k in ("name", "attr") and self.language == "python":
+            return test
+        if k == "call" and (test.get("callee") or {}).get("name") == "len" and self.builtin_visible("len") \
+                and len(test.get("args") or []) == 1:
+            return test["args"][0]
+        if k == "attr" and test.get("attr") == "length":
+            return test.get("object")
+        if k == "compare" and test.get("op") in (">", "!=", "!==") and (test.get("right") or {}).get("value") == 0:
+            return self.emptiness_operand(test.get("left"))
+        return None
 
     def sum_progress(self, comparisons, body, line):
         """Conjunction of ``v_k < B_k``: each path advances some counter, none retreats."""
@@ -974,19 +1060,25 @@ class Analyzer:
         if not insertions or not neighbor:
             return None
         seen = None
-        for guards, pushed in insertions:
-            if (pushed or {}).get("name") != neighbor:
+        late = False
+        if any((pushed or {}).get("name") != neighbor for _, pushed in insertions):
+            return None
+        if all(any(g[0] == neighbor for g in guards) for guards, _ in insertions):
+            for guards, _ in insertions:
+                guard = next(g for g in guards if g[0] == neighbor)
+                if seen not in (None, guard[1]):
+                    return None
+                seen = guard[1]
+            if not self.inserts_into(body, seen, neighbor):
                 return None
-            guard = next((g for g in guards if g[0] == neighbor), None)
-            if guard is None:
+        else:
+            # Lazy deletion: pushes are unguarded, but a removed node is expanded only once.
+            seen = self.expansion_guard(body, node_var, loop, work)
+            if seen is None:
                 return None
-            if seen not in (None, guard[1]):
-                return None
-            seen = guard[1]
+            late = True
         sval = env.get(seen)
         if sval is None or not sval.local or sval.kind not in HASHED:
-            return None
-        if not self.inserts_into(body, seen, neighbor):
             return None
         graph_val = env.get(graph)
         if graph_val is None:
@@ -997,7 +1089,8 @@ class Analyzer:
         vertices = self.dim(f"keys:{base}", f"number of distinct vertices reachable in '{base}'", "vertices", base, [evidence])
         edges = self.dim(f"edges:{base}", f"total adjacency entries in '{base}'", "edges", base, [evidence])
         initial = wval.size or Sym.one()
-        trips = add(initial, vertices)
+        # Late check: every removal is the start node or one pushed per adjacency entry scanned.
+        trips = add(initial, vertices, edges) if late else add(initial, vertices)
         self.frame["amortize"] = (graph, node_var)
         self.frame["ignore_growth"] |= {id(wval), id(sval)}
         self.frame["amortized"] = []
@@ -1007,14 +1100,73 @@ class Analyzer:
             self.frame["amortize"] = None
         inner = add(*self.frame["amortized"]) if self.frame["amortized"] else Sym.one()
         self.frame["ignore_growth"] -= {id(wval), id(sval)}
-        wval.size = add(initial, vertices)
+        wval.size = add(initial, vertices, edges) if late else add(initial, vertices)
         sval.size = add(sval.size or Sym.one(), vertices)
+        if late:
+            self.note(f"Line {line}: '{node_var}' is skipped when already in '{seen}' and added to it before its "
+                      f"neighbours are scanned, so each vertex is expanded once and '{work}' receives at most one "
+                      f"entry per adjacency entry scanned.")
         self.cases.add("expected")
         self.assume(library.HASH)
         self.assume(f"'{base}' is an adjacency mapping; each vertex's neighbour list is scanned once when it is removed from '{work}'.")
         self.note(f"Line {line}: membership guard on '{seen}' before insertion into '{work}' bounds removals by the "
                   f"number of distinct vertices, and the neighbour scans sum to the number of adjacency entries.")
         return add(mul(trips, body_cost), mul(edges, add(Sym.one(), inner))).loose()
+
+    def expansion_guard(self, body, node_var, loop, work):
+        """Set name S when the body is: remove node; ``if node in S: continue``; ``S.add(node)``; then the
+        single neighbour loop, with every insertion into ``work`` directly inside that loop and S never shrunk."""
+        from .ir import walk
+        order = {id(stmt): index for index, stmt in enumerate(body)}
+        removal = next((item for item in body if item.get("s") in ("assign", "expr") and item.get("value") is not None
+                        and self.removal_target(item["value"], work)), None)
+        seen, guard_at, added_at = None, None, None
+        for index, stmt in enumerate(body):
+            if removal is None or index <= order[id(removal)]:
+                continue
+            if stmt.get("s") == "if" and not stmt.get("else") and [t.get("s") for t in stmt.get("then") or []] == ["continue"]:
+                member = self.positive_membership(stmt.get("test"))
+                if member and member[0] == node_var and guard_at is None:
+                    seen, guard_at = member[1], index
+            elif seen and stmt.get("s") == "expr" and guard_at is not None and added_at is None                     and self.inserts_into([stmt], seen, node_var):
+                added_at = index
+        if seen is None or added_at is None or not (guard_at < added_at < order.get(id(loop), -1)):
+            return None
+        sval = self.frame["env"].get(seen)
+        problems = []
+
+        def visit(node):
+            if node.get("s") in ("assign", "for_each"):
+                targets = node.get("targets") or ([node.get("target")] if node.get("target") else [])
+                names = {t.get("name") for t in targets if isinstance(t, dict)}
+                if seen in names or work in names or (node_var in names and node is not removal):
+                    problems.append(node)
+            if node.get("k") == "call":
+                callee = node.get("callee") or {}
+                if callee.get("k") == "attr" and (callee.get("object") or {}).get("name") == seen:
+                    model = library.method_model(self.language, sval.kind, callee.get("attr")) if sval else None
+                    if model is None or model.get("shrinks"):
+                        problems.append(node)
+        walk(body, visit)
+        nested = []
+        walk(loop.get("body") or [], lambda n: nested.append(n) if n.get("s") in ("for_each", "while", "def") else None)
+        if problems or nested or len(self.collect_insertions(loop.get("body"), work)) != len(self.collect_insertions(body, work)):
+            return None
+        return seen
+
+    def positive_membership(self, test):
+        """(element, set name) for ``x in S`` / ``S.has(x)``."""
+        if not isinstance(test, dict):
+            return None
+        if test.get("k") == "compare" and test.get("op") == "in":
+            left, right = test.get("left") or {}, test.get("right") or {}
+            if left.get("k") == "name" and right.get("k") == "name":
+                return (left["name"], right["name"])
+        if test.get("k") == "call":
+            callee, args = test.get("callee") or {}, test.get("args") or []
+            if callee.get("k") == "attr" and callee.get("attr") == "has" and len(args) == 1                     and args[0].get("k") == "name" and (callee.get("object") or {}).get("k") == "name":
+                return (args[0]["name"], callee["object"]["name"])
+        return None
 
     def collect_insertions(self, statements, collection):
         """[(guards, pushed expr)] for each insertion into ``collection``."""
@@ -1115,7 +1267,7 @@ class Analyzer:
         # has no fixed bound: the loop may never terminate, so no finite trip count is estimated.
         for name in sorted({n for _, left, right in comparisons for n in _names(left) | _names(right)}):
             binding = env.get(name)
-            if binding is not None and binding.kind in COLLECTIONS and self.size_changes(name, body):
+            if binding is not None and binding.kind in COLLECTIONS | {"unknown"} and self.size_changes(name, body):
                 return self.unknown(f"the loop condition depends on '{name}', which changes size inside the loop; "
                                     "termination is not proven", line), ""
         summed = self.sum_progress(comparisons, body, line)
@@ -1690,6 +1842,16 @@ class Analyzer:
                     return self.apply_model(model, label, owner, args, arg_nodes, base, line)
             if owner is not None and owner.kind == "unknown" and self.language != "python" and method in ("length",):
                 return base, Val("int")
+            builtin = "list" if self.language == "python" else "array"
+            model = library.method_model(self.language, builtin, method)
+            if model and owner is not None and owner.kind == "unknown" and (owner.origin or "").startswith("param:"):
+                # Untyped input used through a built-in list/array method: state the type as an
+                # assumption (retyping the shared value covers its aliases) instead of guessing silently.
+                owner.kind = builtin
+                self.type_assumed = True
+                self.assume(f"parameter '{owner.origin[6:]}' is assumed to be a built-in {builtin}; "
+                            f"the bound does not hold if a custom object with a different '.{method}()' is passed")
+                return self.apply_model(model, label, owner, args, arg_nodes, base, line)
             self.guard_unresolved_effects([owner, *args], line)
             self.record_call(line, label, "UNRESOLVED", "receiver type is not resolved; no method is assumed from its name")
             return add(base, self.unknown(f"receiver of '.{method}()' is not resolved; its cost is unknown", line)), Val()
@@ -1777,6 +1939,20 @@ class Analyzer:
         if qualified == self.frame["qualified"]:
             self.record_call(line, label, "RESOLVED_STATIC", "direct recursion")
             self.frame["rec_calls"].append({"node": node, "args": args, "line": line})
+            if qualified not in self.conserving:
+                self.conserving[qualified] = conserving_param(self.module, qualified)
+            index = self.conserving[qualified]
+            if index is not None and index < len(args) and args[index] is not None and args[index].kind in COLLECTIONS:
+                self.note(f"Line {line}: every return of '{qualified}' holds at most as many elements as its "
+                          f"argument {index + 1} (exact element count by induction), so the recursive result is sized by it.")
+                return base, Val(args[index].kind, size=self.size_of(args[index], line), local=True)
+            function = self.frame["function"]
+            inputs = self.frame["initial_inputs"]
+            collections = {name for name, val in inputs.items()
+                           if val is not None and (val.kind in COLLECTIONS or self.measured_by_size(function, name))}
+            if _returns_collection(function, collections):
+                # An unsized list result must not pass as a scalar: `left + right` is a concatenation.
+                return base, Val("list" if self.language == "python" else "array")
             return base, Val()
         if qualified in self.stack:
             self.guard_unresolved_effects([receiver, *args], line)
@@ -1819,7 +1995,7 @@ class Analyzer:
         elif cost_kind == "k":
             cost = size(receiver)
         elif cost_kind == "a0":
-            cost = size(a0)
+            cost = size(a0) if args else Sym.one()  # set(), list(), deque(): empty construction
         elif cost_kind == "args":
             cost = add(*[size(a) if (n or {}).get("k") == "spread" else Sym.one() for a, n in zip(args, arg_nodes)]) if args else Sym.one()
         elif cost_kind == "mag0":
@@ -1898,7 +2074,14 @@ class Analyzer:
         if kind == "dict_empty":
             return Val("dict", size=Sym.one(), local=True)
         if kind == "same_k" and receiver is not None:
-            return Val(receiver.kind, size=self.size_of(receiver, line), local=True, elem=receiver.elem)
+            result = Val(receiver.kind, size=self.size_of(receiver, line), local=True, elem=receiver.elem)
+            measure = _param_name(receiver)
+            # Same recursion measures as a Python slice: a bound of len/2 halves, slice(1) drops one.
+            if measure and any(v is not None and v.half_of for v in args):
+                result.rel = ("div", 2, measure)
+            elif measure and len(args) == 1 and args[0] is not None and args[0].const == 1:
+                result.rel = ("dec", 1, measure)
+            return result
         if kind == "set_k" and receiver is not None:
             return Val("set", size=self.size_of(receiver, line), local=True)
         if kind in ("elem", "scalar_elem"):
@@ -2245,6 +2428,20 @@ class Analyzer:
 
 
 # ---------------------------------------------------------------- helpers
+def _path(node):
+    """``a`` / ``a.b.c`` for a name or attribute chain; None for anything else."""
+    if not isinstance(node, dict):
+        return None
+    if node.get("k") == "name":
+        return node["name"]
+    if node.get("k") == "attr":
+        owner = _path(node.get("object"))
+        return f"{owner}.{node.get('attr')}" if owner else None
+    if node.get("k") == "this":
+        return "this"
+    return None
+
+
 def _flip(op):
     return {"<": ">", "<=": ">=", ">": "<", ">=": "<=", "!=": "!="}.get(op, op)
 

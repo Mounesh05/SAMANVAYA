@@ -79,11 +79,11 @@ PY_METHODS = {
         "sort": {"cost": "klogk", "alloc": "k", "case": "worst", "note": SORT, "space_conditional": True},
         "copy": {"cost": "k", "alloc": "k", "result": "same_k"},
         "index": {"cost": "k"}, "count": {"cost": "k"}, "remove": {"cost": "k", "shrinks": True},
-        "reverse": {"cost": "k"}, "clear": {"cost": "k"},
+        "reverse": {"cost": "k"}, "clear": {"cost": "k", "shrinks": True},
     },
     "set": {
         "add": {"cost": "1", "grows": "one", "case": "expected", "note": HASH},
-        "discard": {"cost": "1", "case": "expected", "note": HASH},
+        "discard": {"cost": "1", "shrinks": True, "case": "expected", "note": HASH},
         "remove": {"cost": "1", "shrinks": True, "case": "expected", "note": HASH},
         "pop": {"cost": "1", "shrinks": True, "result": "elem"},
         "update": {"cost": "a0", "grows": "a0", "case": "expected", "note": HASH},
@@ -91,7 +91,7 @@ PY_METHODS = {
         "intersection": {"cost": "k+a0", "alloc": "k", "result": "set_k"},
         "difference": {"cost": "k+a0", "alloc": "k", "result": "set_k"},
         "copy": {"cost": "k", "alloc": "k", "result": "same_k"},
-        "issubset": {"cost": "k"}, "clear": {"cost": "k"},
+        "issubset": {"cost": "k"}, "clear": {"cost": "k", "shrinks": True},
     },
     "dict": {
         "get": {"cost": "1", "case": "expected", "note": HASH, "result": "value"},
@@ -100,14 +100,14 @@ PY_METHODS = {
         "keys": {"cost": "1", "result": "view_keys"}, "values": {"cost": "1", "result": "view_values"},
         "items": {"cost": "1", "result": "view_items"},
         "update": {"cost": "a0", "grows": "a0", "case": "expected", "note": HASH},
-        "copy": {"cost": "k", "alloc": "k", "result": "same_k"}, "clear": {"cost": "k"},
+        "copy": {"cost": "k", "alloc": "k", "result": "same_k"}, "clear": {"cost": "k", "shrinks": True},
         "popitem": {"cost": "1", "shrinks": True},
     },
     "deque": {
         "append": {"cost": "1", "grows": "one"}, "appendleft": {"cost": "1", "grows": "one"},
         "pop": {"cost": "1", "shrinks": True, "result": "elem"},
         "popleft": {"cost": "1", "shrinks": True, "result": "elem"},
-        "extend": {"cost": "a0", "grows": "a0"}, "clear": {"cost": "k"},
+        "extend": {"cost": "a0", "grows": "a0"}, "clear": {"cost": "k", "shrinks": True},
     },
     "str": {
         "join": {"cost": "a0", "alloc": "a0", "result": "str"}, "split": {"cost": "k", "alloc": "k", "result": "list_k"},
@@ -160,7 +160,7 @@ JS_METHODS = {
         "add": {"cost": "1", "grows": "one", "case": "expected", "note": HASH},
         "has": {"cost": "1", "case": "expected", "note": HASH},
         "delete": {"cost": "1", "shrinks": True, "case": "expected", "note": HASH},
-        "clear": {"cost": "k"},
+        "clear": {"cost": "k", "shrinks": True},
     },
     "map": {
         "set": {"cost": "1", "grows": "one", "case": "expected", "note": HASH},

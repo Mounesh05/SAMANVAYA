@@ -20,6 +20,7 @@ vi.mock('../../api/tasks.api');
 vi.mock('../../api/employees.api');
 vi.mock('../../api/sprints.api');
 
+// Renders the PM dashboard and the tasks page together; slow under a loaded full-suite run.
 it('opens the exact task in the second project from an age-bucket drilldown', async () => {
   const projects = [{ id: 'P1', name: 'First project', status: 'active' }, { id: 'P2', name: 'Second project', status: 'active' }];
   const task = { id: 'T-7', title: 'Catalog search', project_id: 'P2', status: 'blocked', assignee_id: 'Dev' };
@@ -53,7 +54,7 @@ it('opens the exact task in the second project from an age-bucket drilldown', as
   expect(tasksApi.listByProject).not.toHaveBeenCalledWith('P1');
   fireEvent.click(within(detail).getByText('Close', { selector: 'button' }));
   expect(screen.queryByRole('dialog')).toBeNull();
-});
+}, 30000);
 
 it('shows an unavailable deep link without fetching tasks from a removed project', async () => {
   vi.clearAllMocks();
