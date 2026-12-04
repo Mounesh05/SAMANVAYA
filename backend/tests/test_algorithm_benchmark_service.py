@@ -48,6 +48,9 @@ async def service(mock_db, monkeypatch, request_body):
     monkeypatch.setattr(module, "_ENGINE_SLOTS", asyncio.Semaphore(2))
     monkeypatch.setattr(asyncio, "create_subprocess_exec", AsyncMock(
         side_effect=AssertionError("Tests must never launch Docker or execute source")))
+    # The post-run advisory must not reach a real Ollama; any connection attempt costs seconds on Windows.
+    from agents import algorithm_agent
+    monkeypatch.setattr(algorithm_agent, "infer", AsyncMock(side_effect=ValueError("model offline in unit tests")))
     runner = DockerBenchmarkRunner()
     monkeypatch.setattr(runner, "run", AsyncMock(return_value=evidence(request_body)))
     return module.AlgorithmBenchmarkService(mock_db[module.COLLECTION], runner)
