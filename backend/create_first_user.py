@@ -3,7 +3,7 @@ Create the first accounts of a production install (CR-012).
 
 Creates two separate accounts, using existing roles only:
 - the Chief Executive (CEO role, no admin rights);
-- the platform administrator (DevOps role with admin rights).
+- the platform administrator (Platform Administrator role with admin rights).
 
 Run once, after deployment, before anyone else signs in:
 
@@ -92,7 +92,7 @@ async def main() -> int:
             return 1
         org_id = input(f"Organisation ID [{settings.DEFAULT_ORG_ID}]: ").strip() or settings.DEFAULT_ORG_ID
         ceo = ask_account("Chief Executive (no admin rights)")
-        admin = ask_account("Platform administrator (DevOps role, admin rights)")
+        admin = ask_account("Platform administrator (Platform Administrator role, admin rights)")
         try:
             validate_pair(ceo, admin)
         except ValueError as error:

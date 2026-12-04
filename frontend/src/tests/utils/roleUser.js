@@ -5,7 +5,10 @@ import rolePermissions from '../fixtures/rolePermissions.json';
  * backend by backend/tests/test_frontend_permission_parity.py. */
 export function permissionsFor(role, isAdmin = false) {
   const base = rolePermissions[String(role || '').toUpperCase()] || [];
-  return isAdmin ? [...new Set([...base, ...rolePermissions._ADMIN])].sort() : base;
+  if (!isAdmin) return base;
+  const all = [...new Set([...base, ...rolePermissions._ADMIN])].sort();
+  // Mirrors get_user_permissions: Platform Administrators get no engineering tools.
+  return String(role).toUpperCase() === 'ADMIN' ? all.filter((p) => p !== 'USE_ENGINEERING_INTELLIGENCE') : all;
 }
 
 /** A user as /api/auth/me returns it for `role`. */

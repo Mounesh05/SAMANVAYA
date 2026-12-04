@@ -18,6 +18,7 @@ vi.mock('../pages/qa/QADashboardPage', () => ({ QADashboardPage: page('QA dashbo
 vi.mock('../pages/devops/DevOpsDashboardPage', () => ({ DevOpsDashboardPage: page('DEVOPS dashboard') }));
 vi.mock('../pages/hr/HRDashboardPage', () => ({ HRDashboardPage: page('HR dashboard') }));
 vi.mock('../pages/ceo/CEODashboardPage', () => ({ CEODashboardPage: page('CEO dashboard') }));
+vi.mock('../pages/admin/AdminDashboardPage', () => ({ AdminDashboardPage: page('ADMIN dashboard') }));
 
 beforeEach(() => useAuthStore.setState({ user: null, token: null, isAuthenticated: false }));
 

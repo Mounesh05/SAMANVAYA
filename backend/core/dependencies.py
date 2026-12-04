@@ -78,6 +78,10 @@ async def get_current_user(authorization: Optional[str] = Header(None), request:
         account = await UserRepository().find_by_employee_id(employee_id)
         if not account or not account.get("is_active", True):
             raise HTTPException(status_code=401, detail="Account is inactive or no longer exists")
+        # A password reset signs out every session issued before it.
+        if account.get("password_changed_at") and payload.get("iat", 0) < account["password_changed_at"]:
+            raise HTTPException(status_code=401, detail="Password was reset; sign in again",
+                                headers={"WWW-Authenticate": "Bearer"})
         # Rebuild rather than merge: removed authority fields must not survive
         # in an older signed token. Keep only session metadata from the JWT.
         principal = AuthService._token_payload(account)

@@ -132,6 +132,7 @@ class OrganizationalRole(str, Enum):
     DEVELOPER = "DEVELOPER"
     QA = "QA"
     DEVOPS = "DEVOPS"
+    ADMIN = "ADMIN"  # Platform Administrator: accounts, teams and audit, no engineering work
 
 
 class SystemAccess(str, Enum):
@@ -376,6 +377,19 @@ ROLE_PERMISSIONS: dict[OrganizationalRole, Set[Permission]] = {
         Permission.APPROVE_TRANSFER_AS_MANAGER,
         Permission.APPROVE_TRANSFER_AS_MANAGEMENT,
     },
+    # Platform Administrator: runs accounts, teams and the audit trail. Admin-only
+    # actions (deactivation, admin rights, password resets) still need the admin flag.
+    OrganizationalRole.ADMIN: {
+        Permission.VIEW_OWN_DATA,
+        Permission.VIEW_EMPLOYEE_DIRECTORY,
+        Permission.MANAGE_EMPLOYEES,
+        Permission.MANAGE_USERS,
+        Permission.MANAGE_TEAMS,
+        Permission.CREATE_TEAM,
+        Permission.ASSIGN_PROJECT,
+        Permission.ASSIGN_TEAM_LEAD,
+        Permission.VIEW_AUDIT_LOGS,
+    },
 }
 
 # Admin permissions (added on top of role permissions).
@@ -524,5 +538,7 @@ def get_user_permissions(role: str, is_admin: bool = False, designation: Optiona
 
     if is_admin:
         permissions.update(ADMIN_PERMISSIONS)
+        if org_role == OrganizationalRole.ADMIN:  # account administration, not engineering work
+            permissions.discard(Permission.USE_ENGINEERING_INTELLIGENCE)
 
     return permissions

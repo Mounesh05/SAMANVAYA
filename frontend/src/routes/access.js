@@ -19,7 +19,7 @@ import { PERMISSIONS as P, hasAnyPermission, TEAM_LIST_PERMISSIONS, TRANSFER_FOR
  * `menuAnyOf` (optional) adds permission holders to it. A page is never shown
  * in the menu to someone who cannot open it.
  */
-const { CEO, HR, PM, LEAD, DEVELOPER, QA, DEVOPS } = ROLES;
+const { CEO, HR, PM, LEAD, DEVELOPER, QA, DEVOPS, ADMIN } = ROLES;
 const DELIVERY = [PM, LEAD, DEVELOPER, QA, DEVOPS];
 
 export const PAGE_ACCESS = Object.freeze({
@@ -31,12 +31,14 @@ export const PAGE_ACCESS = Object.freeze({
   devopsDashboard: { roles: [DEVOPS], persona: true },
   hrDashboard: { roles: [HR], persona: true },
   ceoDashboard: { roles: [CEO], persona: true },
+  adminDashboard: { roles: [ADMIN], persona: true },
   ceoQuality: { roles: [CEO], persona: true },
   ceoRisk: { roles: [CEO], persona: true },
   ceoOrganization: { roles: [CEO], persona: true },
 
   // Everyone's own data.
-  performance: { anyOf: [P.VIEW_OWN_DATA] },
+  // Platform Administrators are not evaluated, so they don't hold VIEW_OWN_PERFORMANCE.
+  performance: { anyOf: [P.VIEW_OWN_PERFORMANCE] },
   profile: { anyOf: [P.VIEW_OWN_DATA], menuRoles: [] },
 
   // Delivery work items: for people who move work through the workflow.
@@ -89,7 +91,7 @@ export const PAGE_ACCESS = Object.freeze({
   // Mirrors verify_team_access: everyone may open their own team; CEO, HR and
   // admins any team; a PM the teams owning their projects. QA and DevOps were
   // missing, so a DevOps admin was sent back to their dashboard.
-  teamDetail: { roles: [CEO, HR, ...DELIVERY], menuRoles: [DEVELOPER], convertIn: 'CR-004 (Lead)' },
+  teamDetail: { roles: [CEO, HR, ADMIN, ...DELIVERY], menuRoles: [DEVELOPER], convertIn: 'CR-004 (Lead)' },
   // CR-001: Developers request and follow their own transfers.
   // CR-004: Leads approve transfers at their manager stage, so it's in their menu.
   // CR-008: everyone who can request a transfer or act on others' requests.

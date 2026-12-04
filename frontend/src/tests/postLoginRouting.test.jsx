@@ -87,10 +87,11 @@ describe('"/dashboard" is role-aware', () => {
     for (const role of ALL_ROLES) expect(screen.queryByText(`${role} dashboard`)).not.toBeInTheDocument();
   });
 
-  it('homePath covers exactly the seven roles', () => {
+  it('homePath covers exactly the known roles', () => {
     for (const role of ALL_ROLES) expect(homePath(user(role))).toBe(`/${role.toLowerCase()}/dashboard`);
     expect(homePath(user('developer'))).toBe('/developer/dashboard');
-    expect(homePath(user('ADMIN'))).toBeNull();
+    expect(homePath(user('ADMIN'))).toBe('/admin/dashboard');  // Platform Administrator
+    expect(homePath(user('INTERN'))).toBeNull();
     expect(homePath(null)).toBeNull();
   });
 });

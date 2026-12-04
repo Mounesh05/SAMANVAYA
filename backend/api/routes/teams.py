@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from core.database import col
 from repositories.user_repository import UserRepository
 from core.dependencies import get_current_user, require_permission
+from api.routes.employees import _hidden_from_hr
 from core.permissions import Permission, get_user_permissions
 from core.audit import log_audit, AuditAction
 from core.authorization import verify_team_access
@@ -532,7 +533,7 @@ async def add_team_member(
         
         # Verify employee exists
         employee = await user_repo.find_by_employee_id(employee_id)
-        if not employee:
+        if not employee or _hidden_from_hr(user, employee):
             raise HTTPException(
                 status_code=404,
                 detail=f"Employee {employee_id} not found"
@@ -586,7 +587,7 @@ async def remove_team_member(
         
         # Verify employee exists and is in this team
         employee = await user_repo.find_by_employee_id(employee_id)
-        if not employee:
+        if not employee or _hidden_from_hr(user, employee):
             raise HTTPException(
                 status_code=404,
                 detail=f"Employee {employee_id} not found"
@@ -655,7 +656,7 @@ async def assign_team_lead(
         
         # Verify employee exists
         employee = await user_repo.find_by_employee_id(employee_id)
-        if not employee:
+        if not employee or _hidden_from_hr(user, employee):
             raise HTTPException(
                 status_code=404,
                 detail=f"Employee {employee_id} not found"

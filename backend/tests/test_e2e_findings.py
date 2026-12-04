@@ -21,7 +21,8 @@ async def org(mock_db, monkeypatch):
     monkeypatch.setattr("repositories.user_repository.col", lambda name: mock_db[name])
     await mock_db.teams.insert_many([{"team_id": "TEAM-A", "name": "Team A", "project_ids": ["P1"], "is_active": True},
                                      {"team_id": "TEAM-B", "name": "Team B", "project_ids": ["P2"], "is_active": True}])
-    await mock_db.users.insert_many([person("DEV-1", "DEVELOPER", team_id="TEAM-A"), person("LEAD-1", "LEAD", team_id="TEAM-A")])
+    await mock_db.users.insert_many([person("DEV-1", "DEVELOPER", team_id="TEAM-A", org_id="ORG001"),
+                                     person("LEAD-1", "LEAD", team_id="TEAM-A", org_id="ORG001")])
     with patch("core.authorization._project_repo") as projects:
         projects.find_all = AsyncMock(side_effect=lambda q: [{"id": "P1", "team_id": "TEAM-A"}]
                                       if q.get("team_id") in (None, "TEAM-A") else [])
@@ -56,7 +57,7 @@ class TestEmployeeRecord:
     async def test_admin_opens_an_employee_record(self, org):
         """E2E: an admin could edit and deactivate employees but got 403 opening one."""
         from api.routes.employees import get_employee
-        result = await get_employee("DEV-1", user=person("ADM-1", "DEVOPS", is_admin=True))
+        result = await get_employee("DEV-1", user=person("ADM-1", "DEVOPS", is_admin=True, org_id="ORG001"))
         assert result.employee_id == "DEV-1"
 
     @pytest.mark.anyio

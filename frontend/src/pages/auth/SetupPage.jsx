@@ -9,7 +9,7 @@ const EMPTY_ACCOUNT = { name: '', employee_id: '', email: '', organisation_passw
 
 /**
  * CR-012: first-run setup creates two separate accounts. The Chief Executive
- * has no admin rights; the platform administrator (DevOps role) runs the
+ * has no admin rights; the platform administrator (Platform Administrator role) runs the
  * system. Both are created together or not at all.
  * CR-016: each account is a real person, with their own name and employee ID.
  */
@@ -99,7 +99,7 @@ export function SetupPage() {
           />
           <AccountFields
             legend="Platform administrator (admin rights)"
-            note="This account has the DevOps role and admin rights to set up teams, accounts and platform settings."
+            note="This account has the Platform Administrator role and admin rights to set up teams, accounts and platform settings."
             name="admin"
             account={accounts.admin}
             onChange={update}

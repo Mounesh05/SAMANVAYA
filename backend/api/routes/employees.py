@@ -12,20 +12,31 @@ from repositories.user_repository import UserRepository
 from core.config import settings
 from core.dependencies import get_current_user, require_admin
 from core.permissions import HR_DESIGNATIONS, Permission, get_user_permissions
-from core.security import hash_password, validate_password_strength
+from core.security import hash_password, validate_password_strength, verify_password
 from core.audit import log_audit, AuditAction
 from domain.schemas.hr_views import EmployeeHRView
 from domain.services import employee_change_service as changes
 
 
 def _hr_scope(user: dict) -> dict:
-    """HR works inside their own organisation; with no organisation, only on themselves (fail closed)."""
+    """HR and admins work inside their own organisation; with no organisation, only on themselves (fail closed)."""
     return {"org_id": user["org_id"]} if user.get("org_id") else {"employee_id": user.get("employee_id")}
 
 
+def _org_scoped(user: dict) -> bool:
+    """HR and platform admins manage people, so both are held to their organisation."""
+    return user.get("role", "").upper() in ("HR", "ADMIN") or bool(user.get("is_admin"))
+
+
+def _refuse_admin_role_from_non_admin(user: dict, role: Optional[str]) -> None:
+    """Only a platform admin may make someone a Platform Administrator."""
+    if (role or "").upper() == "ADMIN" and not user.get("is_admin", False):
+        raise HTTPException(status_code=403, detail="Only admins can assign the Platform Administrator role")
+
+
 def _hidden_from_hr(user: dict, employee: dict) -> bool:
-    """True when an HR caller may not see this employee (outside their scope)."""
-    if user.get("role", "").upper() != "HR":
+    """True when an HR or admin caller may not see this employee (outside their scope)."""
+    if not _org_scoped(user):
         return False
     return any(employee.get(key) != value for key, value in _hr_scope(user).items())
 
@@ -161,6 +172,8 @@ async def create_employee(
             status_code=403,
             detail="Cannot create a CEO account through employee administration."
         )
+
+    _refuse_admin_role_from_non_admin(user, employee.role)
 
     # Only admins can create admins
     if employee.is_admin and not user.get('is_admin', False):
@@ -307,7 +320,7 @@ async def list_employees(
         # Authorization: LEAD can only see their own team
         if user.get("role", "").upper() == "LEAD":
             filter_query["team_id"] = user["team_id"]
-        if user.get("role", "").upper() == "HR":
+        if _org_scoped(user):
             filter_query.update(_hr_scope(user))
 
         # Get employees
@@ -460,6 +473,8 @@ async def update_employee(
                 detail="The CEO account cannot be modified by HR."
             )
 
+        _refuse_admin_role_from_non_admin(user, updates.role)
+
         # Prevent assigning or elevating to CEO role
         if updates.role is not None and updates.role.upper() == "CEO":
             raise HTTPException(
@@ -591,6 +606,65 @@ async def update_employee(
 _refuse_if_last_admin = changes.refuse_if_last_admin  # moved to the CR-010 service
 
 
+class PasswordReset(BaseModel):
+    """New sign-in passwords set by an admin; send one or both."""
+    organisation_password: Optional[str] = None
+    employee_password: Optional[str] = None
+
+    @model_validator(mode="after")
+    def validate_passwords(self):
+        given = [(label, value) for label, value in (("Organisation", self.organisation_password),
+                                                     ("Employee", self.employee_password)) if value]
+        if not given:
+            raise ValueError("Provide a new organisation or employee password")
+        for label, value in given:
+            valid, message = validate_password_strength(value)
+            if not valid:
+                raise ValueError(f"{label} password: {message}")
+        if self.organisation_password and self.organisation_password == self.employee_password:
+            raise ValueError("Organisation and employee passwords must be different")
+        return self
+
+
+@router.post("/{employee_id}/reset-password")
+async def reset_employee_password(
+    employee_id: str,
+    passwords: PasswordReset,
+    user: dict = Depends(require_admin())
+):
+    """
+    Set new sign-in passwords for an employee and sign out their sessions.
+
+    **Required Permission:** ADMIN only. Not for your own account, the CEO or
+    another admin: taking over an admin account would bypass two-person approval.
+    """
+    repo = UserRepository()
+    employee = await repo.find_by_employee_id(employee_id)
+    if not employee or _hidden_from_hr(user, employee):
+        raise HTTPException(status_code=404, detail=f"Employee {employee_id} not found")
+    if employee_id == user.get("employee_id"):
+        raise HTTPException(status_code=400, detail="You cannot reset your own password here.")
+    if employee.get("role", "").upper() == "CEO" or employee.get("is_admin", False):
+        raise HTTPException(status_code=403, detail="CEO and admin passwords cannot be reset by another admin.")
+
+    other = employee.get("employee_password") if passwords.organisation_password else employee.get("organisation_password")
+    new = passwords.organisation_password or passwords.employee_password
+    if not (passwords.organisation_password and passwords.employee_password) and other and verify_password(new, other):
+        raise HTTPException(status_code=422, detail="Organisation and employee passwords must be different")
+
+    update = {"password_changed_at": int(datetime.now(timezone.utc).timestamp()),
+              "updated_at": datetime.now(timezone.utc).isoformat(), "updated_by": user.get("employee_id")}
+    for field in ("organisation_password", "employee_password"):
+        if getattr(passwords, field):
+            update[field] = hash_password(getattr(passwords, field))
+    await repo.update_one({"employee_id": employee_id}, {"$set": update})
+    await log_audit(
+        action=AuditAction.PASSWORD_RESET, actor=user, resource_type="employee", resource_id=employee_id,
+        details={"fields": sorted(f for f in ("organisation_password", "employee_password") if f in update)},
+    )
+    return {"message": f"Password reset for {employee_id}; their open sessions are signed out"}
+
+
 @router.delete("/{employee_id}")
 async def delete_employee(
     employee_id: str,
@@ -609,7 +683,7 @@ async def delete_employee(
 
         # Get employee
         employee = await repo.find_by_employee_id(employee_id)
-        if not employee:
+        if not employee or _hidden_from_hr(user, employee):
             raise HTTPException(
                 status_code=404,
                 detail=f"Employee {employee_id} not found"
@@ -659,7 +733,8 @@ async def assign_employee_to_team(
     # Check permission
     user_permissions = get_user_permissions(
         user.get('role', '').upper(),
-        user.get('is_admin', False)
+        user.get('is_admin', False),
+        user.get('designation')
     )
 
     if Permission.ASSIGN_PROJECT not in user_permissions:
@@ -670,6 +745,10 @@ async def assign_employee_to_team(
 
     try:
         repo = UserRepository()
+
+        employee = await repo.find_by_employee_id(employee_id)
+        if not employee or _hidden_from_hr(user, employee):
+            raise HTTPException(status_code=404, detail=f"Employee {employee_id} not found")
 
         # Update employee's team
         result = await repo.update_one(

@@ -2,7 +2,7 @@
 
 **New installs (CR-012) are already separated:** first-run setup and
 `create_first_user.py` create the Chief Executive without admin rights and a
-separate platform administrator (DevOps role). Use this runbook only for
+separate platform administrator (Platform Administrator role). Use this runbook only for
 installs set up before CR-012, where the CEO account is also the admin.
 
 Admin rights are for running the platform: accounts, admin rights,

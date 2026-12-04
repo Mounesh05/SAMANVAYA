@@ -59,8 +59,9 @@ def create_access_token(payload: dict) -> str:
         minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES
     )
     jti = str(uuid.uuid4())
+    issued = int(datetime.now(timezone.utc).timestamp())  # compared with password_changed_at
     return jwt.encode(
-        {**payload, "exp": expire, "jti": jti, "session_version": JWT_SESSION_VERSION},
+        {**payload, "iat": issued, "exp": expire, "jti": jti, "session_version": JWT_SESSION_VERSION},
         settings.SECRET_KEY,
         algorithm=settings.ALGORITHM,
     )

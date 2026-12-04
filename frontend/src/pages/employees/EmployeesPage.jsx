@@ -13,12 +13,14 @@ import { SearchInput } from '../../components/common/SearchInput';
 import { LoadingState } from '../../components/common/LoadingState';
 import { ErrorState } from '../../components/common/ErrorState';
 import { ConfirmDialog } from '../../components/common/ConfirmDialog';
-import { UserPlus, Edit, Trash2, ShieldCheck, ShieldOff } from 'lucide-react';
+import { UserPlus, Edit, Trash2, ShieldCheck, ShieldOff, KeyRound } from 'lucide-react';
 import { ROLES, ROLE_LABELS, HR_DESIGNATION_LABELS, designationLabel } from '../../utils/constants';
 import { useAuthStore } from '../../store/useAuthStore';
 import { hasPermission, PERMISSIONS } from '../../auth/permissions';
 
 const ASSIGNABLE_ROLES = Object.keys(ROLES).filter((r) => r !== 'CEO');
+const NON_ADMIN_ROLES = ASSIGNABLE_ROLES.filter((r) => r !== 'ADMIN');
+const NO_RESET = { organisation_password: '', employee_password: '' };
 
 export function EmployeesPage() {
   const { user } = useAuthStore();
@@ -29,7 +31,11 @@ export function EmployeesPage() {
   // CR-008: only admins grant or remove admin rights (the backend's existing
   // is_admin field). The backend refuses to remove the last active admin.
   const canManageAdmins = Boolean(user?.is_admin);
+  // Only admins reset passwords and give the Platform Administrator role.
+  const assignableRoles = user?.is_admin ? ASSIGNABLE_ROLES : NON_ADMIN_ROLES;
   const [adminError, setAdminError] = useState('');
+  const [resetFor, setResetFor] = useState(null);
+  const [resetData, setResetData] = useState(NO_RESET);
   // CR-010: admin rights, role and active-status changes need a second person.
   const [notice, setNotice] = useState('');
   const showResult = (result) => {
@@ -126,6 +132,29 @@ export function EmployeesPage() {
         aria-label={e.is_admin ? `Remove admin rights from ${e.name}` : `Make ${e.name} an admin`}
       >
         {e.is_admin ? <ShieldOff size={15} style={{ color: 'var(--warning)' }} /> : <ShieldCheck size={15} />}
+      </Button>
+    )
+  );
+
+  const resetMutation = useMutation({
+    mutationFn: ({ id, passwords }) => employeesApi.resetPassword(id, passwords),
+    onSuccess: (result) => {
+      setNotice(result?.message || 'Password reset.');
+      setResetFor(null);
+      setResetData(NO_RESET);
+    },
+  });
+  const closeReset = () => { setResetFor(null); setResetData(NO_RESET); resetMutation.reset(); };
+  const submitReset = () => {
+    const passwords = Object.fromEntries(Object.entries(resetData).filter(([, value]) => value));
+    resetMutation.mutate({ id: resetFor.employee_id, passwords });
+  };
+  // The backend refuses resets for the CEO, other admins and yourself.
+  const resetButton = (e) => (
+    canManageAdmins && !e.is_admin && e.role !== 'CEO' && e.employee_id !== user?.employee_id && (
+      <Button variant="ghost" size="sm" onClick={() => setResetFor(e)}
+        title={`Reset password for ${e.name}`} aria-label={`Reset password for ${e.name}`}>
+        <KeyRound size={15} />
       </Button>
     )
   );
@@ -290,6 +319,7 @@ export function EmployeesPage() {
               </Button>
             )}
             {adminButton(e)}
+            {resetButton(e)}
             {canDeactivate && (
               <Button variant="ghost" size="sm" onClick={() => setDeleteId(e.employee_id)} title="Deactivate Employee">
                 <Trash2 size={15} style={{ color: 'var(--danger)' }} />
@@ -470,11 +500,13 @@ export function EmployeesPage() {
                 if (!editEmployee) {
                   if (newRole === 'HR') defaultDept = 'People & Culture';
                   else if (newRole === 'PM') defaultDept = 'Product';
+                  else if (newRole === 'ADMIN') defaultDept = 'Platform';
                   else if (['DEVELOPER', 'LEAD', 'QA', 'DEVOPS'].includes(newRole)) defaultDept = 'Engineering';
                 }
                 setFormData({ ...formData, role: newRole, dept: defaultDept });
               }}
-              options={(editEmployee?.role === 'CEO' ? ['CEO'] : ASSIGNABLE_ROLES).map((r) => ({ value: r, label: ROLE_LABELS[r] || r }))}
+              options={(editEmployee?.role === 'CEO' ? ['CEO']
+                : assignableRoles.includes(formData.role) ? assignableRoles : [...assignableRoles, formData.role]).map((r) => ({ value: r, label: ROLE_LABELS[r] || r }))}
               disabled={editEmployee?.role === 'CEO'}
               required
             />
@@ -537,6 +569,55 @@ export function EmployeesPage() {
             />
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        isOpen={!!resetFor}
+        onClose={closeReset}
+        title={`Reset password — ${resetFor?.name || ''}`}
+        subtitle="Their open sessions are signed out. Leave a field empty to keep that password."
+        footer={
+          <>
+            <Button variant="secondary" onClick={closeReset}>Cancel</Button>
+            <Button
+              variant="primary"
+              onClick={submitReset}
+              isLoading={resetMutation.isPending}
+              disabled={!resetData.organisation_password && !resetData.employee_password}
+            >
+              Reset password
+            </Button>
+          </>
+        }
+      >
+        <form onSubmit={(event) => { event.preventDefault(); submitReset(); }} className="form-columns">
+          <Input
+            label="New organisation password"
+            type="password"
+            autoComplete="new-password"
+            value={resetData.organisation_password}
+            onChange={(event) => setResetData({ ...resetData, organisation_password: event.target.value })}
+          />
+          <Input
+            label="New employee password"
+            type="password"
+            autoComplete="new-password"
+            value={resetData.employee_password}
+            onChange={(event) => setResetData({ ...resetData, employee_password: event.target.value })}
+          />
+        </form>
+        {resetMutation.error && (
+          <p role="alert" style={{ color: 'var(--danger)' }}>
+            {(() => {
+              const detail = resetMutation.error?.response?.data?.detail;
+              if (Array.isArray(detail)) return detail.map((d) => d.msg).join('; ');
+              return detail || resetMutation.error.message || 'Could not reset the password';
+            })()}
+          </p>
+        )}
+        <p style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>
+          At least 12 characters with upper and lower case, a number and a symbol.
+        </p>
       </Modal>
 
       {/* Delete / Deactivate Dialog */}

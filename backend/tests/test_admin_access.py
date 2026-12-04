@@ -107,7 +107,7 @@ class TestLastAdmin:
         from api.routes.employees import delete_employee
         await staff[0].users.update_one({"employee_id": "CEO-1"}, {"$set": {"is_admin": False}})
         await staff[0].users.insert_one(person("ADM-2", is_admin=True, is_active=False))
-        await refused(delete_employee("ADM-1", {"employee_id": "SOMEONE", "is_admin": True}), 409)
+        await refused(delete_employee("ADM-1", {"employee_id": "SOMEONE", "is_admin": True, "org_id": "ORG001"}), 409)
 
     @pytest.mark.anyio
     async def test_only_admins_change_admin_rights(self, staff):

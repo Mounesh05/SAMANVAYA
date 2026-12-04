@@ -3,7 +3,7 @@ CR-012: the first two accounts of a new installation.
 
 A new install starts with the Chief Executive and the platform administrator
 as separate accounts (existing roles only): the CEO has no admin rights, and
-the administrator is a DevOps employee with the admin flag (D1-A). Used by the
+the administrator has the Platform Administrator role and the admin flag. Used by the
 development first-run setup and by the production bootstrap script.
 """
 
@@ -13,7 +13,7 @@ from typing import List
 
 from core.security import hash_password, validate_password_strength
 
-ADMIN_ROLE = "DEVOPS"
+ADMIN_ROLE = "ADMIN"
 
 
 @dataclass(frozen=True)

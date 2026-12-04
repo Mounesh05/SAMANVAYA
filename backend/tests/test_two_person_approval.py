@@ -140,7 +140,7 @@ class TestRulesRecheckedAndExceptions:
     async def test_no_second_admin_applies_with_an_audited_exception(self, mock_db, monkeypatch):
         audit = wire(mock_db, monkeypatch)
         await mock_db.users.insert_many([person("CEO-1", "CEO", is_admin=True), person("IT-1")])
-        ceo = {"employee_id": "CEO-1", "name": "Chief", "role": "CEO", "is_admin": True}
+        ceo = {"org_id": "ORG001", "employee_id": "CEO-1", "name": "Chief", "role": "CEO", "is_admin": True}
         result = body(await update("IT-1", ceo, is_admin=True))
         assert result["is_admin"] is True
         assert (await mock_db.users.find_one({"employee_id": "IT-1"}))["is_admin"] is True

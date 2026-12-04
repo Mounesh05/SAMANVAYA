@@ -123,6 +123,7 @@ describe('CR-001 page access table', () => {
       HR: { evaluation: false }, // CR-006: backend refuses HR evaluation reads
       PM: { incidents: true }, // CR-014: PMs see and triage their projects' incidents
       CEO: { evaluation: false }, // CR-015: Leads run individual evaluations
+      ADMIN: { employees: true, audit: true }, // Platform Administrator: accounts and audit only
     };
     for (const [page, roles] of Object.entries(before)) {
       for (const role of Object.keys(rolePermissions).filter((r) => !r.startsWith('_'))) {

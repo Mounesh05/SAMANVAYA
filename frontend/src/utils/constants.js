@@ -8,6 +8,7 @@ export const ROLES = {
   DEVOPS: 'DEVOPS',
   HR: 'HR',
   CEO: 'CEO',
+  ADMIN: 'ADMIN',
 };
 
 export const ROLE_LABELS = {
@@ -18,6 +19,7 @@ export const ROLE_LABELS = {
   [ROLES.DEVOPS]: 'DevOps Engineer',
   [ROLES.HR]: 'People & Culture (HR)',
   [ROLES.CEO]: 'Executive (CEO)',
+  [ROLES.ADMIN]: 'Platform Administrator',
 };
 
 // An empty designation represents an HR generalist.
@@ -42,6 +44,7 @@ export const ROLE_COLORS = {
   [ROLES.DEVOPS]: '#f59e0b',
   [ROLES.HR]: '#ec4899',
   [ROLES.CEO]: '#a855f7',
+  [ROLES.ADMIN]: '#64748b',
 };
 
 export const TASK_STATUS = {

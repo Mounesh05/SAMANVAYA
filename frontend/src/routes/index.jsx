@@ -47,6 +47,11 @@ const HRDashboardPage = React.lazy(() =>
     default: m.HRDashboardPage,
   }))
 );
+const AdminDashboardPage = React.lazy(() =>
+  import('../pages/admin/AdminDashboardPage').then((m) => ({
+    default: m.AdminDashboardPage,
+  }))
+);
 const CEODashboardPage = React.lazy(() =>
   import('../pages/ceo/CEODashboardPage').then((m) => ({
     default: m.CEODashboardPage,
@@ -354,6 +359,14 @@ export function AppRoutes() {
             element={
               <RoleGuard page="hrDashboard">
                 <HRDashboardPage />
+              </RoleGuard>
+            }
+          />
+          <Route
+            path="admin/dashboard"
+            element={
+              <RoleGuard page="adminDashboard">
+                <AdminDashboardPage />
               </RoleGuard>
             }
           />

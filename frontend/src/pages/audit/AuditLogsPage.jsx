@@ -20,13 +20,14 @@ const ACTION_LABELS = {
   USER_DEACTIVATED: 'Account deactivated',
   ADMIN_GRANTED: 'Admin rights granted',
   ADMIN_REVOKED: 'Admin rights removed',
+  PASSWORD_RESET: 'Password reset',
   EXPORT_DATA: 'Report exported',
   INCIDENT_UPDATED: 'Incident triaged',
   TRANSFER_APPROVED: 'Transfer approved',
   TRANSFER_REJECTED: 'Transfer rejected',
   TRANSFER_EXECUTED: 'Transfer executed',
 };
-const SENSITIVE = new Set(['ADMIN_GRANTED', 'ADMIN_REVOKED', 'USER_DEACTIVATED', 'EXPORT_DATA']);
+const SENSITIVE = new Set(['ADMIN_GRANTED', 'ADMIN_REVOKED', 'USER_DEACTIVATED', 'EXPORT_DATA', 'PASSWORD_RESET']);
 
 const label = (action) => ACTION_LABELS[action] || (action || '').replaceAll('_', ' ').toLowerCase();
 

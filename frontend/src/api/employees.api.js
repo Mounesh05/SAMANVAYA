@@ -21,6 +21,10 @@ export const employeesApi = {
     return apiClient.delete(`/employees/${employeeId}`);
   },
 
+  resetPassword: async (employeeId, passwords) => {
+    return apiClient.post(`/employees/${employeeId}/reset-password`, passwords);
+  },
+
   assignTeam: async (employeeId, teamId) => {
     return apiClient.post(`/employees/${employeeId}/assign-team`, { team_id: teamId });
   },

@@ -1,6 +1,6 @@
 """
 CR-012: a new install starts with a separate Chief Executive (no admin rights)
-and platform administrator (DevOps role with admin rights), from both the
+and platform administrator (Platform Administrator role with admin rights), from both the
 development setup and the production bootstrap script.
 """
 
@@ -26,7 +26,7 @@ class TestPair:
         ceo, admin = build_accounts(account("ceo"), account("admin"), created_by="t", org_id="ORG001")
         assert ceo["org_id"] == admin["org_id"] == "ORG001"
         assert (ceo["role"], ceo["is_admin"]) == ("CEO", False)
-        assert (admin["role"], admin["is_admin"]) == ("DEVOPS", True)
+        assert (admin["role"], admin["is_admin"]) == ("ADMIN", True)
         assert verify_password("Adm-Emp-Pass4!", admin["employee_password"])
         assert "Adm-Emp-Pass4!" not in str(admin)
 
@@ -79,7 +79,7 @@ class TestSetup:
         assert set(users) == {"EMP-1001", "EMP-1002"}  # stored upper-case, as typed otherwise
         assert users["EMP-1001"]["is_admin"] is False and users["EMP-1001"]["role"] == "CEO"
         assert users["EMP-1001"]["name"] == "Asha Rao"
-        assert users["EMP-1002"]["is_admin"] is True and users["EMP-1002"]["role"] == "DEVOPS"
+        assert users["EMP-1002"]["is_admin"] is True and users["EMP-1002"]["role"] == "ADMIN"
         assert {u["org_id"] for u in users.values()} == {"ORG001"}  # E2E finding: organisation recorded
 
     @pytest.mark.anyio
