@@ -29,6 +29,40 @@ async def test_ceo_dashboard_counts_only_own_tenant_projects_and_incidents(dashb
 
 
 @pytest.mark.anyio
+async def test_ceo_dashboard_breaks_down_risks_incidents_and_trend(dashboard_db):
+    from datetime import datetime, timezone
+    db = dashboard_db
+    today = datetime.now(timezone.utc).date().isoformat()
+    await db.projects.insert_many([{"id": "P-A", "name": "Atlas", "org_id": "A", "status": "active"},
+                                   {"id": "P-C", "name": "Comet", "org_id": "A", "status": "active"}])
+    await db.risks.insert_many([
+        {"id": "R1", "project_id": "P-A", "status": "open", "risk_level": "critical", "created_at": f"{today}T09:00:00"},
+        {"id": "R2", "project_id": "P-A", "status": "open", "risk_level": "HIGH", "created_at": "2001-01-01T00:00:00"},
+        {"id": "R3", "project_id": "P-A", "status": "resolved", "risk_level": "CRITICAL", "created_at": f"{today}T10:00:00"},
+    ])
+    await db.incidents.insert_many([
+        {"project_id": "P-A", "status": "investigating", "severity": "high", "created_at": f"{today}T11:00:00"},
+        {"project_id": "P-C", "status": "closed", "severity": "low", "created_at": f"{today}T11:00:00"},
+    ])
+    await db.code_quality_runs.insert_many([
+        {"repository_id": "P-A", "quality_score": 61, "quality_grade": "C", "created_at": "2026-01-01T00:00:00"},
+        {"repository_id": "P-A", "quality_score": 84, "quality_grade": "B", "created_at": "2026-02-01T00:00:00"},
+    ])
+    result = await ceo.ceo_dashboard(user={"name": "CEO", "org_id": "A"})
+
+    assert result["organization_health"]["critical_projects"] == 1  # projects, not risks
+    assert result["risk_levels"] == {"CRITICAL": 1, "HIGH": 1, "MEDIUM": 0, "LOW": 0}
+    assert result["incident_severity"]["high"] == 1 and result["active_incidents"] == 1
+    atlas = next(row for row in result["projects"] if row["project_id"] == "P-A")
+    assert atlas["open_risks"] == 2 and atlas["open_incidents"] == 1 and atlas["delivery_pct"] is None
+    assert (atlas["quality_score"], atlas["quality_grade"], atlas["quality_at"]) == (84, "B", "2026-02-01")
+    comet = next(row for row in result["projects"] if row["project_id"] == "P-C")
+    assert comet["quality_score"] is None and comet["quality_at"] is None
+    assert len(result["trend"]) == 30 and result["trend"][-1] == {
+        "date": today, "risks_opened": 2, "incidents_reported": 2}
+
+
+@pytest.mark.anyio
 async def test_pm_dashboard_and_risks_exclude_unmanaged_and_foreign_projects(dashboard_db):
     db = dashboard_db
     for identifier, org in [("P-A", "A"), ("P-OTHER", "A"), ("P-B", "B")]:

@@ -139,24 +139,29 @@ describe('chart pieces', () => {
 });
 
 describe('role dashboards', () => {
-  it('CEO: portfolio health and open risks by project come from execution health', async () => {
+  it('CEO: headline, portfolio health, trend and the attention list come from the dashboard', async () => {
+    const levels = (critical, high = 0) => ({ CRITICAL: critical, HIGH: high, MEDIUM: 0, LOW: 0 });
     rolesApi.getCEODashboard.mockResolvedValue({
-      delivery_confidence: '64%', critical_risks: 1, active_incidents: 2,
+      delivery_confidence: '64%', critical_risks: 1, open_risks: 6, active_incidents: 2,
       organization_health: { total_projects: 3 },
-    });
-    rolesApi.getExecutionHealth.mockResolvedValue({
-      total_projects: 3,
+      risk_levels: { CRITICAL: 1, HIGH: 5, MEDIUM: 0, LOW: 0 },
+      trend: [{ date: '2026-12-03', risks_opened: 2, incidents_reported: 1 }],
       projects: [
-        { project_id: 'P1', name: 'Atlas', open_risks: 0, critical_risks: 0 },
-        { project_id: 'P2', name: 'Beacon', open_risks: 2, critical_risks: 0 },
-        { project_id: 'P3', name: 'Comet', open_risks: 4, critical_risks: 1 },
+        { project_id: 'P1', name: 'Atlas', open_risks: 0, risk_levels: levels(0), open_incidents: 0, delivery_pct: 90 },
+        { project_id: 'P2', name: 'Beacon', open_risks: 2, risk_levels: levels(0, 2), open_incidents: 2, delivery_pct: null },
+        { project_id: 'P3', name: 'Comet', open_risks: 4, risk_levels: levels(1, 3), open_incidents: 0, delivery_pct: 40 },
       ],
     });
     renderPage(<CEODashboardPage />);
-    expect(await screen.findByRole('img', { name: /Portfolio health: No open risks 1 \(33%\), Open risks 1 \(33%\), Critical risk 1 \(33%\)/ })).toBeInTheDocument();
-    expect(screen.getByLabelText('Comet: 4, 1 critical')).toBeInTheDocument();
-    expect(screen.getByText('1 of 3 projects risk-free · 1 critical · 2 open incidents.')).toBeInTheDocument();
-    expect(document.body.textContent).not.toMatch(/Layer 5|Layer 6/);
+    expect(await screen.findByText('2 of 3 projects need attention · 1 critical risk · 2 open incidents.')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /Portfolio health: Clear 1 \(33%\), Watch 1 \(33%\), Critical 1 \(33%\)/ })).toBeInTheDocument();
+    expect(screen.getByRole('meter', { name: 'Delivery confidence' })).toHaveAttribute('aria-valuenow', '64');
+    expect(screen.getByRole('img', { name: 'Open risks: 1 critical, 3 high' })).toBeInTheDocument();
+    const rows = [...document.querySelectorAll('.ceo-table tbody tr')].map((row) => row.textContent);
+    expect(rows[0]).toMatch(/^Comet/);
+    expect(rows[1]).toMatch(/^Beacon/);
+    expect(rows.join()).not.toMatch(/Atlas/); // clear projects stay off the attention list
+    expect(rolesApi.getExecutionHealth).not.toHaveBeenCalled();
   });
 
   it('PM: schedule, delivery confidence and status counts', async () => {
