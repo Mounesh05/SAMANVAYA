@@ -57,7 +57,7 @@ export function AlgorithmRunPage() {
       const doc=await codeQualityApi.getRun(runId);
       if (doc.run_id !== runId || doc.repository_id !== projectId) return null;
       return {...doc, project_id:projectId, functions:(doc.function_discovery?.functions || []).map(current=>({current,
-        status:'analyzed',static_status:'analyzed',complexity:current.structure?.static_cost,static:{test_expectations:(current.evidence || []).filter(e=>e.kind==='test_expectation')},
+        status:'analyzed',static_status:'analyzed',complexity:current.structure?.semantic_cost,static:{test_expectations:(current.evidence || []).filter(e=>e.kind==='test_expectation')},
         evidence_refs:(current.evidence || []).map(e=>e.id)})), analysis_truncated:doc.is_truncated || doc.function_discovery?.truncated};
     },refetchInterval:q=>['pending','running','analyzing','benchmarking'].includes(q.state.data?.status) ? 3000 : false});
   return <div className="ai-workspace"><a href={'/algorithm-intelligence'+(projectId?'?project='+encodeURIComponent(projectId):'')}>Algorithm Intelligence</a>

@@ -8,9 +8,17 @@ import { useSessionScope } from '../../store/useSessionScope';
 import { ComplexitySummary, StaticComparison, TestEvidenceGrouping } from './ReportSections';
 import { DecisionResults } from '../code-quality/DecisionResults';
 import { AlgorithmAdvisory } from './AlgorithmAdvisory';
+import './AlgorithmIntelligence.css';
 
 const sections = ['Overview', 'Complexity', 'Benchmarks', 'Validation & constraints', 'AI', 'Evidence'];
 const human = value => typeof value === 'string' ? value.replaceAll('_', ' ') : 'Not recorded';
+// A missing bound says why, e.g. "Not bounded · cost of external 'app.algorithms.linear_search' is not modelled".
+const bound = (cost, dim) => {
+  if (!cost) return 'Not analysed';
+  if (cost[dim + '_complexity']) return cost[dim + '_complexity'];
+  const why = cost[dim + '_complexity_reason'] || (cost.unknown_reasons || []).find(r => !/^(time|space):/.test(r) || r.startsWith(dim + ':'));
+  return 'Not bounded' + (why ? ' · ' + String(why).replace(/^(time|space):\s*/, '').replace(/^Line \d+:\s*/, '') : '');
+};
 
 export function EmpiricalGrowth({ report }) {
   if (!report) return null;
@@ -53,11 +61,17 @@ export function AnalysisReport({ run, refresh, onReview, kind = 'pr' }) {
           onChange={e => setSelection(e.target.value)} /></div>}
       {!row && <p>{search ? 'No functions match this search.' : 'No supported function evidence was recorded.'}</p>}
       {row && section === 'Overview' && <div className="ai-review">
-        <h4>{fn?.qualified_name}</h4><p>{observed.join(', ') || 'Unclassified computational pattern'}</p>
-        <dl><dt>Language</dt><dd>{human(fn?.language)}</dd><dt>Assessment</dt><dd>{({ A: 'Standalone', B: 'Revision comparison', C: 'Same-revision alternatives' })[row.mode] || 'Static analysis'}</dd>
-          <dt>Static time / space</dt><dd>{row.complexity?.time_complexity || 'Unknown'} / {row.complexity?.space_complexity || 'Unknown'}</dd>
-          <dt>Benchmark</dt><dd>{human(row.benchmark_status || row.comparison_status)}</dd><dt>Validation</dt><dd>{human(row.compatibility || row.finding_status)}</dd></dl>
-        {(row.benchmark_reason || row.reason) && <p>{row.benchmark_reason || row.reason}</p>}</div>}
+        <div><h4>{fn?.qualified_name}</h4><p>{fn?.path}{fn?.line ? ' · line ' + fn.line : ''}</p></div>
+        <dl><dt>Detected patterns</dt><dd>{observed.join(', ') || 'No recognised algorithmic pattern'}</dd>
+          {fn?.calls?.length > 0 && <><dt>Calls</dt><dd>{[...new Set(fn.calls.map(c => c.target))].join(', ')}</dd></>}
+          <dt>Language</dt><dd>{human(fn?.language)}</dd><dt>Assessment</dt><dd>{({ A: 'Standalone', B: 'Revision comparison', C: 'Same-revision alternatives' })[row.mode] || 'Static analysis'}</dd>
+          <dt>Time complexity</dt><dd>{bound(row.complexity, 'time')}</dd>
+          <dt>Space complexity</dt><dd>{bound(row.complexity, 'space')}</dd>
+          {row.complexity?.confidence && <><dt>Confidence</dt><dd>{row.complexity.confidence}</dd></>}
+          <dt>Benchmark</dt><dd>{kind === 'discovery' ? 'Not run · discovery is static only' : human(row.benchmark_status || row.comparison_status)}</dd>
+          <dt>Validation</dt><dd>{kind === 'discovery' ? 'Not run · needs an approved contract' : human(row.compatibility || row.finding_status)}</dd></dl>
+        {(row.benchmark_reason || row.reason) && <p>{row.benchmark_reason || row.reason}</p>}
+        <Button size="sm" variant="outline" onClick={() => setSection('AI')}>View AI recommendations</Button></div>}
       {row && section === 'Complexity' && <>{row.complexity ? <ComplexitySummary complexity={row.complexity} /> : <p>Static complexity was not established.</p>}
         {row.previous && <div className="ai-table-wrap"><StaticComparison row={row} /></div>}</>}
       {row && section === 'Benchmarks' && <><h4>Measured workloads</h4>

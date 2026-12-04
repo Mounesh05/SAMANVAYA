@@ -471,3 +471,29 @@ async def explain_pr_function(run_id: str, function_id: str, user: dict = Depend
     if row is None or (row.get("static") or {}).get("status") != "analyzed":
         raise HTTPException(status_code=404, detail="Function static evidence not found")
     return await service.explain_static_function(run_id, row)
+
+
+def discovery_view(run):
+    """Project a function-discovery run onto the advisory evidence shape; source never leaves the store."""
+    return {"run_id": run["run_id"], "project_id": run["repository_id"], "status": run["status"],
+            "head_sha": run.get("commit_sha"), "algorithm_advisory": run.get("algorithm_advisory"),
+            "functions": [{"current": {"function_id": fn.get("function_id")}, "static_status": "analyzed",
+                           "complexity": (fn.get("structure") or {}).get("semantic_cost") or {},
+                           "static": {"patterns": [p.get("kind") for p in fn.get("detected_patterns") or []]}}
+                          for fn in (run.get("function_discovery") or {}).get("functions", [])]}
+
+
+@router.post("/discovery/{run_id}/advisory")
+async def discovery_advisory(run_id: str, user: dict = Depends(engineering_user)):
+    if not user.get("org_id"):
+        raise HTTPException(status_code=403, detail="Organization identity required")
+    run = await col("code_quality_runs").find_one({"run_id": run_id, "org_id": user.get("org_id"),
+                                                   "analysis_level": "purpose_discovery"}, {"_id": 0})
+    if not run or not run.get("repository_id"):
+        raise HTTPException(status_code=404, detail="Discovery run not found")
+    await project_access(user, run["repository_id"])
+    view = discovery_view(run)
+    if run["status"] != "completed" or not view["functions"]:
+        raise HTTPException(status_code=409, detail="Function discovery has not produced functions")
+    from agents.algorithm_agent import generate
+    return await generate(col("code_quality_runs"), view, "discovery")

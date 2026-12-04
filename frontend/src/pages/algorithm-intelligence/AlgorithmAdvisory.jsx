@@ -2,18 +2,26 @@ import React from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { algorithmsApi } from '../../api/algorithms.api';
 import { Button } from '../../components/common/Button';
+import { Badge } from '../../components/common/Badge';
 import { useAuthStore } from '../../store/useAuthStore';
 import { hasPermission, PERMISSIONS } from '../../auth/permissions';
+
+const statusText = { running: 'Generating…', completed: 'Ready', invalid: 'Model output rejected by the evidence check',
+  timed_out: 'Model timed out', failed: 'Model unavailable', superseded: 'Superseded by a newer revision' };
+const typeText = { EXPLANATION: 'Explanation', OPTIMIZATION_HYPOTHESIS: 'Optimization idea', TEST_PROPOSAL: 'Test to add',
+  REQUIREMENT_PROPOSAL: 'Requirement to define' };
 
 export function AlgorithmAdvisory({ run, kind, refresh }) {
   const user = useAuthStore(state => state.user);
   const allowed = hasPermission(user, PERMISSIONS.USE_ENGINEERING_INTELLIGENCE);
   const retry = useMutation({
-    mutationFn: () => kind === 'pr' ? algorithmsApi.retryPRAdvisory(run.run_id) : algorithmsApi.retryBenchmarkAdvisory(run.run_id),
+    mutationFn: () => kind === 'pr' ? algorithmsApi.retryPRAdvisory(run.run_id)
+      : kind === 'discovery' ? algorithmsApi.generateDiscoveryAdvisory(run.run_id) : algorithmsApi.retryBenchmarkAdvisory(run.run_id),
     onSuccess: () => refresh?.(),
   });
-  const report = run.algorithm_advisory;
-  const status = report?.status || 'not yet available';
+  // Show the mutation result at once; the refetch brings the stored copy.
+  const report = (retry.data?.schema && retry.data) || run.algorithm_advisory;
+  const status = report?.status;
   const lease = status === 'running' ? report.lease_expires_at : null;
   const [expiredLease, setExpiredLease] = React.useState(null);
   React.useEffect(() => {
@@ -24,22 +32,31 @@ export function AlgorithmAdvisory({ run, kind, refresh }) {
   }, [lease]);
   const expired = Boolean(lease && lease === expiredLease);
   const terminal = ['completed', 'failed', 'insufficient_evidence', 'unsupported', 'unavailable'].includes(run.status);
+  const names = Object.fromEntries((run.functions || []).map(row => [row.current?.function_id, row.current?.qualified_name]));
+  const label = ref => names[report?.evidence?.find(fact => fact.id === ref)?.function_id] || ref;
+  const named = text => String(text).replace(/`?\bfunction-\d+\b`?/gi, ref => label(ref.replaceAll('`', '').toLowerCase()));
+  const canRun = allowed && terminal && !run.historical_only && status !== 'completed' && (status !== 'running' || expired)
+    && (report?.attempt || 0) < 3;
   return <section className="ai-stack" aria-label="Algorithm AI advisory">
-    <h4>AI advisory</h4>
-    <p>Report: {run.report_status || 'historical'} · AI: {expired ? 'interrupted' : status.replaceAll('_', ' ')}</p>
-    {report?.model && <small>{report.model}{report.completed_at && ' · ' + report.completed_at}</small>}
-    {report?.status === 'completed' && report.advisory && <div className="ai-stack">
-      <p>{report.advisory.summary}</p>
+    <div className="ai-list-row"><div><h4>AI recommendations</h4>
+      <p>{retry.isPending ? 'Generating…' : expired ? 'Interrupted' : statusText[status] || 'Not generated yet'}
+        {report?.model && ' · ' + report.model}{report?.completed_at && ' · ' + new Date(report.completed_at).toLocaleString()}</p></div>
+      {canRun && <Button size="sm" isLoading={retry.isPending} onClick={() => retry.mutate()}>
+        {report ? 'Retry AI recommendations' : 'Generate AI recommendations'}</Button>}</div>
+    {status === 'completed' && report.advisory && <>
+      <p>{named(report.advisory.summary)}</p>
       {(report.advisory.suggestions || []).map((s, i) => <div className="ai-review" key={i}>
-        <strong>{s.type.replaceAll('_',' ').toLowerCase()}</strong><p>{s.why}</p><p>{s.action}</p>
-        <details><summary>Evidence references</summary><p>{s.evidence_refs.join(' · ')}</p></details>
+        <div><Badge size="sm" variant={s.type === 'OPTIMIZATION_HYPOTHESIS' ? 'warning' : 'info'}>{typeText[s.type] || s.type}</Badge>
+          {' '}<strong>{s.evidence_refs.map(label).join(', ')}</strong></div>
+        <p>{named(s.why)}</p><p><strong>Suggested action:</strong> {named(s.action)}</p>
+        {s.observation && <small>Based on {s.observation.field.replaceAll('_', ' ')} = {String(s.observation.value)}</small>}
       </div>)}
-      {report.advisory.limitations?.length > 0 && <details><summary>Limitations</summary><ul>{report.advisory.limitations.map((s,i)=><li key={i}>{s}</li>)}</ul></details>}
-      <small>Advisory hypotheses only. Deterministic results are authoritative.</small>
-    </div>}
-    {report?.error && <p role="status">{report.error}</p>}
+      {report.advisory.limitations?.length > 0 && <details className="ai-disclosure"><summary>Limitations</summary>
+        <ul>{report.advisory.limitations.map((s, i) => <li key={i}>{named(s)}</li>)}</ul></details>}
+      <small>AI suggestions are hypotheses checked against the recorded evidence. Deterministic results stay authoritative.</small>
+    </>}
+    {!report && !canRun && <p>{terminal ? 'AI recommendations are not available for this report.' : 'AI recommendations start once analysis finishes.'}</p>}
+    {report?.error && status !== 'completed' && <p role="status">{report.error}</p>}
     {retry.isError && <p role="alert">{retry.error.message}</p>}
-    {kind !== 'discovery' && allowed && terminal && !run.historical_only && status !== 'completed' && (status !== 'running' || expired) &&
-      (report?.attempt || 0) < 3 && <Button size="sm" variant="outline" isLoading={retry.isPending} onClick={() => retry.mutate()}>Retry AI only</Button>}
   </section>;
 }

@@ -58,10 +58,24 @@ def test_rejects_claimed_absence_of_supplied_bounds(summary, rejected):
     value["summary"] = summary
     value["suggestions"][0].update(field="benchmark", observed="blocked", action="Review the benchmark inputs.")
     facts = [{"id": "function-1", "benchmark": "blocked", "time_bound": "O(1)", "space_bound": "O(1)"}]
-    if rejected:
-        with pytest.raises(ValueError, match="absent"):
-            grounded_response(value, facts)
-    else:
-        assert grounded_response(value, facts)["summary"] == summary
+    from agents.algorithm_agent import FALLBACK_SUMMARY
+    assert grounded_response(value, facts)["summary"] == (FALLBACK_SUMMARY if rejected else summary)
     facts[0].update(time_bound="unknown", space_bound=None)
     assert grounded_response(value, facts)["summary"] == summary
+
+
+def test_keeps_grounded_suggestions_and_drops_the_rest():
+    from agents.algorithm_agent import grounded_response
+    facts = [{"id": "function-1", "function_id": "c793484c15797ed7", "time_bound": "O(n log n)", "benchmark": "blocked"},
+             {"id": "function-2", "function_id": "51b3ccdc783b53ae", "time_bound": None, "space_bound": "O(n)"}]
+    good = {"type": "TEST_PROPOSAL", "evidence_refs": ["function-1"], "field": "time_bound", "observed": "O(n log n)",
+            "why": "Function-1 has a time bound of O(n log n) from static analysis.", "action": "Add a large-input time test."}
+    invented = {**good, "why": "The time bound O(n^3) is high.", "action": "Rewrite the time loop."}
+    wrong_field = {**good, "evidence_refs": ["function-2"], "observed": "O(n log n)"}
+    value = {"summary": "Function c793484c15797ed7 is slow.", "suggestions": [invented, good, wrong_field],
+             "limitations": ["Static only.", "Seen in 5 runs."]}
+    result = grounded_response(value, facts)
+    assert [s["why"] for s in result["suggestions"]] == [good["why"]]
+    assert result["summary"] != value["summary"] and result["limitations"] == ["Static only."]
+    with pytest.raises(ValueError):
+        grounded_response({**value, "suggestions": [invented, wrong_field]}, facts)

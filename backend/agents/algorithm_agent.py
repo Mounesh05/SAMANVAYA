@@ -14,7 +14,7 @@ from typing import Literal
 
 from core.config import settings
 
-SCHEMA = "algorithm-advisory-v3"
+SCHEMA = "algorithm-advisory-v4"
 MAX_ATTEMPTS = 3
 _SEMAPHORE = asyncio.Semaphore(2)
 
@@ -43,26 +43,57 @@ class ModelAdvisory(Advisory):
     suggestions: list[GroundedSuggestion] = Field(min_length=1, max_length=3)
 
 
+FALLBACK_SUMMARY = "Model suggestions grounded in the recorded evidence are listed below."
+
+
+def _known_tokens(facts):
+    """Evidence ids and copied fact values (e.g. O(n log n)) may appear in prose; invented ones may not."""
+    values = {f["id"] for f in facts} | {v for f in facts for k, v in f.items() if k != "function_id" and isinstance(v, str)} | {
+        p for f in facts for p in f.get("patterns", []) if isinstance(p, str)}
+    return sorted((v for v in values if re.search(r"[\d(]", v)), key=len, reverse=True)
+
+
+def _grounded_suggestion(raw, by_id, facts, known):
+    item = GroundedSuggestion.model_validate(raw)
+    fact = by_id.get(item.evidence_refs[0], {})
+    if item.field in {"id", "function_id"} or item.field not in fact or fact[item.field] is None:
+        raise ValueError("Unsupported evidence field")
+    actual = fact[item.field]
+    if type(actual) not in (bool, int, float, str) or str(actual).lower() != item.observed.lower():
+        raise ValueError("Observation contradicts the selected evidence")
+    concepts = re.findall(r"[a-z]+", item.field.lower())
+    prose = (item.why + " " + item.action).lower()
+    if not any(word in prose for word in concepts if len(word) > 2):
+        raise ValueError("Suggestion does not address the observed field")
+    if len(set(item.evidence_refs)) != len(item.evidence_refs) or not set(item.evidence_refs) <= set(by_id):
+        raise ValueError("Unknown or repeated evidence reference")
+    if not all(_safe_text(text, known) for text in (item.why, item.action)) or _false_absence(prose, facts):
+        raise ValueError("Unsupported factual claim in suggestion")
+    return item
+
+
 def grounded_response(value, facts):
-    """Validate each cited observation before exposing model-generated advice."""
-    report = ModelAdvisory.model_validate(value)
+    """Validate each cited observation; keep only suggestions that hold, refuse if none do."""
+    if not isinstance(value, dict):
+        raise ValueError("Model response is not an object")
     by_id = {f["id"]: f for f in facts}
-    plain = report.model_dump()
-    for suggestion in plain["suggestions"]:
-        field, observed = suggestion.pop("field"), suggestion.pop("observed")
-        fact = by_id.get(suggestion["evidence_refs"][0], {})
-        if field in {"id", "function_id"} or field not in fact or fact[field] is None:
-            raise ValueError("Unsupported evidence field")
-        actual = fact[field]
-        if type(actual) not in (bool, int, float, str) or str(actual).lower() != observed.lower():
-            raise ValueError("Observation contradicts the selected evidence")
-        concepts = re.findall(r"[a-z]+", field.lower())
-        prose = (suggestion["why"] + " " + suggestion["action"]).lower()
-        if not any(word in prose for word in concepts if len(word) > 2):
-            raise ValueError("Suggestion does not address the observed field")
-    _reject_false_absence(plain, facts)
-    validated = validate_advisory(plain, set(by_id))
-    for suggestion, original in zip(validated["suggestions"], report.suggestions):
+    known = _known_tokens(facts)
+    kept, errors = [], []
+    for raw in (value.get("suggestions") or [])[:6]:
+        try:
+            kept.append(_grounded_suggestion(raw, by_id, facts, known))
+        except (ValueError, ValidationError) as error:
+            errors.append(error)
+    if not kept:
+        raise errors[-1] if errors else ValueError("No grounded suggestion")
+    ok = lambda text, limit: (isinstance(text, str) and 0 < len(text.strip()) <= limit
+                              and _safe_text(text, known) and not _false_absence(text.lower(), facts))
+    summary = value.get("summary")
+    plain = {"summary": summary.strip() if ok(summary, 300) else FALLBACK_SUMMARY,
+             "suggestions": [s.model_dump(exclude={"field", "observed"}) for s in kept[:3]],
+             "limitations": [t.strip() for t in value.get("limitations") or [] if ok(t, 160)][:3]}
+    validated = validate_advisory(plain, set(by_id), known)
+    for suggestion, original in zip(validated["suggestions"], kept):
         suggestion["observation"] = {"ref": original.evidence_refs[0], "field": original.field,
                                      "value": by_id[original.evidence_refs[0]][original.field]}
     return validated
@@ -79,13 +110,10 @@ def _present(value):
     return value not in (None, False, [], "") and not (isinstance(value, str) and value.lower() in {"unknown", "unavailable"})
 
 
-def _reject_false_absence(advisory, facts):
+def _false_absence(prose, facts):
     """Prose may not call evidence absent when a supplied fact holds it (e.g. "no bounds" beside O(1))."""
-    prose = " ".join([advisory["summary"], *advisory.get("limitations", []),
-                      *(s[k] for s in advisory["suggestions"] for k in ("why", "action"))]).lower()
-    for word, fields in _ABSENCE_CONCEPTS.items():
-        if any(_present(f.get(field)) for f in facts for field in fields) and re.search(_ABSENT % word, prose):
-            raise ValueError("Advice claims %s evidence is absent but the facts contain it" % word)
+    return any(any(_present(f.get(field)) for f in facts for field in fields) and re.search(_ABSENT % word, prose)
+               for word, fields in _ABSENCE_CONCEPTS.items())
 
 
 def _bounded_text(value, limit=180):
@@ -94,21 +122,24 @@ def _bounded_text(value, limit=180):
     return value[:limit] if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_ +·²³⁴⁵⁶⁷⁸⁹^()/.-]{1,180}", value) else None
 
 
-def _safe_text(text):
+def _safe_text(text, known=()):
     # Free-form advice is explicitly hypothetical; reject new measurements,
     # complexity formulas, links, source locations and categorical guarantees.
+    # Values copied verbatim from the supplied facts are masked first.
+    for token in known if isinstance(text, str) else ():
+        text = re.sub(re.escape(token), " ", text, flags=re.I)
     return (isinstance(text, str) and not re.search(
         r"\d|https?://|[<>]|\bO\s*\(|\b(?:guaranteed?|proven|always|never|optimal|winner|approved|verified)\b",
         text, re.I))
 
 
-def validate_advisory(value, allowed):
+def validate_advisory(value, allowed, known=()):
     result = Advisory.model_validate(value)
     for item in result.suggestions:
         if len(set(item.evidence_refs)) != len(item.evidence_refs) or not set(item.evidence_refs) <= allowed:
             raise ValueError("Unknown or repeated evidence reference")
     strings = [result.summary, *result.limitations, *(s for item in result.suggestions for s in (item.why, item.action))]
-    if any(not _safe_text(s) for s in strings) or any(not s.strip() or len(s) > 160 for s in result.limitations):
+    if any(not _safe_text(s, known) for s in strings) or any(not s.strip() or len(s) > 160 for s in result.limitations):
         raise ValueError("Unsupported factual claim or advisory length")
     return result.model_dump()
 
@@ -116,7 +147,7 @@ def validate_advisory(value, allowed):
 def report_evidence(document, kind):
     """Minimal server-selected facts; no raw source, inputs, comments or credentials."""
     facts = []
-    if kind == "pr":
+    if kind in ("pr", "discovery"):
         for i, row in enumerate(document.get("functions", [])[:64]):
             bounds = row.get("complexity") or {}
             facts.append({"id": f"function-{i+1}", "function_id": row.get("current", {}).get("function_id"),
@@ -199,8 +230,10 @@ async def infer(facts):
         "For each suggestion copy a scalar field name and its exact value as a string into field and observed. "
         "Use the first evidence reference for this observation. Discuss that field explicitly by name in why or action. "
         "For example unknown_requirements concerns missing function requirements. Offer a test or question for "
-        "the function author. Avoid assertions outside the evidence. No numeric text or formulas in prose.\nEvidence:\n"
-        + json.dumps(facts, ensure_ascii=True)
+        "the function author. Avoid assertions outside the evidence. Refer to functions only by their evidence id "
+        "such as function-1. Never write other numbers or new formulas in prose.\nEvidence:\n"
+        # Opaque hashes add nothing for the model and get copied into prose.
+        + json.dumps([{k: v for k, v in f.items() if k != "function_id"} for f in facts], ensure_ascii=True)
     )
     if len(prompt.encode()) > 48000:
         raise ValueError("Evidence exceeds model input budget")
@@ -242,6 +275,9 @@ async def generate(collection, document, kind, freshness=None):
     if kind == "pr":
         identity["head_sha"] = document["head_sha"]
         identity["organization_id"] = document["organization_id"]
+    elif kind == "discovery":
+        # Discovery runs live in the code-quality store, keyed by repository_id.
+        identity = {"run_id": document["run_id"], "repository_id": document["project_id"], "status": document["status"]}
     elif document.get("decision"):
         identity["decision.revision_id"] = document["decision"]["revision_id"]
     else:
@@ -260,11 +296,13 @@ async def generate(collection, document, kind, freshness=None):
     claim = {"schema": SCHEMA, "status": "running", "model": settings.OLLAMA_MODEL, "provider": "ollama",
              "evidence_digest": evidence_digest, "evidence_refs": [f["id"] for f in facts],
              "evidence": facts, "function_count": len(document.get("functions", [])),
-             "function_coverage_truncated": kind == "pr" and len(document.get("functions", [])) > 64,
+             "function_coverage_truncated": kind != "benchmark" and len(document.get("functions", [])) > 64,
              "attempt": attempts + 1, "started_at": now.isoformat(),
              "lease_expires_at": (now + timedelta(seconds=110)).isoformat()}
     query = {**identity, "algorithm_advisory": old if old else {"$exists": False}}
-    outcome = await collection.update_one(query, {"$set": {"algorithm_advisory": claim, "report_status": "incomplete"}})
+    # A discovery run's report_status belongs to the code-quality report; leave it alone.
+    status_field = (lambda value: {}) if kind == "discovery" else (lambda value: {"report_status": value})
+    outcome = await collection.update_one(query, {"$set": {"algorithm_advisory": claim, **status_field("incomplete")}})
     if not outcome.matched_count:
         latest = await collection.find_one(identity, {"_id": 0, "algorithm_advisory": 1})
         return (latest or {}).get("algorithm_advisory") or {"status": "superseded"}
@@ -289,5 +327,5 @@ async def generate(collection, document, kind, freshness=None):
     result["duration_ms"] = round((time.monotonic() - started) * 1000)
     result["completed_at"] = datetime.now(timezone.utc).isoformat()
     publication = await collection.update_one({**identity, "algorithm_advisory": claim}, {"$set": {
-        "algorithm_advisory": result, "report_status": "complete" if result["status"] == "completed" and deterministic_complete(document, kind) else "incomplete"}})
+        "algorithm_advisory": result, **status_field("complete" if result["status"] == "completed" and deterministic_complete(document, kind) else "incomplete")}})
     return result if publication.matched_count else {"status": "superseded"}
