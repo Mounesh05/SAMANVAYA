@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { authApi } from '../../api/auth.api';
 import { Button } from '../../components/common/Button';
+import { LogoMark } from '../../components/common/LogoMark';
 import './LoginPage.css';
 
 const EMPTY_ACCOUNT = { name: '', employee_id: '', email: '', organisation_password: '', employee_password: '' };
@@ -74,7 +75,7 @@ export function SetupPage() {
   return (
     <main className="setup-page">
       <div className="signin-logo">
-        <span className="signin-mark" aria-hidden="true">S</span>
+        <span className="signin-mark" aria-hidden="true"><LogoMark size={24} /></span>
         Samanvaya
       </div>
       <h1>First-run setup</h1>

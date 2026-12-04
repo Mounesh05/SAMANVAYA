@@ -34,6 +34,7 @@ import { useThemeStore } from '../../store/useThemeStore';
 import { ROLES, ROLE_LABELS } from '../../utils/constants';
 import { canOpenPage, showInMenu } from '../../routes/access';
 import { hasAnyPermission, hasPermission, PERMISSIONS, TEAM_LIST_PERMISSIONS, TRANSFER_FOR_OTHERS_PERMISSIONS } from '../../auth/permissions';
+import { LogoMark } from '../common/LogoMark';
 
 // Menu sections, in order. Each page key belongs to one section; a section
 // with nothing the person can open is left out.
@@ -130,7 +131,7 @@ export function Sidebar() {
         aria-label="Main menu"
       >
         <NavLink to={navItems[0]?.to || '/'} className="sb-brand" title="Samanvaya" onClick={closeOnPhone}>
-          <span className="sb-mark" aria-hidden="true">S</span>
+          <span className="sb-mark" aria-hidden="true"><LogoMark size={22} /></span>
           {!sidebarCollapsed && (
             <span className="sb-name">
               Samanvaya

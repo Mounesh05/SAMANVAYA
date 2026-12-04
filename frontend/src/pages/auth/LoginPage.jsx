@@ -6,8 +6,10 @@ import { authApi } from '../../api/auth.api';
 import { useThemeStore } from '../../store/useThemeStore';
 import { Input } from '../../components/common/Input';
 import { Button } from '../../components/common/Button';
+import { LogoMark } from '../../components/common/LogoMark';
 import {
-  Shield, AlertCircle, KeyRound, UserCheck, Info, Lock, Moon, Sun, GitPullRequest, FlaskConical, ClipboardCheck,
+  Shield, AlertCircle, KeyRound, UserCheck, Info, Lock, Moon, Sun, ArrowRight,
+  CalendarRange, GitPullRequest, ShieldCheck, Users, FileClock,
 } from 'lucide-react';
 import './LoginPage.css';
 
@@ -24,6 +26,17 @@ import './LoginPage.css';
 export const SIGN_IN_FAILED =
   'Sign-in failed. Check your ID and both passwords, or contact your administrator.';
 
+
+const FEATURES = [
+  ['Projects and sprints', 'Plan work and see delivery risk early', CalendarRange],
+  ['Code review', 'Pull requests, CI runs and review notes in one place', GitPullRequest],
+  ['QA and defects', 'Test results and bugs tied to each release', ShieldCheck],
+  ['Team capacity', 'Who is working on what, and how much', Users],
+];
+
+function BrandMark() {
+  return <span className="signin-mark" aria-hidden="true"><LogoMark size={24} /></span>;
+}
 
 export function LoginPage() {
   const [identifier, setIdentifier] = useState('');
@@ -93,52 +106,54 @@ export function LoginPage() {
 
   return (
     <div className="signin">
-      <header className="signin-shell signin-header">
+      <aside className="signin-brand" aria-label="About Samanvaya">
         <div className="signin-logo">
-          <span className="signin-mark" aria-hidden="true">S</span>
+          <BrandMark />
           Samanvaya
         </div>
-        <button
-          type="button"
-          className="signin-theme"
-          onClick={toggleTheme}
-          aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-        >
-          {theme === 'dark' ? <Sun size={15} aria-hidden="true" /> : <Moon size={15} aria-hidden="true" />}
-          {theme === 'dark' ? 'Light' : 'Dark'}
-        </button>
-      </header>
 
-      <div className="signin-shell signin-body">
-        <aside className="signin-intro" aria-label="About Samanvaya">
-          <h2>Plan delivery and review the evidence</h2>
+        <div className="signin-pitch">
+          <h2>
+            Engineering intelligence for <span style={{ whiteSpace: 'nowrap' }}>high-performing</span> teams
+          </h2>
           <p className="lead">
-            Track sprint risks, review code and test results, and record the decisions people make from that evidence.
+            Plan delivery, review code and test results, and record the decisions your teams make from that evidence.
           </p>
-          <figure className="signin-ledger">
-            <figcaption>
-              <strong>Release review</strong>
-              <span>Example</span>
-            </figcaption>
-            <ul>
-              <li>
-                <GitPullRequest aria-hidden="true" />
-                <span><strong>Update retry handling</strong><small>Pull request #184</small></span>
-                <span className="signin-ledger-status">In review</span>
+
+          <ul className="signin-features">
+            {FEATURES.map(([title, text, Icon]) => (
+              <li key={title}>
+                <Icon size={18} aria-hidden="true" />
+                <strong>{title}</strong>
+                <span>{text}</span>
               </li>
-              <li>
-                <FlaskConical aria-hidden="true" />
-                <span><strong>Integration tests</strong><small>CI run #312</small></span>
-                <span className="signin-ledger-status is-passed">Passed</span>
-              </li>
-              <li>
-                <ClipboardCheck aria-hidden="true" />
-                <span><strong>Release approval</strong><small>Review record</small></span>
-                <span className="signin-ledger-status is-pending">Pending</span>
-              </li>
-            </ul>
-          </figure>
-        </aside>
+            ))}
+          </ul>
+        </div>
+
+        <ul className="signin-trust" aria-label="Access controls">
+          <li><Shield size={14} aria-hidden="true" />Two passwords checked</li>
+          <li><FileClock size={14} aria-hidden="true" />Every sign-in recorded</li>
+          <li><Users size={14} aria-hidden="true" />Access by role</li>
+        </ul>
+      </aside>
+
+      <div className="signin-panel">
+        <header className="signin-header">
+          <div className="signin-logo signin-logo-compact">
+            <BrandMark />
+            Samanvaya
+          </div>
+          <button
+            type="button"
+            className="signin-theme"
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+          >
+            {theme === 'dark' ? <Sun size={15} aria-hidden="true" /> : <Moon size={15} aria-hidden="true" />}
+            {theme === 'dark' ? 'Light' : 'Dark'}
+          </button>
+        </header>
 
         <main className="signin-card">
           <h1>Sign in</h1>
@@ -152,7 +167,7 @@ export function LoginPage() {
           )}
 
           {error && (
-            <div role="alert" className="signin-notice error">
+            <div role="alert" className="signin-notice error" key={error}>
               <AlertCircle size={16} aria-hidden="true" />
               <span>{error}</span>
             </div>
@@ -168,6 +183,7 @@ export function LoginPage() {
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
               leftIcon={<UserCheck size={16} />}
+              placeholder="EMP-1001 or name@company.com"
               maxLength={254}
               autoFocus
               required
@@ -182,6 +198,7 @@ export function LoginPage() {
               onKeyUp={trackCapsLock}
               onKeyDown={trackCapsLock}
               leftIcon={<Shield size={16} />}
+              helperText="Shared by your organisation's administrator"
               maxLength={256}
               required
             />
@@ -209,8 +226,10 @@ export function LoginPage() {
               type="submit"
               variant="primary"
               size="lg"
+              className="signin-submit"
               isLoading={isLoading}
               disabled={isLoading}
+              rightIcon={<ArrowRight size={17} aria-hidden="true" className="signin-submit-arrow" />}
             >
               Sign in
             </Button>
@@ -226,16 +245,16 @@ export function LoginPage() {
           </div>
 
           <p className="signin-assurance">
-            <Lock size={16} aria-hidden="true" />
+            <Lock size={14} aria-hidden="true" />
             Two-password sign-in. Every sign-in is recorded.
           </p>
         </main>
-      </div>
 
-      <footer className="signin-shell signin-footer">
-        <span>&copy; {new Date().getFullYear()} Samanvaya</span>
-        <span>Authorised use only</span>
-      </footer>
+        <footer className="signin-footer">
+          <span>&copy; {new Date().getFullYear()} Samanvaya</span>
+          <span>Authorised use only</span>
+        </footer>
+      </div>
     </div>
   );
 }
