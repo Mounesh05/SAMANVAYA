@@ -17,13 +17,13 @@ from approval_helpers import approve, body, refused, reject, update, wire
 
 def person(employee_id, role="DEVELOPER", is_admin=False, designation=None, is_active=True):
     return {"employee_id": employee_id, "name": employee_id, "email": f"{employee_id.lower()}@samanvaya.com",
-            "role": role, "dept": "X", "is_admin": is_admin, "is_active": is_active, "designation": designation}
+            "org_id": "ORG001", "role": role, "dept": "X", "is_admin": is_admin, "is_active": is_active, "designation": designation}
 
 
-ADM1 = {"employee_id": "ADM-1", "name": "Ada", "role": "DEVELOPER", "is_admin": True}
-ADM2 = {"employee_id": "ADM-2", "name": "Bo", "role": "DEVOPS", "is_admin": True}
-HR1 = {"employee_id": "HR-1", "name": "Hana", "role": "HR", "is_admin": False}
-HR2 = {"employee_id": "HR-2", "name": "Hugo", "role": "HR", "is_admin": False}
+ADM1 = {"org_id": "ORG001", "employee_id": "ADM-1", "name": "Ada", "role": "DEVELOPER", "is_admin": True}
+ADM2 = {"org_id": "ORG001", "employee_id": "ADM-2", "name": "Bo", "role": "DEVOPS", "is_admin": True}
+HR1 = {"org_id": "ORG001", "employee_id": "HR-1", "name": "Hana", "role": "HR", "is_admin": False}
+HR2 = {"org_id": "ORG001", "employee_id": "HR-2", "name": "Hugo", "role": "HR", "is_admin": False}
 
 
 @pytest.fixture

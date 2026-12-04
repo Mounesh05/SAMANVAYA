@@ -58,9 +58,6 @@ export const rolesApi = {
   getHREmployees: async () => {
     return apiClient.get('/role/hr/employees');
   },
-  getTeamCapacity: async () => {
-    return apiClient.get('/role/hr/capacity');
-  },
 
   // QA
   getQADashboard: async () => {

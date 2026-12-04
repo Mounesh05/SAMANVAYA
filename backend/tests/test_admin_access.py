@@ -17,11 +17,11 @@ from core.permissions import ADMIN_PERMISSIONS, Permission, get_user_permissions
 
 def person(employee_id, role="DEVELOPER", is_admin=False, is_active=True):
     return {"employee_id": employee_id, "name": employee_id, "email": f"{employee_id.lower()}@example.test",
-            "role": role, "dept": "Engineering", "is_admin": is_admin, "is_active": is_active}
+            "org_id": "ORG001", "role": role, "dept": "Engineering", "is_admin": is_admin, "is_active": is_active}
 
 
-ADMIN = {"employee_id": "ADM-1", "role": "DEVELOPER", "is_admin": True}
-HR = {"employee_id": "HR-1", "role": "HR", "is_admin": False}
+ADMIN = {"org_id": "ORG001", "employee_id": "ADM-1", "role": "DEVELOPER", "is_admin": True}
+HR = {"org_id": "ORG001", "employee_id": "HR-1", "role": "HR", "is_admin": False}
 
 
 @pytest.fixture

@@ -17,13 +17,13 @@ from core.permissions import (ADMIN_PERMISSIONS, HR_DESIGNATION_PERMISSIONS, HR_
 
 def person(employee_id, role="HR", designation=None, is_admin=False):
     return {"employee_id": employee_id, "name": employee_id, "email": f"{employee_id.lower()}@example.test",
-            "role": role, "dept": "People", "is_admin": is_admin, "is_active": True, "designation": designation}
+            "org_id": "ORG001", "role": role, "dept": "People", "is_admin": is_admin, "is_active": True, "designation": designation}
 
 
-ADMIN = {"employee_id": "ADM-1", "role": "DEVELOPER", "is_admin": True}
-HR_MANAGER = {"employee_id": "HRM-1", "role": "HR", "is_admin": False, "designation": "HR_MANAGER"}
-HR_BASE = {"employee_id": "HR-1", "role": "HR", "is_admin": False, "designation": None}
-HR_OPS = {"employee_id": "OPS-1", "role": "HR", "is_admin": False, "designation": "HR_OPERATIONS"}
+ADMIN = {"org_id": "ORG001", "employee_id": "ADM-1", "role": "DEVELOPER", "is_admin": True}
+HR_MANAGER = {"org_id": "ORG001", "employee_id": "HRM-1", "role": "HR", "is_admin": False, "designation": "HR_MANAGER"}
+HR_BASE = {"org_id": "ORG001", "employee_id": "HR-1", "role": "HR", "is_admin": False, "designation": None}
+HR_OPS = {"org_id": "ORG001", "employee_id": "OPS-1", "role": "HR", "is_admin": False, "designation": "HR_OPERATIONS"}
 
 
 @pytest.fixture

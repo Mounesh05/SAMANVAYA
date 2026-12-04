@@ -1,6 +1,6 @@
 """
 HR role-specific dashboard endpoints.
-Shows: Employee management, capacity, performance, team allocation.
+Shows: Employee overview for the HR user's organisation.
 """
 
 from fastapi import APIRouter, Depends
@@ -62,11 +62,3 @@ async def list_employees(user: dict = Depends(require_roles("HR"))):
         "total": len(employees),
     }
 
-
-@router.get("/capacity")
-async def team_capacity(user: dict = Depends(require_roles("HR"))):
-    """Get team capacity and allocation."""
-    return {
-        "teams": [],
-        "message": "Team capacity analysis"
-    }

@@ -17,6 +17,18 @@ from core.audit import log_audit, AuditAction
 from domain.schemas.hr_views import EmployeeHRView
 from domain.services import employee_change_service as changes
 
+
+def _hr_scope(user: dict) -> dict:
+    """HR works inside their own organisation; with no organisation, only on themselves (fail closed)."""
+    return {"org_id": user["org_id"]} if user.get("org_id") else {"employee_id": user.get("employee_id")}
+
+
+def _hidden_from_hr(user: dict, employee: dict) -> bool:
+    """True when an HR caller may not see this employee (outside their scope)."""
+    if user.get("role", "").upper() != "HR":
+        return False
+    return any(employee.get(key) != value for key, value in _hr_scope(user).items())
+
 router = APIRouter()
 
 
@@ -295,6 +307,8 @@ async def list_employees(
         # Authorization: LEAD can only see their own team
         if user.get("role", "").upper() == "LEAD":
             filter_query["team_id"] = user["team_id"]
+        if user.get("role", "").upper() == "HR":
+            filter_query.update(_hr_scope(user))
 
         # Get employees
         employees = await repo.find_all(filter_query)
@@ -371,7 +385,7 @@ async def get_employee(
         repo = UserRepository()
         employee = await repo.find_by_employee_id(employee_id)
 
-        if not employee:
+        if not employee or _hidden_from_hr(user, employee):
             raise HTTPException(
                 status_code=404,
                 detail=f"Employee {employee_id} not found"
@@ -417,7 +431,8 @@ async def update_employee(
     # Check permission
     user_permissions = get_user_permissions(
         user.get('role', '').upper(),
-        user.get('is_admin', False)
+        user.get('is_admin', False),
+        user.get('designation')
     )
 
     if Permission.MANAGE_EMPLOYEES not in user_permissions:
@@ -431,7 +446,7 @@ async def update_employee(
 
         # Get existing employee
         employee = await repo.find_by_employee_id(employee_id)
-        if not employee:
+        if not employee or _hidden_from_hr(user, employee):
             raise HTTPException(
                 status_code=404,
                 detail=f"Employee {employee_id} not found"

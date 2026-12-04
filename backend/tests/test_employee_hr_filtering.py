@@ -19,6 +19,7 @@ class TestEmployeeHRFiltering:
         """HR view should exclude github_username, is_admin, and other technical fields."""
         employee_data = {
             "employee_id": "EMP001",
+            "org_id": "ORG001",
             "name": "John Doe",
             "email": "john@example.com",
             "role": "DEVELOPER",
@@ -51,6 +52,7 @@ class TestEmployeeHRFiltering:
         """HR view should include employment and organizational fields."""
         employee_data = {
             "employee_id": "EMP002",
+            "org_id": "ORG001",
             "name": "Jane Smith",
             "email": "jane@example.com",
             "role": "LEAD",
@@ -81,6 +83,7 @@ class TestEmployeeHRFiltering:
         
         hr_user = {
             "employee_id": "HR001",
+            "org_id": "ORG001",
             "role": "HR",
             "is_admin": False,
             "designation": "HR_MANAGER",
@@ -89,6 +92,7 @@ class TestEmployeeHRFiltering:
         mock_employees = [
             {
                 "employee_id": "EMP001",
+                "org_id": "ORG001",
                 "name": "Dev One",
                 "email": "dev1@example.com",
                 "role": "DEVELOPER",
@@ -127,6 +131,7 @@ class TestEmployeeHRFiltering:
         
         ceo_user = {
             "employee_id": "CEO001",
+            "org_id": "ORG001",
             "role": "CEO",
             "is_admin": True,
         }
@@ -134,6 +139,7 @@ class TestEmployeeHRFiltering:
         mock_employees = [
             {
                 "employee_id": "EMP001",
+                "org_id": "ORG001",
                 "name": "Dev One",
                 "email": "dev1@example.com",
                 "role": "DEVELOPER",
@@ -167,6 +173,7 @@ class TestEmployeeHRFiltering:
         
         hr_user = {
             "employee_id": "HR001",
+            "org_id": "ORG001",
             "role": "HR",
             "is_admin": False,
             "designation": "HR_MANAGER",
@@ -174,6 +181,7 @@ class TestEmployeeHRFiltering:
         
         mock_employee = {
             "employee_id": "EMP001",
+            "org_id": "ORG001",
             "name": "Dev One",
             "email": "dev1@example.com",
             "role": "DEVELOPER",
@@ -205,6 +213,7 @@ class TestEmployeeHRFiltering:
         
         hr_user = {
             "employee_id": "HR001",
+            "org_id": "ORG001",
             "role": "HR",
             "is_admin": False,
             "designation": "HR_MANAGER",
@@ -250,6 +259,7 @@ class TestEmployeeFieldExclusions:
         """github_username should not be in HR view."""
         employee = {
             "employee_id": "EMP001",
+            "org_id": "ORG001",
             "name": "Test User",
             "email": "test@example.com",
             "role": "DEVELOPER",
@@ -268,6 +278,7 @@ class TestEmployeeFieldExclusions:
         """is_admin should not be in HR view."""
         employee = {
             "employee_id": "EMP001",
+            "org_id": "ORG001",
             "name": "Test User",
             "email": "test@example.com",
             "role": "DEVELOPER",
@@ -286,6 +297,7 @@ class TestEmployeeFieldExclusions:
         """project_ids should not be in HR view."""
         employee = {
             "employee_id": "EMP001",
+            "org_id": "ORG001",
             "name": "Test User",
             "email": "test@example.com",
             "role": "DEVELOPER",
@@ -308,6 +320,7 @@ class TestEmployeeFieldExclusions:
 
         hr_user = {
             "employee_id": "HR001",
+            "org_id": "ORG001",
             "role": "HR",
             "is_admin": False,
         }
@@ -337,12 +350,14 @@ class TestEmployeeFieldExclusions:
 
         hr_user = {
             "employee_id": "HR001",
+            "org_id": "ORG001",
             "role": "HR",
             "is_admin": False,
         }
 
         ceo_doc = {
             "employee_id": "CEO001",
+            "org_id": "ORG001",
             "name": "Original CEO",
             "email": "ceo@example.com",
             "role": "CEO",
@@ -374,12 +389,14 @@ class TestEmployeeFieldExclusions:
 
         hr_user = {
             "employee_id": "HR001",
+            "org_id": "ORG001",
             "role": "HR",
             "is_admin": False,
         }
 
         dev_doc = {
             "employee_id": "EMP001",
+            "org_id": "ORG001",
             "name": "Dev User",
             "email": "dev@example.com",
             "role": "DEVELOPER",
@@ -411,12 +428,14 @@ class TestEmployeeFieldExclusions:
 
         hr_user = {
             "employee_id": "HR001",
+            "org_id": "ORG001",
             "role": "HR",
             "is_admin": False,
         }
 
         dev_doc = {
             "employee_id": "EMP001",
+            "org_id": "ORG001",
             "name": "Dev User",
             "email": "dev@example.com",
             "role": "DEVELOPER",
@@ -449,12 +468,14 @@ class TestEmployeeFieldExclusions:
 
         hr_user = {
             "employee_id": "HR001",
+            "org_id": "ORG001",
             "role": "HR",
             "is_admin": False,
         }
 
         ceo_doc = {
             "employee_id": "CEO001",
+            "org_id": "ORG001",
             "name": "Executive CEO",
             "email": "ceo@example.com",
             "role": "CEO",
