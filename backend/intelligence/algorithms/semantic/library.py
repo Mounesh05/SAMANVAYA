@@ -113,6 +113,10 @@ PY_METHODS = {
         "join": {"cost": "a0", "alloc": "a0", "result": "str"}, "split": {"cost": "k", "alloc": "k", "result": "list_k"},
         "strip": {"cost": "k", "result": "str"}, "lower": {"cost": "k", "result": "str"},
         "upper": {"cost": "k", "result": "str"}, "startswith": {"cost": "a0", "result": "scalar"},
+        "casefold": {"cost": "k", "result": "str"}, "title": {"cost": "k", "result": "str"},
+        "capitalize": {"cost": "k", "result": "str"}, "swapcase": {"cost": "k", "result": "str"},
+        "lstrip": {"cost": "k", "result": "str"}, "rstrip": {"cost": "k", "result": "str"},
+        "endswith": {"cost": "a0", "result": "scalar"},
     },
 }
 PY_METHODS["tuple"] = {"index": {"cost": "k"}, "count": {"cost": "k"}}

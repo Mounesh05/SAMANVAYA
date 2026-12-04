@@ -1909,6 +1909,9 @@ class Analyzer:
                             f"the bound does not hold if a custom object with a different '.{method}()' is passed")
                 return self.apply_model(model, label, owner, args, arg_nodes, base, line)
             self.guard_unresolved_effects([owner, *args], line)
+            if owner is not None and owner.kind in COLLECTIONS:
+                self.record_call(line, label, "UNRESOLVED", f"{owner.kind}.{method} has no trusted cost model")
+                return add(base, self.unknown(f"'{owner.kind}.{method}()' has no cost model; its cost is unknown", line)), Val()
             self.record_call(line, label, "UNRESOLVED", "receiver type is not resolved; no method is assumed from its name")
             return add(base, self.unknown(f"receiver of '.{method}()' is not resolved; its cost is unknown", line)), Val()
         if callee.get("k") == "lambda":
