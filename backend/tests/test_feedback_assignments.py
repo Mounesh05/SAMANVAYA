@@ -98,3 +98,19 @@ async def test_hr_rates_any_engineer_and_counts_as_half_of_the_reviewer_part(org
 async def test_reviewer_list_matches_the_assignment_rules(org):
     names = {p["employee_id"] for p in await svc().eligible_reviewers("D", {"employee_id": "L"})}
     assert names == {"L", "Q", "D2", "H"}  # not D itself, not Q2 (other project), not X (other organisation)
+
+
+async def test_feedback_can_be_corrected_for_24_hours_then_is_final(org):
+    from datetime import datetime, timedelta, timezone
+    row = await svc().create(create(), {"employee_id": "L"})
+    first = await svc().submit(row["id"], ratings(3, 3, 3, 3), {"employee_id": "Q"})
+    fixed = await svc().submit(row["id"], ratings(4, 4, 4, 4), {"employee_id": "Q"})
+    assert fixed["editable"] and fixed["review"]["revision"] == 2 and len(fixed["history"]) == 1
+    # Corrections do not extend the window (Mongo keeps milliseconds only).
+    assert abs(fixed["locks_at"] - first["locks_at"]) < timedelta(seconds=1)
+    old = datetime.now(timezone.utc) - timedelta(hours=25)
+    await org.feedback_assignments.update_one({"id": row["id"]}, {"$set": {"review.first_submitted_at": old}})
+    assert (await svc().mine({"employee_id": "Q"}))[0]["editable"] is False
+    with pytest.raises(HTTPException) as locked:
+        await svc().submit(row["id"], ratings(5, 5, 5, 5), {"employee_id": "Q"})
+    assert locked.value.status_code == 409 and "final" in locked.value.detail

@@ -1,6 +1,6 @@
 """Persistent GitHub repository configuration for a Samanvaya project."""
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class DeveloperBranchMapping(BaseModel):
@@ -20,3 +20,13 @@ class GitHubProjectConfig(BaseModel):
     repository_url: str
     default_branch: str
     developer_mappings: list[DeveloperBranchMapping] = Field(default_factory=list)
+
+    @field_validator("developer_mappings")
+    @classmethod
+    def one_mapping_per_person(cls, mappings):
+        # AI evaluation needs each employee and each GitHub account bound exactly once.
+        for key in ("employee_id", "github_username"):
+            values = [getattr(m, key).strip().casefold() for m in mappings]
+            if len(set(values)) != len(values):
+                raise ValueError(f"Each {key.replace('_', ' ')} can be mapped only once")
+        return mappings

@@ -4,7 +4,7 @@ Ratings are the 10-point reviewer part of the 90 + 10 contribution credit (see i
 """
 
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Literal, Optional
 
 from fastapi import HTTPException
@@ -105,9 +105,26 @@ async def apply_to_record(org_id, employee_id, period):
         "human_review_count": count, "updated_at": datetime.now(timezone.utc)}})
 
 
+CORRECTION_WINDOW = timedelta(hours=24)
+
+
+def _utc(value):
+    # Mongo hands back naive UTC datetimes.
+    return value.replace(tzinfo=timezone.utc) if value and value.tzinfo is None else value
+
+
+def locks_at(review):
+    """Submitted feedback can be corrected for 24 hours after the first submission, then it is final."""
+    first = _utc((review or {}).get("first_submitted_at") or (review or {}).get("submitted_at"))
+    return first + CORRECTION_WINDOW if first else None
+
+
 def _public(row):
     row = {k: v for k, v in row.items() if k != "_id"}
     row["review_score"] = review_score(row.get("review"))
+    lock = locks_at(row.get("review"))
+    row["locks_at"] = lock
+    row["editable"] = row.get("status") != "CANCELLED" and (lock is None or datetime.now(timezone.utc) < lock)
     return row
 
 
@@ -218,7 +235,13 @@ class FeedbackAssignmentService:
         if {r.dimension for r in body.ratings} != set(row["dimensions"]):
             raise HTTPException(422, "Rate exactly the assigned dimensions")
         now = datetime.now(timezone.utc)
-        review = {**body.model_dump(), "submitted_at": now, "revision": ((row.get("review") or {}).get("revision") or 0) + 1}
+        previous = row.get("review") or {}
+        lock = locks_at(previous)
+        if lock and now >= lock:
+            raise HTTPException(409, f"This feedback was submitted on {_utc(previous.get('first_submitted_at') or previous['submitted_at']):%d %b %Y} "
+                                     "and is now final. Ask the Lead or PM to cancel it and request a new review if it must change.")
+        review = {**body.model_dump(), "submitted_at": now, "revision": (previous.get("revision") or 0) + 1,
+                  "first_submitted_at": _utc(previous.get("first_submitted_at") or previous.get("submitted_at")) or now}
         history = row.get("history", []) + ([row["review"]] if row.get("review") else [])
         await col("feedback_assignments").update_one({"id": assignment_id}, {"$set": {
             "review": review, "history": history, "status": "SUBMITTED", "updated_at": now}})

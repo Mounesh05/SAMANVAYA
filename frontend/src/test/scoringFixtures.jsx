@@ -11,7 +11,7 @@ import { withPermissions } from '../tests/utils/roleUser';
 export const employees = [['D', 'DEVELOPER'], ['Q', 'QA'], ['V', 'DEVOPS'], ['L', 'LEAD'], ['M', 'PM'], ['H', 'HR'], ['C', 'CEO']]
   .map(([employee_id, role]) => ({ employee_id, role, name: `Employee ${employee_id}`, project_ids: ['P'], team_id: 'T' }));
 export const assignment = { id: 'AS-1', employee_id: 'D', employee_name: 'Employee D', period: '2026-Q3',
-  reviewer_role: 'LEAD', dimensions: ['communication', 'collaboration'], status: 'PENDING', review: null,
+  reviewer_role: 'LEAD', dimensions: ['communication', 'collaboration'], status: 'PENDING', review: null, editable: true,
   assigned_by_name: 'Employee M' };
 
 export function mockScoringApi() {

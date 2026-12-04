@@ -13,6 +13,14 @@ import './scoring.css';
 
 const SUBJECT_ROLES = ['DEVELOPER', 'LEAD', 'QA', 'DEVOPS'];
 const label = (dimension) => dimension.replaceAll('_', ' ');
+const when = (value) => new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+/** Plain-language state of one assignment: pending, correctable until X, or final. */
+export function feedbackStatus(a) {
+  if (!a.review) return 'not submitted yet';
+  const submitted = `submitted ${when(a.review.first_submitted_at || a.review.submitted_at)}`;
+  return a.editable ? `${submitted}, can be corrected until ${when(a.locks_at)}` : `${submitted}, final`;
+}
 
 export function quarterLabels(date = new Date()) {
   const year = date.getFullYear();
@@ -34,20 +42,20 @@ export function FeedbackInbox({ hrForm = false }) {
     setSelected(row.id);
   };
   return <Card title={hrForm ? 'Workplace feedback' : 'Feedback requested from you'} className="scoring-stack">
-    {hrForm && <HRFeedbackStarter onOpened={opened} />}
+    {hrForm && <HRFeedbackStarter onOpened={opened} existing={assignments.data || []} />}
     {assignments.isPending ? <p role="status">Loading your assignments…</p> : assignments.isError ?
       <div role="alert"><p>{requestError(assignments.error)}</p><Button onClick={() => assignments.refetch()}>Retry</Button></div> :
       !assignments.data?.length ? <p>{hrForm ? 'No workplace feedback started yet. Choose an employee above to open a form.'
         : 'No active assigned reviews. A Lead or PM will request your feedback when it is needed.'}</p> : <>
         <Select label="Assigned review" value={selected} onChange={(e) => setSelected(e.target.value)}
           options={assignments.data.map((a) => ({ value: a.id,
-            label: `${a.employee_name} · ${a.period} · ${a.status === 'SUBMITTED' ? 'submitted' : 'pending'}` }))} />
+            label: `${a.employee_name} · ${a.period} · ${feedbackStatus(a)}` }))} />
         {current && <ReviewForm key={`${current.id}:${current.review?.revision || 0}`} assignment={current} />}
       </>}
   </Card>;
 }
 
-function HRFeedbackStarter({ onOpened }) {
+function HRFeedbackStarter({ onOpened, existing }) {
   const scope = useSessionScope();
   const periods = quarterLabels();
   const [employeeId, setEmployeeId] = useState('');
@@ -55,12 +63,16 @@ function HRFeedbackStarter({ onOpened }) {
   const people = useQuery({ queryKey: ['hr-feedback-people', scope], queryFn: () => employeesApi.list(), retry: false });
   const subjects = (people.data || []).filter((p) => SUBJECT_ROLES.includes(p.role?.toUpperCase()));
   const start = useMutation({ mutationFn: performanceApi.startHRFeedback, onSuccess: onOpened });
+  // Tell HR up front whether this employee already has their feedback for the quarter.
+  const already = existing.find((a) => a.employee_id === employeeId && a.period === period);
   return <div className="scoring-stack">
     <Select label="Employee" value={employeeId} onChange={(e) => setEmployeeId(e.target.value)} placeholder="Choose an employee"
       options={subjects.map((p) => ({ value: p.employee_id, label: `${p.name} (${p.role})` }))} />
     <Select label="Feedback quarter" value={period} onChange={(e) => setPeriod(e.target.value)} options={periods.map((p) => ({ value: p, label: p }))} />
+    {already && <p role="status">Your feedback for this employee and quarter: {feedbackStatus(already)}.</p>}
     <div className="scoring-actions"><Button disabled={!employeeId} isLoading={start.isPending}
-      onClick={() => start.mutate({ employee_id: employeeId, period })}>Open feedback form</Button></div>
+      onClick={() => (already ? onOpened(already) : start.mutate({ employee_id: employeeId, period }))}>
+      {!already ? 'Open feedback form' : already.review ? 'View submitted feedback' : 'Continue feedback form'}</Button></div>
     {start.isError && <p role="alert" className="scoring-error">{requestError(start.error)}</p>}
   </div>;
 }
@@ -90,7 +102,10 @@ function ReviewForm({ assignment }) {
   return <form noValidate onSubmit={save} className="scoring-stack">
     <p className="scoring-help">Feedback for {assignment.employee_name} ({assignment.period}), requested by {assignment.assigned_by_name}.
       Your ratings make up the reviewer part (10 of 100 points) of their contribution credit.</p>
-    <fieldset disabled={mutation.isPending} className="scoring-stack"><legend>Ratings</legend>
+    <p role="status" className="scoring-help">Status: {feedbackStatus(assignment)}.{assignment.review && assignment.editable
+      ? ' Check it carefully: after that time it cannot be changed.' : ''}{!assignment.review
+      ? ' After you submit, you have 24 hours to correct it; then it is final.' : ''}</p>
+    <fieldset disabled={mutation.isPending || !assignment.editable} className="scoring-stack"><legend>Ratings</legend>
       {ratings.map((r, i) => <div className="scoring-stack" key={r.dimension}>
         <Select label={label(r.dimension)} value={r.rating === null ? 'NONE' : String(r.rating)} placeholder="Choose a rating"
           onChange={(e) => change(i, { rating: e.target.value })} options={options} />
@@ -102,8 +117,8 @@ function ReviewForm({ assignment }) {
     </fieldset>
     {error && <p role="alert" className="scoring-error">{error}</p>}
     {saved && <p role="status">Feedback saved.</p>}
-    <div className="scoring-actions"><Button type="submit" isLoading={mutation.isPending}>
-      {assignment.review ? 'Update feedback' : 'Submit feedback'}</Button></div>
+    {assignment.editable && <div className="scoring-actions"><Button type="submit" isLoading={mutation.isPending}>
+      {assignment.review ? 'Correct feedback' : 'Submit feedback'}</Button></div>}
   </form>;
 }
 

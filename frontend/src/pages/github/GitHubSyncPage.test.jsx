@@ -102,6 +102,32 @@ describe('GitHubSyncPage report compatibility', () => {
     await waitFor(() => expect(githubApi.saveProjectConfig).toHaveBeenCalledExactlyOnceWith('P1', config));
   });
 
+  it('maps several developers and refuses the same GitHub account twice', async () => {
+    const saved = [{ employee_id: 'E1', github_username: 'dev', branch: 'feature' }];
+    githubApi.getProjectConfig.mockResolvedValue({ project_id: 'P1', repository_owner: 'owner', repository_name: 'repo',
+      repository_url: 'https://github.com/owner/repo', default_branch: 'main', developer_mappings: saved });
+    githubApi.saveProjectConfig.mockClear();
+    githubApi.saveProjectConfig.mockImplementation(async (_, body) => body);
+    renderWithProviders(<GitHubSyncPage />);
+    const save = screen.getByRole('button', { name: 'Validate & Save Configuration' });
+    const form = within(save.closest('form'));
+    fireEvent.change(form.getByLabelText('Project ID', { exact: false }), { target: { value: 'P1' } });
+    expect(await form.findByDisplayValue('dev')).toBeVisible();
+    fireEvent.click(form.getByRole('button', { name: 'Add developer' }));
+    fireEvent.change(form.getByLabelText(/Employee ID \(developer 2\)/), { target: { value: 'E2' } });
+    fireEvent.change(form.getByLabelText(/GitHub Username \(developer 2\)/), { target: { value: 'DEV' } });
+    fireEvent.change(form.getByLabelText(/Developer Branch \(developer 2\)/), { target: { value: 'main' } });
+    expect(screen.getByText(/can be mapped only once/)).toBeVisible();
+    expect(save).toBeDisabled();
+    fireEvent.change(form.getByLabelText(/GitHub Username \(developer 2\)/), { target: { value: 'second' } });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save);
+    await waitFor(() => expect(githubApi.saveProjectConfig).toHaveBeenCalledWith('P1', expect.objectContaining({
+      developer_mappings: [saved[0], { employee_id: 'E2', github_username: 'second', branch: 'main' }] })));
+    fireEvent.click(form.getByRole('button', { name: 'Remove developer 1' }));
+    expect(form.queryByDisplayValue('dev')).toBeNull();
+  });
+
   it('loads a connected project without re-entering repository or developer details', async () => {
     githubApi.getProjectConfig.mockResolvedValue({
       project_id: 'P1', repository_owner: 'owner', repository_name: 'repo', repository_url: 'https://github.com/owner/repo',

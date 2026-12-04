@@ -38,10 +38,10 @@ export function GitHubSyncPage() {
     repository_name: '',
     repository_url: '',
     default_branch: 'main',
-    employee_id: '',
-    github_username: '',
-    branch: '',
   });
+  // One row per developer; an empty trailing row is ignored on save.
+  const blankMapping = { employee_id: '', github_username: '', branch: '' };
+  const [mappings, setMappings] = useState([blankMapping]);
 
   const projectConfigQuery = useQuery({
     queryKey: ['github', 'project-config', projectConfigForm.project_id],
@@ -52,24 +52,19 @@ export function GitHubSyncPage() {
 
   useEffect(() => {
     if (projectConfigQuery.data) {
-      const mapping = projectConfigQuery.data.developer_mappings?.[0] || {};
-      setProjectConfigForm((current) => ({
-        ...current,
-        ...projectConfigQuery.data,
-        employee_id: mapping.employee_id || '',
-        github_username: mapping.github_username || '',
-        branch: mapping.branch || '',
-      }));
+      const { developer_mappings: saved = [], ...repository } = projectConfigQuery.data;
+      setProjectConfigForm((current) => ({ ...current, ...repository }));
+      setMappings(saved.length ? saved : [blankMapping]);
     }
   }, [projectConfigQuery.data]);
 
-  const mapping = {
-    employee_id: projectConfigForm.employee_id.trim(),
-    github_username: projectConfigForm.github_username.trim(),
-    branch: projectConfigForm.branch.trim(),
-  };
-  const hasMapping = Object.values(mapping).some(Boolean);
-  const incompleteMapping = hasMapping && !Object.values(mapping).every(Boolean);
+  const trimmed = mappings.map((m) => ({ employee_id: m.employee_id.trim(), github_username: m.github_username.trim(), branch: m.branch.trim() }));
+  const filled = trimmed.filter((m) => Object.values(m).some(Boolean));
+  const incompleteMapping = filled.some((m) => !Object.values(m).every(Boolean));
+  // The evaluation check needs each employee and each GitHub account mapped exactly once.
+  const repeated = (key) => new Set(filled.map((m) => m[key].toLowerCase())).size !== filled.length;
+  const duplicateMapping = !incompleteMapping && (repeated('employee_id') || repeated('github_username'));
+  const updateMapping = (index, field, value) => setMappings(mappings.map((m, i) => (i === index ? { ...m, [field]: value } : m)));
   const projectConfigMutation = useMutation({
     mutationFn: (form) =>
       githubApi.saveProjectConfig(form.project_id, {
@@ -82,11 +77,9 @@ export function GitHubSyncPage() {
       }),
     onSuccess: (data) => {
       projectConfigQuery.refetch();
-      setProjectConfigForm((current) => ({
-        ...current,
-        ...data,
-        ...(data.developer_mappings?.[0] || {}),
-      }));
+      const { developer_mappings: saved = [], ...repository } = data;
+      setProjectConfigForm((current) => ({ ...current, ...repository }));
+      setMappings(saved.length ? saved : [blankMapping]);
     },
   });
 
@@ -197,20 +190,14 @@ export function GitHubSyncPage() {
       {/* Sync PR Form & Result */}
       <Card
         title="Project Repository Configuration"
-        subtitle="Save the repository link and, optionally, a verified developer branch mapping."
+        subtitle="Save the repository link and map each developer to their GitHub account and branch."
         style={{ marginBottom: '1.5rem' }}
       >
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (incompleteMapping || projectConfigQuery.isLoading) return;
-            projectConfigMutation.mutate({
-              ...projectConfigForm,
-              developer_mappings: [
-                ...(hasMapping ? [mapping] : []),
-                ...(projectConfigQuery.data?.developer_mappings?.slice(1) || []),
-              ],
-            });
+            if (incompleteMapping || duplicateMapping || projectConfigQuery.isLoading) return;
+            projectConfigMutation.mutate({ ...projectConfigForm, developer_mappings: filled });
           }}
           style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '1rem' }}
         >
@@ -220,28 +207,40 @@ export function GitHubSyncPage() {
             ['repository_name', 'Repository Name'],
             ['repository_url', 'Repository URL'],
             ['default_branch', 'Default Branch'],
-            ['employee_id', 'Employee ID'],
-            ['github_username', 'GitHub Username'],
-            ['branch', 'Developer Branch'],
           ].map(([field, label]) => (
             <Input
               key={field}
               label={label}
               value={projectConfigForm[field]}
-              onChange={(e) => setProjectConfigForm({
-                ...projectConfigForm,
-                ...(field === 'project_id' ? { employee_id: '', github_username: '', branch: '' } : {}),
-                [field]: e.target.value,
-              })}
-              required={!Object.hasOwn(mapping, field) || hasMapping}
+              onChange={(e) => {
+                if (field === 'project_id') setMappings([blankMapping]);
+                setProjectConfigForm({ ...projectConfigForm, [field]: e.target.value });
+              }}
+              required
             />
           ))}
+          <fieldset style={{ gridColumn: '1 / -1', display: 'grid', gap: '0.75rem', border: 0, padding: 0, margin: 0 }}>
+            <legend style={{ fontWeight: 600, marginBottom: '0.5rem' }}>Developer mappings</legend>
+            {mappings.map((m, i) => {
+              const n = mappings.length > 1 ? ` (developer ${i + 1})` : '';
+              const rowFilled = Object.values(m).some((v) => v.trim());
+              return <div key={i} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr)) auto', gap: '0.75rem', alignItems: 'end' }}>
+                <Input label={`Employee ID${n}`} value={m.employee_id} required={rowFilled} onChange={(e) => updateMapping(i, 'employee_id', e.target.value)} />
+                <Input label={`GitHub Username${n}`} value={m.github_username} required={rowFilled} onChange={(e) => updateMapping(i, 'github_username', e.target.value)} />
+                <Input label={`Developer Branch${n}`} value={m.branch} required={rowFilled} onChange={(e) => updateMapping(i, 'branch', e.target.value)} />
+                <Button type="button" variant="ghost" size="sm" aria-label={`Remove developer ${i + 1}`}
+                  onClick={() => setMappings(mappings.length > 1 ? mappings.filter((_, j) => j !== i) : [blankMapping])}>Remove</Button>
+              </div>;
+            })}
+            <div><Button type="button" variant="secondary" size="sm" onClick={() => setMappings([...mappings, blankMapping])}>Add developer</Button></div>
+          </fieldset>
           <Button type="submit" variant="primary" isLoading={projectConfigMutation.isPending}
-            disabled={incompleteMapping || projectConfigQuery.isLoading}>
+            disabled={incompleteMapping || duplicateMapping || projectConfigQuery.isLoading}>
             Validate & Save Configuration
           </Button>
         </form>
-        {incompleteMapping && <p role="status">Complete all three developer mapping fields or leave them blank.</p>}
+        {incompleteMapping && <p role="status">Complete all three fields for each developer, or remove the row.</p>}
+        {duplicateMapping && <p role="status">Each employee and each GitHub username can be mapped only once.</p>}
         {projectConfigForm.project_id && <p role="status" style={{ fontSize: '0.875rem', color: 'var(--text-muted)' }}>
           {projectConfigQuery.isFetching ? 'Loading the saved repository configuration…'
             : projectConfigQuery.data?.project_id ? 'Saved repository configuration loaded. Dependency evidence settings are shown below.'

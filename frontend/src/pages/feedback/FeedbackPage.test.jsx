@@ -6,6 +6,7 @@ import { performanceApi } from '../../api/performance.api';
 import { feedbackApi } from '../../api/feedback.api';
 import { useAuthStore } from '../../store/useAuthStore';
 import { assignment, mockScoringApi, renderScoring } from '../../test/scoringFixtures';
+import { quarterLabels } from '../../components/performance/FeedbackAssignments';
 
 beforeEach(mockScoringApi);
 
@@ -101,4 +102,33 @@ it('lets HR open a workplace feedback form for any engineer without a request', 
   await waitFor(() => expect(performanceApi.startHRFeedback).toHaveBeenCalledWith(
     expect.objectContaining({ employee_id: 'D' }), expect.anything()));
   expect(await screen.findByLabelText('professional conduct')).toBeVisible();
+});
+
+it('shows when feedback was submitted and locks it once final', async () => {
+  const submitted = { ...assignment, status: 'SUBMITTED', editable: false, locks_at: '2026-07-03T10:00:00Z',
+    review: { first_submitted_at: '2026-07-02T10:00:00Z', submitted_at: '2026-07-02T10:00:00Z', revision: 1,
+      ratings: [{ dimension: 'communication', rating: 4, comment: '' }, { dimension: 'collaboration', rating: null, comment: '' }] } };
+  performanceApi.getAssignments.mockResolvedValue([submitted]);
+  renderScoring(<FeedbackPage />, { role: 'QA', path: '/feedback' });
+  const select = await screen.findByLabelText('Assigned review');
+  expect(select.options[1].textContent).toMatch(/submitted .*final/);
+  fireEvent.change(select, { target: { value: submitted.id } });
+  expect(await screen.findByText(/Status: submitted .*final/)).toBeVisible();
+  expect(screen.getByLabelText('communication')).toBeDisabled();
+  expect(screen.queryByRole('button', { name: /feedback$/ })).toBeNull();
+});
+
+it('tells HR the employee already has their feedback before reopening it', async () => {
+  const mine = { ...assignment, id: 'HR-1', reviewer_role: 'HR', dimensions: ['professional_conduct'], status: 'SUBMITTED',
+    editable: true, locks_at: '2099-01-01T00:00:00Z', period: quarterLabels()[0],
+    review: { submitted_at: '2026-07-02T10:00:00Z', revision: 1, ratings: [{ dimension: 'professional_conduct', rating: 3, comment: '' }] } };
+  performanceApi.getAssignments.mockResolvedValue([mine]);
+  renderScoring(<FeedbackPage />, { role: 'HR', id: 'H', path: '/feedback' });
+  const employee = await screen.findByLabelText('Employee');
+  await waitFor(() => expect(employee.options.length).toBeGreaterThan(1));
+  fireEvent.change(employee, { target: { value: 'D' } });
+  expect(screen.getByText(/Your feedback for this employee and quarter: submitted .*can be corrected until/)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'View submitted feedback' }));
+  expect(await screen.findByRole('button', { name: 'Correct feedback' })).toBeVisible();
+  expect(performanceApi.startHRFeedback).not.toHaveBeenCalled();
 });
