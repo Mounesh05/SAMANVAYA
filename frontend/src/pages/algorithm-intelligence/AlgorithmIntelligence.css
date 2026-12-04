@@ -58,3 +58,4 @@
 .ai-table-wrap th, .ai-table-wrap td { padding: .5rem; text-align: left; }
 .ai-workspace fieldset { min-width: 0; }
 .ai-workspace legend { font-weight: 600; padding-inline: .3rem; }
+.ai-actions { display: flex; flex-wrap: wrap; gap: .5rem; }

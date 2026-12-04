@@ -28,6 +28,14 @@ it('explains discovery bounds and generates AI recommendations on demand', async
   expect(screen.getByText('O(1)')).toBeInTheDocument();
   expect(screen.getByText('linear_search, make_tasks')).toBeInTheDocument();
   expect(screen.getByText('Not run · discovery is static only')).toBeInTheDocument();
+  const assign = vi.fn();
+  vi.stubGlobal('location', { ...window.location, assign });
+  fireEvent.click(screen.getByRole('button', { name: 'Benchmark this function' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Propose requirement' }));
+  expect(assign.mock.calls.map(c => c[0])).toEqual([
+    '/algorithm-intelligence?section=Experiments&project=p1&run=RUN-1&function=f1',
+    '/algorithm-intelligence?section=Requirements&project=p1&run=RUN-1&function=f1']);
+  vi.unstubAllGlobals();
   fireEvent.click(screen.getByRole('button', { name: 'View AI recommendations' }));
   fireEvent.click(screen.getByRole('button', { name: 'Generate AI recommendations' }));
   expect(await screen.findByText('Add a test.')).toBeInTheDocument();

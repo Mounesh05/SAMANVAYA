@@ -5,6 +5,7 @@ export const algorithmsApi = {
   reviewContract: (id, body) => apiClient.post(`/algorithms/contracts/${encodeURIComponent(id)}/review-action`, body),
   reviewRequirementSource: (id, body) => apiClient.post(`/algorithms/requirements/sources/${encodeURIComponent(id)}/review-action`, body),
   retryPRAdvisory: id => apiClient.post(`/algorithms/pr-intelligence/${encodeURIComponent(id)}/advisory`),
+  getFunctionSource: (runId, functionId) => apiClient.get('/algorithms/functions/source', { params: { run_id: runId, function_id: functionId } }),
   generateDiscoveryAdvisory: id => apiClient.post(`/algorithms/discovery/${encodeURIComponent(id)}/advisory`),
   retryBenchmarkAdvisory: id => apiClient.post(`/algorithms/runs/${encodeURIComponent(id)}/advisory`),
   discoverRequirements: body => apiClient.post('/algorithms/requirements/discover', body),

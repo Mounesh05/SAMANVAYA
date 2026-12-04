@@ -497,3 +497,98 @@ async def discovery_advisory(run_id: str, user: dict = Depends(engineering_user)
         raise HTTPException(status_code=409, detail="Function discovery has not produced functions")
     from agents.algorithm_agent import generate
     return await generate(col("code_quality_runs"), view, "discovery")
+
+
+def function_slice(text, fn):
+    """The function's own lines, dedented; the hash proves they are the analysed revision."""
+    import hashlib, textwrap
+    if hashlib.sha256(text.encode()).hexdigest() != fn.get("source_hash"):
+        raise HTTPException(status_code=409, detail="Repository source no longer matches the analysed revision")
+    lines = text.splitlines()
+    start, end = fn.get("line") or 0, fn.get("end_line") or 0
+    if not 1 <= start <= end <= len(lines):
+        raise HTTPException(status_code=409, detail="Recorded function lines are outside the file")
+    return textwrap.dedent("\n".join(lines[start - 1:end])) + "\n"
+
+
+@router.get("/functions/source")
+async def function_source(run_id: str = Query(..., max_length=128), function_id: str = Query(..., max_length=64),
+                          user: dict = Depends(engineering_user)):
+    """Source of one discovered top-level function at its analysed commit, for pre-filling experiments."""
+    if not user.get("org_id"):
+        raise HTTPException(status_code=403, detail="Organization identity required")
+    run = await col("code_quality_runs").find_one({"run_id": run_id, "org_id": user["org_id"],
+        "function_discovery.functions.function_id": function_id}, {"_id": 0, "repository_id": 1, "commit_sha": 1,
+        "function_discovery.source_revision": 1, "function_discovery.functions.$": 1})
+    if not run or not run.get("repository_id"):
+        raise HTTPException(status_code=404, detail="Function not found")
+    await project_access(user, run["repository_id"])
+    fn = run["function_discovery"]["functions"][0]
+    if "." in (fn.get("qualified_name") or "") or fn.get("language") not in ("python", "javascript", "typescript"):
+        raise HTTPException(status_code=422, detail="Only top-level Python or JavaScript functions can be benchmarked")
+    revision = fn.get("source_revision") or run["function_discovery"].get("source_revision") or run.get("commit_sha")
+    import base64
+    from domain.services.ai_evidence_service import _repository
+    from domain.services.github_api_service import GitHubAPIService
+    owner, repo = await _repository(run["repository_id"], user["org_id"])
+    try:
+        data = await GitHubAPIService().client.get_file(owner, repo, fn["path"], ref=revision)
+        text = base64.b64decode("".join((data or {}).get("content", "").split()), validate=True).decode("utf-8-sig")
+    except Exception as error:
+        raise HTTPException(status_code=502, detail="Could not read the function source from GitHub") from error
+    return {"project_id": run["repository_id"], "repository": f"{owner}/{repo}", "path": fn["path"],
+            "revision": revision, "name": fn.get("name"), "qualified_name": fn.get("qualified_name"),
+            "language": fn.get("language"), "line": fn.get("line"), "end_line": fn.get("end_line"),
+            **candidate_source(text, fn)}
+
+
+def python_candidate(text, name):
+    """The function plus the same-file helpers, classes, constants and absolute imports it uses.
+
+    Annotations become lazy so a signature naming a type that cannot be imported still defines.
+    Relative imports cannot resolve in the single-file sandbox and are reported instead.
+    """
+    import ast
+    tree = ast.parse(text)
+    lines = text.splitlines()
+    defs, imports = {}, []
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            defs[node.name] = node
+        elif isinstance(node, ast.Assign):
+            defs.update({t.id: node for t in node.targets if isinstance(t, ast.Name)})
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            defs[node.target.id] = node
+        elif isinstance(node, (ast.Import, ast.ImportFrom)) and getattr(node, "module", None) != "__future__":
+            imports.append(node)
+    target = defs.get(name)
+    if not isinstance(target, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        raise HTTPException(status_code=422, detail="The function is not defined at module level")
+    keep, queue = {id(target): target}, [target]
+    while queue:
+        for used in {n.id for n in ast.walk(queue.pop()) if isinstance(n, ast.Name)}:
+            node = defs.get(used)
+            if node is not None and id(node) not in keep:
+                keep[id(node)] = node
+                queue.append(node)
+    used = {n.id for node in keep.values() for n in ast.walk(node) if isinstance(n, ast.Name)}
+    bound = lambda node: {(a.asname or a.name).split(".")[0] for a in node.names}
+    needed = [node for node in imports if bound(node) & used]
+    segment = lambda node: "\n".join(lines[min([d.lineno for d in getattr(node, "decorator_list", [])] + [node.lineno]) - 1:node.end_lineno])
+    omitted = [segment(node) for node in needed if isinstance(node, ast.ImportFrom) and node.level]
+    parts = ["from __future__ import annotations",
+             *(segment(node) for node in needed if not (isinstance(node, ast.ImportFrom) and node.level)),
+             *(segment(node) for node in sorted(keep.values(), key=lambda n: n.lineno))]
+    return "\n\n".join(parts) + "\n", omitted
+
+
+def candidate_source(text, fn):
+    function_slice(text, fn)  # proves the file is the analysed revision before anything is built from it
+    if fn.get("language") == "python":
+        try:
+            source, omitted = python_candidate(text, fn["name"])
+            return {"source": source, "omitted_imports": omitted}
+        except SyntaxError:
+            pass
+    # shortcut: JS/TS gets only the function's own lines; bundle same-file helpers when a JS parser is available here
+    return {"source": function_slice(text, fn), "omitted_imports": []}

@@ -88,13 +88,15 @@ function ReviewCard({ doc, canApprove, actor, onApproved }) {
   </article>;
 }
 
-function ManualProposal({ projectId, onProposed, parent }) {
+function ManualProposal({ projectId, onProposed, parent, fn }) {
   const [kind, setKind] = useState(parent?.source_id ? 'source' : 'contract');
-  const [fixtures, setFixtures] = useState(newFixtureForm);
-  const [reference, setReference] = useState(parent?.source_reference || '');
-  const [revision, setRevision] = useState('');
+  const [fixtures, setFixtures] = useState(() => fn ? { ...newFixtureForm(), name: fn.name + '_v1' } : newFixtureForm());
+  // A linked function supplies the provenance; what it should do is still the author's to state.
+  const [reference, setReference] = useState(parent?.source_reference
+    || (fn ? `github://${fn.repository}/${fn.path}@${fn.revision}#L${fn.line}-L${fn.end_line}` : ''));
+  const [revision, setRevision] = useState(fn?.revision || '');
   const [description, setDescription] = useState('');
-  const [scope, setScope] = useState('');
+  const [scope, setScope] = useState(fn ? `Function ${fn.qualified_name} in ${fn.path} (lines ${fn.line}–${fn.end_line})` : '');
   const [metric, setMetric] = useState('OUTPUT_BEHAVIOR');
   const [threshold, setThreshold] = useState('');
   const [error, setError] = useState('');
@@ -125,8 +127,9 @@ function ManualProposal({ projectId, onProposed, parent }) {
       setError(''); proposal.mutate(body);
     } catch (err) { setError(err.message); }
   }
-  return <details className="ai-disclosure" open={parent ? true : undefined}>
-    <summary>{parent ? 'Propose revised version' : 'New proposal'}</summary>
+  return <details className="ai-disclosure" open={parent || fn ? true : undefined}>
+    <summary>{parent ? 'Propose revised version' : fn ? 'New proposal for ' + fn.qualified_name : 'New proposal'}</summary>
+    {fn && <pre>{fn.source}</pre>}
     <form className="ai-stack" onSubmit={submit}>
       {parent && <p>Revises {idOf(parent)} · {label(parent.status)}. Submit the complete replacement and a new version.</p>}
       <Select label="Proposal type" value={kind} placeholder={null} disabled={Boolean(parent) || proposal.isPending}
@@ -155,6 +158,10 @@ export function RequirementReviewWorkspace({ projectId }) {
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState('');
   const [filter, setFilter] = useState('all');
+  const [link] = useState(() => { const q = new URLSearchParams(window.location.search); return { run: q.get('run'), fn: q.get('function') }; });
+  const linked = useQuery({ queryKey: ['algorithms', 'function-source', link.run, link.fn, scope],
+    queryFn: () => algorithmsApi.getFunctionSource(link.run, link.fn), enabled: Boolean(canSubmit && link.run && link.fn), retry: false });
+  const fn = linked.data?.project_id === projectId ? linked.data : null;
   const contracts = useQuery({ queryKey: ['algorithm-contracts', scope, projectId], queryFn: () => algorithmsApi.getContracts(projectId), retry: false });
   const sources = useQuery({ queryKey: ['algorithm-requirement-sources', scope, projectId], queryFn: () => algorithmsApi.getRequirementSources(projectId), enabled: canSubmit, retry: false });
   const docs = [
@@ -183,6 +190,8 @@ export function RequirementReviewWorkspace({ projectId }) {
     {contracts.isSuccess && (!canSubmit || sources.isSuccess) && docs.filter(d => filter === 'all' || d.status === filter).length === 0 && <p>No matching requirements.</p>}
     {current && <ReviewCard key={idOf(current) + ':' + current.payload_fingerprint + ':' + current.status} doc={current} actor={user?.employee_id || user?.sub} canApprove={canApprove} onApproved={refresh} />}
     {canSubmit && current && ['CHANGES_REQUESTED', 'REJECTED', 'REVOKED'].includes(current.status) && <ManualProposal key={idOf(current)} projectId={projectId} onProposed={refresh} parent={current} />}
-    {canSubmit && <ManualProposal projectId={projectId} onProposed={refresh} />}
+    {canSubmit && linked.isFetching && <p role="status">Loading the linked function…</p>}
+    {canSubmit && linked.isError && <p role="alert">Could not load the linked function: {linked.error.message}</p>}
+    {canSubmit && <ManualProposal key={fn ? 'fn:' + fn.path + fn.line : 'blank'} projectId={projectId} onProposed={refresh} fn={fn} />}
   </Card>;
 }

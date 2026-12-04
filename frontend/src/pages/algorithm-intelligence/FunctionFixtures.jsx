@@ -8,6 +8,16 @@ const blankValue = () => ({ type: 'number', text: '' });
 const blankCase = () => ({ id: '', args: [], expected: blankValue() });
 export const newFixtureForm = () => ({ name: '', version: '1', mutation: 'forbidden', cases: [blankCase()] });
 
+const toValue = value => {
+  const type = value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value;
+  return types.includes(type) ? { type, text: type === 'string' ? value : type === 'null' ? '' : JSON.stringify(value) }
+    : { type: 'string', text: String(value) };
+};
+/** An approved contract's exact cases as an editable form (the inverse of fixturePayload). */
+export const fixtureFormFromContract = doc => ({ name: doc.contract?.name || '', version: doc.contract?.version || '1',
+  mutation: doc.contract?.mutation === 'allowed' ? 'allowed' : 'forbidden',
+  cases: (doc.datasets || []).map(d => ({ id: d.id, args: (d.args || []).map(toValue), expected: toValue(d.expected) })) });
+
 function readValue({ type, text }, label) {
   if (type === 'string') return text;
   if (type === 'null') return null;

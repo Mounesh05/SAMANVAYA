@@ -12,7 +12,7 @@ import { BehavioralCompatibilitySection } from './BehavioralCompatibilitySection
 import { RequirementsSection } from './RequirementsPanel';
 import { AlgorithmAdvisory } from '../algorithm-intelligence/AlgorithmAdvisory';
 import { EmpiricalGrowth } from '../algorithm-intelligence/AnalysisReport';
-import { FunctionFixtures, fixturePayload, newFixtureForm } from '../algorithm-intelligence/FunctionFixtures';
+import { FunctionFixtures, fixtureFormFromContract, fixturePayload, newFixtureForm } from '../algorithm-intelligence/FunctionFixtures';
 import { useSessionScope } from '../../store/useSessionScope';
 
 const activeStatuses = ['pending', 'running'];
@@ -334,6 +334,20 @@ export function AlgorithmComparisonPanel({ workspaceProject } = {}) {
   const [validationError, setValidationError] = useState('');
   const [inspectionError, setInspectionError] = useState('');
   const inspection = useMutation({ mutationFn: (request) => algorithmsApi.inspectStructure(request) });
+  // "Benchmark this function" links carry ?run=&function= from an analysis report.
+  const [link] = useState(() => { const q = new URLSearchParams(window.location.search); return { run: q.get('run'), fn: q.get('function') }; });
+  const linked = useQuery({ queryKey: ['algorithms', 'function-source', link.run, link.fn, scope],
+    queryFn: () => algorithmsApi.getFunctionSource(link.run, link.fn), enabled: Boolean(workspaceProject && link.run && link.fn), retry: false });
+  useEffect(() => {
+    const fn = linked.data;
+    if (!fn || fn.project_id !== workspaceProject) return;
+    setLanguage(fn.language);
+    setCandidates([{ name: fn.qualified_name, entrypoint: fn.name, source: fn.source }]);
+    setFixtures(current => current.name ? current : { ...current, name: fn.name + '_contract' });
+  }, [linked.data, workspaceProject]);
+  const contracts = useQuery({ queryKey: ['algorithms', 'contracts', workspaceProject, scope],
+    queryFn: () => algorithmsApi.getContracts(workspaceProject), enabled: Boolean(workspaceProject), retry: false });
+  const approved = (contracts.data?.contracts || []).filter(c => c.status === 'APPROVED' && c.contract?.kind === 'function');
   const availability = useQuery({
     queryKey: ['algorithms', 'availability', scope], queryFn: algorithmsApi.getAvailability, retry: false,
   });
@@ -480,6 +494,13 @@ export function AlgorithmComparisonPanel({ workspaceProject } = {}) {
             {!generic && <Input label="Input sizes" value={sizes} onChange={(event) => setSizes(event.target.value)} />}
             <Input label="Memory limit in bytes (optional)" disabled={language !== 'python'} inputMode="numeric" value={memoryLimit} onChange={(event) => setMemoryLimit(event.target.value)} />
           </div>
+          {generic && workspaceProject && linked.isFetching && <p role="status">Loading function source…</p>}
+          {generic && workspaceProject && linked.isError && <p role="alert">Could not load the linked function: {linked.error.message}</p>}
+          {generic && workspaceProject && linked.data && <p role="status">Loaded {linked.data.qualified_name} from {linked.data.path} at {linked.data.revision?.slice(0, 12)}, with the same-file helpers and imports it uses. Add validation cases or load an approved contract.</p>}
+          {generic && workspaceProject && linked.data?.omitted_imports?.length > 0 && <p role="note">Not included, because the sandbox runs a single file: {linked.data.omitted_imports.join('; ')}. Inputs are plain JSON values, so code that needs these objects (for example attribute access on them) must be adapted before it can run.</p>}
+          {generic && workspaceProject && approved.length > 0 && <Select label="Load approved contract" value="" placeholder="Choose an approved contract to fill the validation cases"
+            options={approved.map(c => ({ value: c.contract_id, label: `${c.contract.name} v${c.contract.version} · ${(c.datasets || []).length} case(s)` }))}
+            onChange={(event) => { const doc = approved.find(c => c.contract_id === event.target.value); if (doc) setFixtures(fixtureFormFromContract(doc)); }} />}
           {generic && workspaceProject && <FunctionFixtures value={fixtures} onChange={setFixtures} />}
           {generic && !workspaceProject && <>
             <label htmlFor={`${id}-function-json`}>Contract and datasets JSON</label>

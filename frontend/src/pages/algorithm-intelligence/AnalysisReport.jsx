@@ -45,6 +45,10 @@ export function AnalysisReport({ run, refresh, onReview, kind = 'pr' }) {
     queryFn: () => algorithmsApi.getRun(childId), enabled: Boolean(childId && ['Benchmarks', 'Validation & constraints'].includes(section)), retry: false });
   const measured = !child.isError && child.data?.run_id === childId && child.data?.project_id === run.project_id ? child.data : null;
   const observed = fn?.detected_patterns?.map(p => human(p.kind)) || [];
+  // The discovery snapshot that holds this function's source: the run itself, or a PR's head snapshot.
+  const sourceRun = kind === 'discovery' ? run.run_id : run.head_discovery_run_id;
+  const workspaceLink = target => '/algorithm-intelligence?' + new URLSearchParams({ section: target, project: run.project_id,
+    run: sourceRun, function: fn.function_id });
   return <section className="ai-stack" aria-label="Algorithm analysis report">
     <div className="ai-list-row"><div><strong>{run.repository || run.repository_id || run.project_id}{run.pr_number && ' · PR #' + run.pr_number}</strong>
       <p>{run.head_sha?.slice(0, 12) || run.commit_sha?.slice(0, 12)} · {human(run.status)}{run.historical_only && ' · Historical'}</p>
@@ -71,7 +75,12 @@ export function AnalysisReport({ run, refresh, onReview, kind = 'pr' }) {
           <dt>Benchmark</dt><dd>{kind === 'discovery' ? 'Not run · discovery is static only' : human(row.benchmark_status || row.comparison_status)}</dd>
           <dt>Validation</dt><dd>{kind === 'discovery' ? 'Not run · needs an approved contract' : human(row.compatibility || row.finding_status)}</dd></dl>
         {(row.benchmark_reason || row.reason) && <p>{row.benchmark_reason || row.reason}</p>}
-        <Button size="sm" variant="outline" onClick={() => setSection('AI')}>View AI recommendations</Button></div>}
+        <div className="ai-actions">
+          <Button size="sm" variant="outline" onClick={() => setSection('AI')}>View AI recommendations</Button>
+          {sourceRun && fn?.function_id && !fn.qualified_name?.includes('.') && <>
+            <Button size="sm" onClick={() => window.location.assign(workspaceLink('Experiments'))}>Benchmark this function</Button>
+            <Button size="sm" variant="outline" onClick={() => window.location.assign(workspaceLink('Requirements'))}>Propose requirement</Button></>}
+        </div></div>}
       {row && section === 'Complexity' && <>{row.complexity ? <ComplexitySummary complexity={row.complexity} /> : <p>Static complexity was not established.</p>}
         {row.previous && <div className="ai-table-wrap"><StaticComparison row={row} /></div>}</>}
       {row && section === 'Benchmarks' && <><h4>Measured workloads</h4>
