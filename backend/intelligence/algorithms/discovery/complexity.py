@@ -925,6 +925,56 @@ def recursion_cost(node, name, ctx):
     return time, depth
 
 
+_INTERVAL_NODES = (ast.If, ast.Return, ast.Compare, ast.BoolOp, ast.BinOp, ast.UnaryOp, ast.Name, ast.Constant,
+                   ast.Subscript, ast.Call, ast.Load, ast.operator, ast.cmpop, ast.boolop, ast.unaryop)
+
+
+def interval_recursion_cost(node, name, ctx):
+    """Recursive binary search: a guarded [lo, hi] interval, a midpoint, and returned calls on one half."""
+    args = node.args if isinstance(node, ast.FunctionDef) else None
+    if not args or node.decorator_list or args.vararg or args.kwarg or args.kwonlyargs or len(node.body) < 3:
+        return None
+    params = [a.arg for a in (*args.posonlyargs, *args.args)]
+    guard, midpoint, rest = node.body[0], node.body[1], node.body[2:]
+    dump = lambda text: ast.dump(ast.parse(text, mode="eval").body)  # noqa: E731
+    if (not isinstance(guard, ast.If) or len(guard.body) != 1 or not isinstance(guard.body[0], ast.Return)
+            or not isinstance(midpoint, ast.Assign) or len(midpoint.targets) != 1
+            or not isinstance(midpoint.targets[0], ast.Name) or midpoint.targets[0].id in params):
+        return None
+    mid = midpoint.targets[0].id
+    for lo, hi in ((a, b) for a in params for b in params if a != b):
+        closed = ast.dump(guard.test) in {dump(f"{lo} > {hi}"), dump(f"{hi} < {lo}")}
+        half_open = ast.dump(guard.test) in {dump(f"{lo} >= {hi}"), dump(f"{hi} <= {lo}")}
+        if (closed or half_open) and ast.dump(midpoint.value) in {
+                dump(f"({lo} + {hi}) // 2"), dump(f"{lo} + ({hi} - {lo}) // 2"), dump(f"({lo} + {hi}) >> 1")}:
+            break
+    else:
+        return None
+    # Each frame ends on at most one call, and that call works on a strictly smaller half of the interval.
+    halves = [{lo: dump(f"{mid} + 1"), hi: dump(hi)}, {lo: dump(lo), hi: dump(mid if half_open else f"{mid} - 1")}]
+    walked = [n for statement in [guard, *rest] for n in ast.walk(statement)]
+    returned = {id(n.value) for n in walked if isinstance(n, ast.Return)}
+    calls = 0
+    for child in walked:
+        if not isinstance(child, _INTERVAL_NODES):
+            return None
+        if isinstance(child, ast.Call):
+            if (_call_label(child) != name or child.keywords or len(child.args) != len(params)
+                    or id(child) not in returned):
+                return None
+            given = [ast.dump(arg) for arg in child.args]
+            if not any(all(given[i] == half.get(p, dump(p)) for i, p in enumerate(params)) for half in halves):
+                return None
+            calls += 1
+    if not calls:
+        return None
+    size = ctx.size(f"{hi}-{lo}", f"{hi} - {lo}")
+    ctx.assume("Integer interval bounds, constant-time indexing and element comparison, unchanged function binding.")
+    ctx.note(f"The guard on {lo}/{hi} stops empty intervals; each frame returns at most one call on half of "
+             f"the interval around {mid}, so depth is bounded by {render(LOG(size))}.")
+    return LOG(size), LOG(size)
+
+
 # --------------------------------------------------------------------------- #
 # Structural refinements
 # --------------------------------------------------------------------------- #
@@ -1061,7 +1111,7 @@ def estimate(node, name, facts=(), parameter_annotations=None, language="python"
             unknown_reasons.insert(0, "space: " + space_term[1])
 
     if _self_calls(node, name) and not refinement:
-        recurrence = recursion_cost(node, name, context)
+        recurrence = recursion_cost(node, name, context) or interval_recursion_cost(node, name, context)
         if recurrence:
             time_term, space_term = recurrence
             unknown_reasons = []

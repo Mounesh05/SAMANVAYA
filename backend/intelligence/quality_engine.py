@@ -45,6 +45,7 @@ class QualityEngine:
     MAX_MEDIUM = 50
     MAX_COVERAGE_PENALTY = 100.0    # coverage 0% = max penalty
     MIN_COVERAGE_THRESHOLD = 80.0   # below this coverage, penalty applies
+    CRITICAL_SECRET_SCORE_CAP = 59  # highest score (grade D) while a critical secret is present
     MAX_COMPLEXITY = 50             # avg complexity that triggers max penalty
     MAX_DUPLICATION = 30.0          # duplication % that triggers max penalty
     MAX_ARCH_VIOLATIONS = 10
@@ -86,6 +87,10 @@ class QualityEngine:
         # Weighted sum of observed penalties
         total_penalty = sum(w[dim] * pen for dim, pen in penalties.items() if dim not in missing) / weight
         quality_score = max(0, min(100, round(100 - total_penalty)))
+        # A leaked live credential is a release blocker however clean the rest is: cap at grade D.
+        if any(f.severity == SeverityEnum.CRITICAL and "SECRET" in f.rule_id.upper()
+               for f in evidence.security.findings):
+            quality_score = min(quality_score, self.CRITICAL_SECRET_SCORE_CAP)
 
         # Per-dimension quality scores (100 = perfect, 0 = max penalty)
         dimension_scores = {

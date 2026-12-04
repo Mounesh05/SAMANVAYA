@@ -429,6 +429,29 @@ class CodeQualityService:
             return FunctionDiscovery(status="unavailable", source_revision=revision,
                                      diagnostics=[{"kind": "discovery_unavailable"}])
 
+    @staticmethod
+    def _scan_key_files(evidence, changed_files, repo_path):
+        """Scan key files (.pem, id_rsa, ...) once; no language analyzer sees them."""
+        from intelligence.analyzers.common.secrets_scanner import key_files, scan_secrets
+        from intelligence.evidence.models import SeverityEnum
+        keys = key_files(changed_files)
+        if not keys:
+            return
+        try:
+            found = scan_secrets(keys, repo_path)
+        except Exception:
+            logger.exception("Key-file secret scan failed")
+            evidence.analysis_quality.degrade("security", "key-file-scan-failed")
+            return
+        security = evidence.security
+        evidence.static_findings.extend(found)
+        security.findings.extend(found)
+        security.hardcoded_secrets.extend({"file": f.file_path, "line": f.line_number, "type": f.rule_id}
+                                          for f in found)
+        security.critical_count += sum(f.severity == SeverityEnum.CRITICAL for f in found)
+        security.high_count += sum(f.severity == SeverityEnum.HIGH for f in found)
+        security.medium_count += sum(f.severity == SeverityEnum.MEDIUM for f in found)
+
     async def _analyze_quality_pr(
         self,
         changed_files: list[str],
@@ -594,6 +617,7 @@ class CodeQualityService:
                 )
             
             evidence = EvidenceMerger.merge(evidence_list)
+            self._scan_key_files(evidence, changed_files, repo_path)
             if missing_files:
                 evidence.tools_skipped.append("selected-source-unavailable")
                 evidence.analysis_quality.degrade("source", "selected-source-unavailable")

@@ -418,3 +418,20 @@ def test_private_key_header_variants_detected(kind):
         Path(repo, "key.pem").write_text(header + "\nMIIEvQ\n", encoding="utf-8")
         findings = scan_secrets(["key.pem"], repo)
     assert any(f.rule_id == "SEC-SECRET-PRIVATE_KEY" for f in findings)
+
+
+def test_key_files_are_picked_regardless_of_language():
+    from intelligence.analyzers.common.secrets_scanner import key_files
+    files = ["app.py", "certs/server.pem", "deploy/id_rsa", "deploy/id_rsa.pub", "node_modules/x/k.pem", "a.KEY"]
+    assert key_files(files) == ["certs/server.pem", "deploy/id_rsa", "a.KEY"]
+
+
+def test_service_scans_key_files_once_into_security_evidence():
+    from domain.services.code_quality_service import CodeQualityService
+    from intelligence.evidence.models import CodeQualityEvidence
+    evidence = CodeQualityEvidence(repository_id="r", primary_language="python")
+    with TemporaryDirectory() as repo:
+        Path(repo, "key.pem").write_text("-----BEGIN PRIVATE KEY-----\nMIIEvQ\n", encoding="utf-8")
+        CodeQualityService._scan_key_files(evidence, ["app.py", "key.pem"], repo)
+    assert evidence.security.critical_count == 1
+    assert [f.rule_id for f in evidence.security.findings] == ["SEC-SECRET-PRIVATE_KEY"]

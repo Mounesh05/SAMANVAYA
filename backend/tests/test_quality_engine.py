@@ -198,3 +198,20 @@ class TestUnmeasuredAndDoubleCounting:
                                   security=SecurityEvidence(critical_count=1, findings=[secret]))
         parts = QualityEngine()._static_security_components(evidence)
         assert parts["static_findings"] + parts["security_findings"] == 10
+
+
+class TestCriticalSecretGradeCap:
+    @pytest.mark.asyncio
+    async def test_critical_secret_caps_an_otherwise_clean_repo_at_d(self):
+        secret = Finding(file_path="app.py", rule_id="SEC-SECRET-AWS_ACCESS_KEY", category="security",
+                         severity=SeverityEnum.CRITICAL, source_tool="secrets-scanner", message="AWS key")
+        result = await QualityEngine().calculate(_make_evidence(
+            static_findings=[secret], security=SecurityEvidence(critical_count=1, findings=[secret])))
+        assert result["quality_score"] <= 59 and result["quality_grade"] == "D"
+
+    @pytest.mark.asyncio
+    async def test_fixture_secret_does_not_cap_the_grade(self):
+        fixture = Finding(file_path="tests/t.py", rule_id="SEC-SECRET-AWS_ACCESS_KEY-FIXTURE", category="security",
+                          severity=SeverityEnum.LOW, source_tool="secrets-scanner", message="fixture")
+        result = await QualityEngine().calculate(_make_evidence(security=SecurityEvidence(findings=[fixture])))
+        assert result["quality_score"] > 59

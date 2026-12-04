@@ -274,6 +274,23 @@ def first_secret(text: str, label: str = "") -> str | None:
     return None
 
 
+KEY_FILE_SUFFIXES: Set[str] = {".pem", ".key", ".ppk", ".asc"}
+KEY_FILE_NAMES: Set[str] = {"id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"}
+
+
+def key_files(files: List[str]) -> List[str]:
+    """Key-material files that no language analyzer claims, so the caller must scan them once itself."""
+    from intelligence.analyzers.base import EXCLUDED_DIRS
+    result = []
+    for f in files:
+        path = Path(f.replace("\\", "/"))
+        if any(p.lower() in EXCLUDED_DIRS for p in path.parts[:-1]):
+            continue
+        if path.suffix.lower() in KEY_FILE_SUFFIXES or path.name in KEY_FILE_NAMES:
+            result.append(f)
+    return result
+
+
 def scan_secrets(
     files: List[str],
     repo_path: str,

@@ -319,3 +319,37 @@ def test_big_o_output_is_simplified():
     assert big_o(MUL(C(3), n)) == "O(n)"
     assert big_o(("mul", n, ("mul", n, LOG(n)))) == "O(n² log n)"
     assert big_o(ADD(MUL(C(2), n), C(5))) == "O(n)"
+
+
+RECURSIVE_BINARY_SEARCH = """
+def search(xs, target, lo, hi):
+    if lo > hi:
+        return -1
+    mid = (lo + hi) // 2
+    if xs[mid] == target:
+        return mid
+    elif xs[mid] < target:
+        return search(xs, target, mid + 1, hi)
+    else:
+        return search(xs, target, lo, mid - 1)
+"""
+
+
+def test_recursive_binary_search_is_logarithmic_through_discovery():
+    record = estimate_discovered(RECURSIVE_BINARY_SEARCH, "search")
+    assert record["status"] == "estimated"
+    assert record["time_complexity"] == "O(log n)" and record["space_complexity"] == "O(log n)"
+    assert record["dimension_bindings"]["n"] == "hi - lo"
+
+
+def test_binary_search_that_does_not_shrink_the_interval_stays_unknown():
+    # hi -> mid with a closed-interval guard can loop forever on lo == hi.
+    record = estimate(RECURSIVE_BINARY_SEARCH.replace("mid - 1", "mid"), "search")
+    assert record["time_complexity"] is None and record["status"] == "unknown"
+
+
+def test_binary_search_making_two_calls_per_frame_stays_unknown():
+    source = RECURSIVE_BINARY_SEARCH.replace(
+        "return search(xs, target, lo, mid - 1)",
+        "return search(xs, target, lo, mid - 1) + search(xs, target, mid + 1, hi)")
+    assert estimate(source, "search")["time_complexity"] is None
