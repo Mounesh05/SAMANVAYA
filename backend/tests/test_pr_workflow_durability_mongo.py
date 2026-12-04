@@ -122,6 +122,104 @@ async def test_real_mongo_abrupt_process_exit_recovers_from_exact_checkpoint(rea
     assert len(final["step_results"]) == 2 and final["report"]["durable"] is True
 
 
+CRASH_AT_STAGE = '''
+import asyncio, os, sys
+from motor.motor_asyncio import AsyncIOMotorClient
+from domain.models.pr_multi_agent import AgentOutcome, PRSnapshot
+from repositories.pr_workflow_repository import PRWorkflowRepository, parse
+
+async def main():
+    uri, database, collection, job_id, target, boundary = sys.argv[1:]
+    repo = PRWorkflowRepository(AsyncIOMotorClient(uri, serverSelectionTimeoutMS=3000)[database][collection])
+    lease = await repo.claim(job_id, "separate-process")
+    stages = parse(PRSnapshot, (await repo.read_owned(lease))["snapshot"]).stages()
+    for stage in stages[:stages.index(target) + (boundary == "after")]:
+        await repo.append_step(lease, AgentOutcome(specialist=stage, status="SUCCEEDED",
+            summary="Controlled subprocess result"), advances=True)
+    os._exit(23)
+
+asyncio.run(main())
+'''
+
+
+@pytest.mark.parametrize("boundary", ["before", "after"])
+@pytest.mark.parametrize("target", ["security_analysis", "algorithm_analysis", "cicd_analysis", "devops_analysis"])
+async def test_real_mongo_process_exit_at_each_optional_stage_recovers_once(real, monkeypatch, target, boundary):
+    """MA-21: abrupt worker exit around each optional stage replays only incomplete work and publishes once."""
+    import hashlib
+    from agents import pr_multi_agent
+    from domain.models.pr_multi_agent import OPTIONAL_STAGE_MARKERS, SpecialistReply
+    from domain.services.phase2_algorithm_reader import PersistedPhase2Reader
+    from test_phase2_algorithm_reader import store
+
+    db, manual, calls, repo, service, _ = real
+    # Synthetic Phase 2 rows activate the stage only; this is crash scaffolding, not Phase 2 integration evidence.
+    org = lambda rows: rows[0].update(organization_id="O1")
+    monkeypatch.setattr(PersistedPhase2Reader.__init__, "__defaults__",
+                        (store(code_quality_runs=org, algorithm_function_contracts=org),))
+    await db.code_quality_runs.insert_one({
+        "run_id": "quality-security-fixture", "repository_id": "P1", "commit_sha": workflow_tests.HEAD,
+        "status": "completed", "tools_executed": ["bandit"],
+        "execution_provenance": {"method": "quality-snapshot-v1", "organization_id": "O1", "repository": "owner/repo",
+                                 "source_hashes": {"module.py": hashlib.sha256(workflow_tests.SOURCE).hexdigest()}},
+    })
+    await db.code_quality_findings.insert_one({
+        "run_id": "quality-security-fixture", "repository_id": "P1", "file_path": "module.py", "line_number": 1,
+        "source_tool": "bandit", "rule_id": "B101", "category": "security", "message": "Synthetic security finding"})
+    await add_qa(db, organization_id="O1", artifact_provenance={
+        "repository": "owner/repo", "commit_sha": workflow_tests.HEAD, "revision_kind": "pr_head",
+        "workflow_run_id": 123, "run_attempt": 1, "artifact_id": 456, "artifact_sha256": "c" * 64,
+        "workflow_conclusion": "failure", "verification_scope": "GITHUB_ARTIFACT_BYTES_AT_RUN",
+    })
+
+    async def release_facts(_scope):
+        return "RL-verified/1", {"release_manifest_digest": "d" * 64, "release_review_state": "on_hold"}
+
+    async def cicd(view):
+        calls.append(view)
+        return workflow_tests.reply(view)
+
+    async def grounded(view):
+        calls.append(view)
+        marker = OPTIONAL_STAGE_MARKERS[view.specialist]
+        fact = next((row for row in view.observations if row.metric == marker), view.observations[0])
+        return SpecialistReply.model_validate({"summary": "Observed verified fact", "claims": [{
+            "kind": "OBSERVATION", "statement": "Observed fact", "topic": fact.metric,
+            "evidence_refs": [fact.evidence_id], "observation_id": fact.observation_id, "asserted_value": fact.value}]})
+
+    monkeypatch.setattr(manual.resolver, "release_facts", release_facts)
+    monkeypatch.setattr(pr_multi_agent, "_model_reply", grounded)
+    manual.cicd_specialist = cicd
+    job = await start(service)
+    process = await asyncio.create_subprocess_exec(sys.executable, "-c", CRASH_AT_STAGE, os.environ["MONGO_URI"],
+        repo.collection.database.name, repo.collection.name, job["job_id"], target, boundary,
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+    try:
+        stdout, stderr = await asyncio.wait_for(process.communicate(), 30)
+        assert process.returncode == 23, (stdout.decode(), stderr.decode())
+    finally:
+        if process.returncode is None:
+            process.kill()
+            await process.wait()
+    stages = ["code_analysis", "security_analysis", "algorithm_analysis", "qa_analysis", "cicd_analysis",
+              "devops_analysis"]
+    done = stages.index(target) + (boundary == "after")
+    partial = await repo.collection.find_one({"_id": job["job_id"]})
+    assert partial["status"] == "RUNNING" and "report" not in partial
+    assert [step["outcome"]["specialist"] for step in partial["step_results"]] == stages[:done]
+    await expire(repo, job["job_id"])
+    restarted = DurablePRWorkflowService(manual=manual, repository=PRWorkflowRepository(repo.collection))
+    await restarted.run_ready()
+    final = await restarted.get(job["job_id"], {"employee_id": "A"})
+    assert final["status"] == "FINALIZED" and final["generation"] == 2, final.get("last_error")
+    assert [view.specialist for view in calls] == stages[done:]
+    assert [step["outcome"]["specialist"] for step in final["step_results"]] == stages
+    assert [outcome["specialist"] for outcome in final["report"]["outcomes"]] == stages
+    assert await repo.collection.count_documents({"report": {"$exists": True}}) == 1
+    await restarted.run_ready()
+    assert (await restarted.get(job["job_id"], {"employee_id": "A"}))["report"] == final["report"]
+
+
 QUOTA_PROCESS = """
 import asyncio, json, sys
 from types import SimpleNamespace
