@@ -109,6 +109,7 @@ class PRWorkflowRuntime:
         return result
 
     async def _loop(self):
+        failures = 0
         while True:
             try:
                 require_worker()
@@ -119,9 +120,12 @@ class PRWorkflowRuntime:
                 await self.service.run_ready(limit=1, before_claim=require_worker)
                 from domain.services.pr_report_release_attachment import resume_ready
                 await resume_ready(self.service)  # MAS-13 restart recovery
-            except Exception as error:
-                logger.warning("Manual PR workflow poll failed (%s); retrying", type(error).__name__)
+                failures = 0
+            except Exception:
+                failures += 1
+                logger.exception("Manual PR workflow poll failed (%d in a row); retrying", failures)
             try:
-                await asyncio.wait_for(self._wake.wait(), self.poll_seconds)
+                # Back off on repeated failures (capped at 60 s) so a broken dependency does not flood the log.
+                await asyncio.wait_for(self._wake.wait(), min(60, self.poll_seconds * 2 ** min(failures, 5)))
             except TimeoutError:
                 pass

@@ -20,6 +20,7 @@ from intelligence.analyzers.common.duplication import analyze_duplication
 from intelligence.analyzers.common.secrets_scanner import scan_secrets
 from intelligence.evidence.models import (
     CodeQualityEvidence,
+    ComplexityEvidence,
     Finding,
     SecurityEvidence,
     SeverityEnum,
@@ -137,18 +138,33 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         if not files:
             return evidence
 
-        # Run passes concurrently
+        # Run passes concurrently; one failing pass degrades its dimension instead of the whole run.
         lint_findings, tsc_findings, dep_vulns, complexity_ev = await asyncio.gather(
             self._eslint(files, repo_path, evidence),
             self._tsc(repo_path, evidence, changed_files=files),
             self._npm_audit(repo_path, evidence, offline=bool((pr_context or {}).get("isolated_quality_worker"))),
             analyze_complexity(files, repo_path, evidence.tools_executed, evidence.tools_skipped),
+            return_exceptions=True,
         )
+        for result, dimension, tool in ((lint_findings, "static_analysis", "eslint-pipeline-failed"),
+                                        (tsc_findings, "static_analysis", "tsc-pipeline-failed"),
+                                        (dep_vulns, "security", "npm-audit-pipeline-failed")):
+            if isinstance(result, Exception):
+                self._degrade_quality(evidence, dimension, tool, penalty=0.10)
+        lint_findings, tsc_findings, dep_vulns = (
+            [] if isinstance(r, Exception) else r for r in (lint_findings, tsc_findings, dep_vulns))
+        if isinstance(complexity_ev, Exception):
+            self._degrade_quality(evidence, "complexity", "complexity-pipeline-failed", penalty=0.10)
+            complexity_ev = ComplexityEvidence(is_available=False, average_complexity=None)
 
         evidence.static_findings.extend(lint_findings)
         evidence.static_findings.extend(tsc_findings)
 
-        secret_findings = scan_secrets(files, repo_path)
+        try:
+            secret_findings = scan_secrets(files, repo_path)
+        except Exception:
+            self._degrade_quality(evidence, "security", "secrets-pipeline-failed", penalty=0.10)
+            secret_findings = []
         evidence.static_findings.extend(secret_findings)
 
         all_sec = [f for f in secret_findings if f.category == "security"]
@@ -161,11 +177,18 @@ class JavaScriptAnalyzer(BaseAnalyzer):
                 for f in secret_findings
             ],
             dependency_vulnerabilities=dep_vulns,
+            findings=all_sec,
         )
 
         evidence.complexity = complexity_ev
-        evidence.duplication = analyze_duplication(files, repo_path)
-        evidence.testing = self._detect_test_framework(repo_path, evidence)
+        try:
+            evidence.duplication = analyze_duplication(files, repo_path)
+        except Exception:
+            self._degrade_quality(evidence, "maintainability", "duplication-pipeline-failed", penalty=0.10)
+        try:
+            evidence.testing = self._detect_test_framework(repo_path, evidence)
+        except Exception:
+            self._degrade_quality(evidence, "testing", "test-detection-failed", penalty=0.10)
 
         evidence.analysis_duration_ms = (time.perf_counter() - start) * 1000
         return evidence
@@ -309,8 +332,9 @@ class JavaScriptAnalyzer(BaseAnalyzer):
         if pkg.exists():
             try:
                 data = json.loads(pkg.read_text())
-                scripts = data.get("scripts", {})
-                test_cmd = scripts.get("test", "")
+                scripts = data.get("scripts") if isinstance(data, dict) else None
+                test_cmd = scripts.get("test") if isinstance(scripts, dict) else None
+                test_cmd = test_cmd if isinstance(test_cmd, str) else ""
                 for fw in ("jest", "vitest", "mocha", "jasmine"):
                     if fw in test_cmd:
                         # Coverage data not collected - reduce confidence

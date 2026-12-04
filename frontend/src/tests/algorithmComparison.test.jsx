@@ -92,10 +92,10 @@ describe('Numeric sorting benchmark', () => {
     submit();
     expect(screen.getByRole('alert')).toHaveTextContent('names must be unique');
     change('Candidate 2 name', 'sort-2');
-    for (const invalid of ['-1', '1.5', '100,', '1e3', '10001', '9007199254740992']) {
+    for (const invalid of ['-1', '1.5', '100,', '1e3', '100001', '9007199254740992']) {
       change('Input sizes', invalid);
       submit();
-      expect(screen.getByRole('alert')).toHaveTextContent('integers in 0..10000');
+      expect(screen.getByRole('alert')).toHaveTextContent('integers in 0..100000');
     }
     change('Input sizes', '100, 100');
     submit();

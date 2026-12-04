@@ -640,3 +640,38 @@ async def test_durable_ledger_requires_majority_journaled_writes_and_primary_rea
     assert repo.collection.write_concern.document == {"w": "majority", "j": True, "wtimeout": 5000}
     assert repo.collection.read_concern.document == {"level": "majority"}
     assert repo.collection.read_preference == ReadPreference.PRIMARY
+
+
+@pytest.mark.parametrize("dead", ["cancel", "exhaust"])
+async def test_dead_job_is_rerun_for_the_same_head(durable, dead):
+    _, _, _, _, clock, repo, service = durable
+    job = await start(service)
+    if dead == "cancel":
+        await service.cancel(job["job_id"], {"employee_id": "A"})
+    else:
+        for index in range(3):
+            assert await repo.claim(job["job_id"], f"crashing-{index}") is not None
+            clock.advance()
+        await repo.ready_ids()
+    assert (await repo.header(job["job_id"]))["status"] in ("FAILED", "CANCELLED")
+    again = await start(service)
+    stored = await service.get(again["job_id"], {"employee_id": "A"})
+    assert again["job_id"] == job["job_id"] and stored["status"] == "PENDING"
+    assert stored["attempts"] == 0 and "last_error" not in stored
+    await service.execute(again["job_id"])
+    assert (await repo.header(again["job_id"]))["status"] == "FINALIZED"
+
+
+@pytest.mark.parametrize("status,expected,code", [
+    (403, "FAILED", "AUTHORIZATION_OR_SCOPE_REVOKED"), (404, "FAILED", "AUTHORIZATION_OR_SCOPE_REVOKED"),
+    (409, "FAILED", "SOURCE_REQUEST_REJECTED"), (429, "RETRY_WAIT", "SOURCE_UNAVAILABLE"),
+    (502, "RETRY_WAIT", "SOURCE_UNAVAILABLE")])
+async def test_http_errors_are_classified_by_status(durable, monkeypatch, status, expected, code):
+    _, _, _, _, _, repo, service = durable
+    job = await start(service)
+    async def refuse(*args, **kwargs):
+        raise HTTPException(status, "source said no")
+    monkeypatch.setattr(service, "authorize_header", refuse)
+    await service.execute(job["job_id"])
+    stored = await repo.collection.find_one({"_id": job["job_id"]})
+    assert stored["status"] == expected and stored["last_error"]["code"] == code

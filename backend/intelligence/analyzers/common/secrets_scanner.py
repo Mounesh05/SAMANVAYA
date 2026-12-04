@@ -60,7 +60,7 @@ SECRET_PATTERNS: List[tuple] = [
 
     # Cryptographic
     ("private_key",
-     r"-----BEGIN\s(?:RSA|EC|DSA|OPENSSH)\sPRIVATE\sKEY-----",
+     r"-----BEGIN\s(?:(?:RSA|EC|DSA|OPENSSH|ENCRYPTED)\s)?PRIVATE\sKEY-----",
      SeverityEnum.CRITICAL,
      "Private key block detected"),
 

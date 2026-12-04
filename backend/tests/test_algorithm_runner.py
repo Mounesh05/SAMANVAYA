@@ -188,7 +188,7 @@ def test_availability_inspects_both_fixed_images_without_running():
 
 def test_timeout_kills_client_and_force_removes_container():
     mock = DockerMock(hang=True)
-    with pytest.raises(BenchmarkFailure, match="total deadline"):
+    with pytest.raises(BenchmarkFailure, match="exceeded"):
         run_mock(mock, DockerBenchmarkRunner(timeout_seconds=0.05))
     assert mock.runs[0].killed
     assert any(a[1:3] == ("rm", "--force") for a, _ in mock.calls)
@@ -257,7 +257,7 @@ def test_candidate_load_error_is_a_result_not_controller_failure():
     assert run_mock(DockerMock(output=json.dumps(message).encode()))["results"][0]["error"]
 
 
-@pytest.mark.parametrize("key,value", [("sizes", [10001]), ("sizes", [True]), ("sizes", []),
+@pytest.mark.parametrize("key,value", [("sizes", [100001]), ("sizes", [True]), ("sizes", []),
                                       ("candidates", []), ("repetitions", 11), ("repetitions", True),
                                       ("seed", -1), ("language", "shell"),
                                       ("distributions", ["unknown"]), ("distributions", ["random", "random"])])

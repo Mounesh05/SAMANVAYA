@@ -76,7 +76,7 @@ def test_repeated_sorting_bounds_include_the_repeated_sort():
         "schedule",
     )
     assert record["dimension_bindings"] == {"n": "tasks"}
-    assert record["time_complexity"] == "O(n n log n)"
+    assert record["time_complexity"] == "O(n² log n)"
     assert record["status"] == "estimated"
 
 
@@ -310,3 +310,12 @@ def test_a_local_keeps_its_collection_kind_only_when_it_cannot_change():
     assert rebound["time_complexity"] is None
     shadowed = estimate("def f(xs, list):\n    out = list(xs)\n    out.sort()\n    return out\n", "f")
     assert shadowed["time_complexity"] is None
+
+
+def test_big_o_output_is_simplified():
+    from intelligence.algorithms.discovery.complexity import ADD, C, D, LOG, MUL, big_o
+    n = D("n")
+    assert big_o(C(100)) == "O(1)"
+    assert big_o(MUL(C(3), n)) == "O(n)"
+    assert big_o(("mul", n, ("mul", n, LOG(n)))) == "O(n² log n)"
+    assert big_o(ADD(MUL(C(2), n), C(5))) == "O(n)"

@@ -37,6 +37,7 @@ def _make_evidence(**overrides) -> CodeQualityEvidence:
         "architecture": ArchitectureEvidence(),
         "ci_cd": CICDEvidence(),
         "analysis_quality": AnalysisQuality(),
+        "tools_executed": ["ruff", "bandit"],
     }
     defaults.update(overrides)
     return CodeQualityEvidence(**defaults)
@@ -83,7 +84,8 @@ class TestQualityEngine:
         result = await engine.calculate(evidence)
 
         assert result["quality_score"] == 100
-        assert result["penalties"]["testing"] == 0.0
+        assert result["penalties"]["testing"] is None
+        assert result["dimension_scores"]["testing"] is None
 
     @pytest.mark.asyncio
     async def test_low_coverage_penalized(self, engine):
@@ -159,3 +161,40 @@ class TestQualityEngine:
         )
         result = await engine.calculate(evidence)
         assert result["quality_score"] >= 0
+
+
+class TestUnmeasuredAndDoubleCounting:
+    """Regressions: unmeasured evidence is left out, secrets are counted once."""
+
+    @pytest.mark.asyncio
+    async def test_no_lint_tool_leaves_run_unscored(self):
+        # A secret + an unparseable file used to score 94/"A" with testing and complexity at 100.
+        secret = Finding(file_path="app.py", rule_id="SECRET-aws_access_key", category="security",
+                         severity=SeverityEnum.CRITICAL, source_tool="secrets_scanner", message="AWS key")
+        evidence = _make_evidence(tools_executed=["ast-syntax-fallback"], static_findings=[secret],
+                                  security=SecurityEvidence(critical_count=1, findings=[secret]),
+                                  complexity=ComplexityEvidence(is_available=False, average_complexity=None))
+        result = await QualityEngine().calculate(evidence)
+        assert result["quality_score"] is None and result["quality_grade"] is None
+
+    @pytest.mark.asyncio
+    async def test_unmeasured_dimensions_excluded_outside_snapshots(self):
+        evidence = _make_evidence(complexity=ComplexityEvidence(is_available=False, average_complexity=None))
+        result = await QualityEngine().calculate(evidence)
+        assert result["dimension_scores"]["testing"] is None
+        assert result["dimension_scores"]["complexity"] is None
+
+    @pytest.mark.asyncio
+    async def test_complexity_left_out_when_a_file_could_not_be_parsed(self):
+        evidence = _make_evidence(tools_skipped=["complexity:unparsable-source"])
+        result = await QualityEngine().calculate(evidence)
+        assert result["dimension_scores"]["complexity"] is None
+
+    @pytest.mark.asyncio
+    async def test_secret_in_static_and_security_counted_once(self):
+        secret = Finding(file_path="app.py", rule_id="SECRET-aws_access_key", category="security",
+                         severity=SeverityEnum.CRITICAL, source_tool="secrets_scanner", message="AWS key")
+        evidence = _make_evidence(static_findings=[secret],
+                                  security=SecurityEvidence(critical_count=1, findings=[secret]))
+        parts = QualityEngine()._static_security_components(evidence)
+        assert parts["static_findings"] + parts["security_findings"] == 10

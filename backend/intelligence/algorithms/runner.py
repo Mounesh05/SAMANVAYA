@@ -21,6 +21,7 @@ class BenchmarkFailure(RuntimeError):
     """A worker timed out, exceeded its output budget, or broke the protocol."""
 
 
+MAX_SIZE = 100_000  # larger n separates growth classes that look alike at 10k
 IMAGES = {
     "python": "samanvaya-benchmark-python:1",
     "javascript": "samanvaya-benchmark-node:1",
@@ -144,9 +145,9 @@ class DockerBenchmarkRunner:
         if not is_generic(payload):
             sizes = payload.get("sizes")
             if (not isinstance(sizes, list) or not 1 <= len(sizes) <= 16
-                    or any(type(n) is not int or not 0 <= n <= 10_000 for n in sizes)
+                    or any(type(n) is not int or not 0 <= n <= MAX_SIZE for n in sizes)
                     or len(set(sizes)) != len(sizes)):
-                raise ValueError("sizes must contain 1..16 unique integers in 0..10000")
+                raise ValueError(f"sizes must contain 1..16 unique integers in 0..{MAX_SIZE}")
             distributions = payload.get("distributions")
             if (not isinstance(distributions, list) or not 1 <= len(distributions) <= 4
                     or any(not isinstance(d, str) or d not in DISTRIBUTIONS for d in distributions)
@@ -296,7 +297,10 @@ class DockerBenchmarkRunner:
                                 "protocol": "json-function-v1" if is_generic(payload) else "numeric-ascending-sort-v1"})
             results, tools, workers = [], {}, []
             for candidate in payload["candidates"]:
-                message = await self._candidate(payload, candidate)
+                try:
+                    message = await asyncio.wait_for(self._candidate(payload, candidate), timeout)
+                except asyncio.TimeoutError as exc:
+                    raise BenchmarkFailure(f"Candidate {candidate['name']!r} exceeded its {timeout}s timeout") from exc
                 results.append(message["result"])
                 tools.update(message["tools"])
                 worker = {**message["environment"], "candidate": candidate["name"]}
@@ -306,10 +310,12 @@ class DockerBenchmarkRunner:
             environment["workers"] = workers
             return {"environment": environment, "results": results, "tools": tools}
 
+        # Each candidate gets the full timeout; the total also covers one slot for image inspection.
+        total = timeout * (len(payload["candidates"]) + 1)
         try:
-            return await asyncio.wait_for(execute(), timeout)
+            return await asyncio.wait_for(execute(), total)
         except asyncio.TimeoutError as exc:
-            raise BenchmarkFailure(f"Benchmark exceeded total deadline of {timeout}s") from exc
+            raise BenchmarkFailure(f"Benchmark exceeded total deadline of {total}s") from exc
 
     async def analyze(self, payload):
         """Parse JavaScript/TypeScript ASTs in fixed containers, without invoking source."""

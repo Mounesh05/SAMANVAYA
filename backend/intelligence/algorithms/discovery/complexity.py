@@ -174,10 +174,41 @@ def render(term, precedence=0):
     return f"({body})" if precedence > 1 else body
 
 
+def _asymptotic(term):
+    """Big-O form: constants become 1, constant multipliers drop, repeated factors fold into powers."""
+    kind = term[0]
+    if kind == "const":
+        return C(1)
+    if kind == "add":
+        return ADD(*(_asymptotic(child) for child in term[1]))
+    if kind not in ("mul", "pow"):
+        return term
+    factors = []  # [(factor, exponent)]; terms hold lists, so no dict
+
+    def collect(node, times):
+        if node[0] == "mul":
+            collect(node[1], times)
+            collect(node[2], times)
+        elif node[0] == "pow":
+            collect(node[1], times * node[2])
+        elif node[0] != "const":
+            node = _asymptotic(node)
+            for index, (seen, exponent) in enumerate(factors):
+                if seen == node:
+                    factors[index] = (seen, exponent + times)
+                    return
+            factors.append((node, times))
+    collect(term, 1)
+    result = C(1)
+    for factor, exponent in factors:
+        result = MUL(result, factor if exponent == 1 else ("pow", factor, exponent))
+    return result
+
+
 def big_o(term):
     if term[0] == "unknown":
         return None
-    return "O(" + render(term) + ")" if term[0] != "const" or term[1] > 1 else "O(1)"
+    return "O(" + render(_asymptotic(term)) + ")"
 
 
 # --------------------------------------------------------------------------- #

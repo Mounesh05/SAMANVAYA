@@ -43,10 +43,9 @@ def _error(code, message, status=409):
 
 async def eligible_approvers(project, org, requester):
     """Release Approvers: active, same-org release managers or QA verifiers with project access."""
-    users = await col("users").find({"org_id": org, "is_active": True, "role": {"$in": ["DEVOPS", "QA"]}},
-                                    {"_id": 0}).limit(500).to_list(500)
     eligible = []
-    for user in users:
+    async for user in col("users").find({"org_id": org, "is_active": True, "role": {"$in": ["DEVOPS", "QA"]}},
+                                        {"_id": 0}):
         if (user.get("employee_id") and user["employee_id"] != requester
                 and (releases.can_manage(user) or releases.can_verify(user))
                 and project in await get_accessible_project_ids(user)):
@@ -180,7 +179,15 @@ async def resume_ready(service, limit=20):
         approval = await hitl_service.get_approval_status(doc["approval_id"])
         if not approval:
             continue
-        if approval["status"] == "rejected":
+        if approval["status"] == "approved":
+            # Crash between hitl claim and the state move: the decision stands, so finish it now.
+            moved = await attachments().update_one(
+                {"_id": doc["_id"], "state": PENDING, "approval_id": approval["id"]},
+                {"$set": {"state": APPROVED, "approved_by": approval.get("approved_by"),
+                          "approved_at": approval.get("approved_at") or _now()}})
+            if moved.matched_count == 1:
+                await finish(service, doc["_id"])
+        elif approval["status"] == "rejected":
             await reject(approval["id"])
         elif approval["status"] == "expired" or (approval["status"] == "pending" and approval["expires_at"] <= _now()):
             await attachments().update_one({"_id": doc["_id"], "state": PENDING, "approval_id": approval["id"]},

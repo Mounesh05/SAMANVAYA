@@ -401,7 +401,7 @@ export function AlgorithmComparisonPanel({ workspaceProject } = {}) {
       return;
     }
     let error = '';
-    if (!generic && (sizeParts.some((part) => !/^\d+$/.test(part)) || parsedSizes.some((size) => !Number.isSafeInteger(size) || size < 0 || size > 10000))) error = 'Sizes must be comma-separated integers in 0..10000.';
+    if (!generic && (sizeParts.some((part) => !/^\d+$/.test(part)) || parsedSizes.some((size) => !Number.isSafeInteger(size) || size < 0 || size > 100000))) error = 'Sizes must be comma-separated integers in 0..100000.';
     else if (!generic && parsedSizes.length > 16) error = 'Provide at most 16 sizes.';
     else if (!generic && new Set(parsedSizes).size !== parsedSizes.length) error = 'Sizes must be unique.';
     else if (objective === 'memory' && language !== 'python') error = 'Memory objective is supported only for Python.';
@@ -451,7 +451,7 @@ export function AlgorithmComparisonPanel({ workspaceProject } = {}) {
         </> : <>
         <p>Provide a named synchronous Python, JavaScript, or TypeScript function taking one numeric list/array. Return a numerically ascending list/array with the same values, or sort in-place and return Python None / JavaScript undefined. Sources are sent to the benchmark service; do not include secrets.</p>
         <p>Unsupported contracts: async functions, promises, generators, JavaScript null, sparse or nonnumeric output, custom comparators, and object sorting. Stability is not tested. Python functions must be defined at module level; JS/TS named functions or CommonJS exports are supported. TypeScript export function is transpiled, not semantically type-checked. Dependencies must already exist in the worker image.</p>
-        <p>Five repetitions per case; seed 42; random, sorted, reversed, and duplicates distributions. Default sizes cover empty, singleton, small, and larger inputs; choose up to 16 unique sizes in 0..10000. Python memory objective and limit apply to Memray peak tracked allocations, not RSS or total RAM. Node reports signed heap delta, not peak memory; memory objectives and limits are unsupported.</p>
+        <p>Five repetitions per case; seed 42; random, sorted, reversed, and duplicates distributions. Default sizes cover empty, singleton, small, and larger inputs; choose up to 16 unique sizes in 0..100000. Python memory objective and limit apply to Memray peak tracked allocations, not RSS or total RAM. Node reports signed heap delta, not peak memory; memory objectives and limits are unsupported.</p>
         </>)}
         {!workspaceProject && generic && <p>Five repetitions per dataset; seed 42. Python memory objective and limit use peak tracked allocations, not RSS or total RAM. Node heap delta is not peak memory and does not support memory objectives or tracked allocation limits.</p>}
         {!workspaceProject && <>

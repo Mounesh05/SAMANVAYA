@@ -1,6 +1,7 @@
 """Container entrypoint and Python harness. Never invoke with submitted code on the host."""
 
 import copy
+import gc
 import inspect
 import math
 import json
@@ -31,6 +32,19 @@ except ImportError:  # Package import on the host (data-only helpers/tests).
     )
 
 MEMORY_METRIC = "memray_peak_tracked_allocations_bytes"
+TARGET_SAMPLE_SECONDS = 0.001   # batch calls until one timer reading spans ~1 ms
+MAX_LOOPS = 1000
+CLONE_BUDGET_BYTES = 16_000_000  # bounds the pre-made argument copies held per sample
+
+
+def loops_for(single_call_seconds, original):
+    """Calls per timing sample, bounded by the memory the argument copies need."""
+    if not single_call_seconds or single_call_seconds <= 0 or not math.isfinite(single_call_seconds):
+        wanted = MAX_LOOPS
+    else:
+        wanted = math.ceil(TARGET_SAMPLE_SECONDS / single_call_seconds)
+    approx = max(1, len(json.dumps(original, default=str)))
+    return max(1, min(MAX_LOOPS, wanted, CLONE_BUDGET_BYTES // approx))
 
 
 def benchmark_independent_cases(payload, function, result, memray, pyperf):
@@ -65,25 +79,41 @@ def benchmark_independent_cases(payload, function, result, memray, pyperf):
             validate_output(output, arguments)
             return output
         try:
-            for _ in range(2):
-                invoke()
+            invoke()
+            warm = None
+            with suppress(Exception):
+                warm = pyperf.perf_counter()
+            invoke()
+            with suppress(Exception):
+                warm = pyperf.perf_counter() - warm if warm is not None else None
+            loops = loops_for(warm, original)
             timing_error = None
             timing_invalid = False
             for _ in range(payload["repetitions"]):
-                # Clone outside the timed region, exactly as the historical harness.
-                arguments = copy.deepcopy(original)
+                # Clone outside the timed region; one sample = mean of `loops` calls, GC paused.
+                batch = [copy.deepcopy(original) for _ in range(loops)]
+                outputs = []
+                gc_was_enabled = gc.isenabled()
+                gc.collect()
+                gc.disable()
                 try:
-                    start = pyperf.perf_counter()
-                except Exception as exc:
-                    start = None
-                    timing_error = type(exc).__name__ + ": timing instrumentation unavailable"
-                output = function(*arguments)
-                try:
-                    elapsed = pyperf.perf_counter() - start if start is not None else None
-                except Exception as exc:
-                    elapsed = None
-                    timing_error = type(exc).__name__ + ": timing instrumentation unavailable"
-                validate_output(output, arguments)
+                    try:
+                        start = pyperf.perf_counter()
+                    except Exception as exc:
+                        start = None
+                        timing_error = type(exc).__name__ + ": timing instrumentation unavailable"
+                    for arguments in batch:
+                        outputs.append(function(*arguments))
+                    try:
+                        elapsed = (pyperf.perf_counter() - start) / loops if start is not None else None
+                    except Exception as exc:
+                        elapsed = None
+                        timing_error = type(exc).__name__ + ": timing instrumentation unavailable"
+                finally:
+                    if gc_was_enabled:
+                        gc.enable()
+                for output, arguments in zip(outputs, batch):
+                    validate_output(output, arguments)
                 if elapsed is not None:
                     if not math.isfinite(elapsed) or elapsed < 0:
                         timing_error = "Invalid clock measurement"
@@ -318,17 +348,29 @@ def benchmark(payload):
     return message
 
 
+def child_timeout(raw):
+    """The requested per-candidate timeout, less a margin so the supervisor can still report."""
+    try:
+        requested = json.loads(raw).get("resources", {}).get("timeout_seconds", 120)
+    except (ValueError, AttributeError):
+        requested = 120
+    if type(requested) is not int or not 1 <= requested <= 120:
+        requested = 120
+    return max(1, requested - 5)
+
+
 def supervise():
     # The candidate runs only in a child inside the container. Its stdout/stderr never
     # share the controller protocol; the private result file is NOT tamper-proof.
     payload = sys.stdin.buffer.read(1_300_001)
     if len(payload) > 1_300_000:
         raise ValueError("worker input too large")
+    timeout = child_timeout(payload)
     with tempfile.TemporaryDirectory(prefix="benchmark-", dir="/tmp") as directory:
         result_path = str(Path(directory) / "result.json")
         completed = subprocess.run(
             [sys.executable, "-B", __file__, "--child", result_path], input=payload,
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=115, check=False,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=timeout, check=False,
         )
         if completed.returncode:
             raise RuntimeError(f"candidate harness exited with status {completed.returncode}")

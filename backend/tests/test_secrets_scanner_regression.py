@@ -408,3 +408,13 @@ class TestFileHandlingAndEdgeCases:
 
             findings = scan_secrets(["clean.py"], tmp_dir)
             assert len(findings) == 0
+
+
+@pytest.mark.parametrize("kind", ["", "RSA ", "EC ", "OPENSSH ", "ENCRYPTED "])
+def test_private_key_header_variants_detected(kind):
+    # PKCS#8 "BEGIN PRIVATE KEY" is the most common format and used to be missed.
+    header = "-----BEGIN " + kind + "PRIVATE KEY-----"
+    with TemporaryDirectory() as repo:
+        Path(repo, "key.pem").write_text(header + "\nMIIEvQ\n", encoding="utf-8")
+        findings = scan_secrets(["key.pem"], repo)
+    assert any(f.rule_id == "SEC-SECRET-PRIVATE_KEY" for f in findings)

@@ -172,3 +172,19 @@ async def test_real_mongo_restart_resumes_approved_attachment_exactly_once(ready
     finally:
         await collection.drop()
         client.close()
+
+
+async def test_crash_between_claim_and_state_move_is_repaired_on_resume(ready):
+    db, service, job_id = ready
+    pending, approval = await requested(db, service, job_id)
+    assert await hitl_service.claim(approval["id"], "D1")  # approved, then the process dies
+    assert (await db.pr_report_release_attachments.find_one({}))["state"] == gate.PENDING
+    await gate.resume_ready(service)
+    done = await db.pr_report_release_attachments.find_one({"_id": pending["attachment_id"]})
+    assert done["state"] == gate.ATTACHED and done["approved_by"] == "D1"
+
+
+async def test_eligible_approvers_are_not_capped(ready):
+    db, _, _ = ready
+    await db.users.insert_many([{**DEVOPS, "employee_id": f"D{i}"} for i in range(2, 503)])
+    assert len(await gate.eligible_approvers("P1", "O1", "A")) == 503

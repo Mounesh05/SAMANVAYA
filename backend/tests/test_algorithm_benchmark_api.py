@@ -279,7 +279,7 @@ async def test_invalid_feedback_is_rejected(api, body, payload):
     ("project_id", " "), ("project_id", "x" * 201), ("language", "shell"),
     ("candidates", []), ("candidates", [{"name": "only", "source": "x", "entrypoint": "sort"}]),
     ("sizes", []), ("sizes", [True]), ("sizes", ["10"]), ("sizes", [1.5]),
-    ("sizes", [-1]), ("sizes", [10001]), ("sizes", [10, 10]), ("sizes", list(range(17))),
+    ("sizes", [-1]), ("sizes", [100001]), ("sizes", [10, 10]), ("sizes", list(range(17))),
     ("distributions", []), ("distributions", ["unknown"]), ("distributions", ["random", "random"]),
     ("repetitions", 0), ("repetitions", 11), ("repetitions", True), ("repetitions", "2"),
     ("seed", -1), ("seed", 2**32), ("seed", True), ("objective", "energy"),

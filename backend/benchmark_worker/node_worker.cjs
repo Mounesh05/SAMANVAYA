@@ -442,6 +442,14 @@ function benchmarkFunctionCases(payload, fn, result) {
   }
 }
 
+const TARGET_SAMPLE_SECONDS = 0.001, MAX_LOOPS = 1000, CLONE_BUDGET_BYTES = 16000000;
+function loopsFor(singleCallSeconds, original) {
+  const wanted = Number.isFinite(singleCallSeconds) && singleCallSeconds > 0
+    ? Math.ceil(TARGET_SAMPLE_SECONDS / singleCallSeconds) : MAX_LOOPS;
+  const approx = Math.max(1, JSON.stringify(original).length);
+  return Math.max(1, Math.min(MAX_LOOPS, wanted, Math.floor(CLONE_BUDGET_BYTES / approx)));
+}
+
 function benchmarkIndependentCases(payload, fn, result, clock = () => performance.now(), memory = () => process.memoryUsage().heapUsed) {
   const generic = isGeneric(payload);
   const descriptors = generic ? payload.datasets : payload.sizes.flatMap(size => payload.distributions.map(distribution => ({size, distribution})));
@@ -463,16 +471,22 @@ function benchmarkIndependentCases(payload, fn, result, clock = () => performanc
     };
     const invoke = () => { const args = clone(); check(fn(...args), args); };
     try {
-      for (let i = 0; i < 2; i++) invoke();
+      invoke();
+      let warm = null;
+      try { warm = clock(); invoke(); warm = (clock() - warm) / 1000; } catch { warm = null; }
+      const loops = loopsFor(warm, original);
       let timingError = null, timingInvalid = false;
       for (let i = 0; i < payload.repetitions; i++) {
-        const args = clone();
+        // Clone outside the timed region; one sample = mean of `loops` calls after a forced GC.
+        const batch = Array.from({length: loops}, clone);
+        const outputs = [];
+        if (global.gc) global.gc();
         let start = null;
         try { start = clock(); } catch { timingError = 'Timing instrumentation unavailable'; }
-        const output = fn(...args);
+        for (const args of batch) outputs.push(fn(...args));
         let elapsed = null;
-        try { if (start !== null) elapsed = (clock() - start) / 1000; } catch { timingError = 'Timing instrumentation unavailable'; }
-        check(output, args);
+        try { if (start !== null) elapsed = (clock() - start) / 1000 / loops; } catch { timingError = 'Timing instrumentation unavailable'; }
+        outputs.forEach((output, index) => check(output, batch[index]));
         if (elapsed !== null) {
           if (!Number.isFinite(elapsed) || elapsed < 0) { timingError = 'Invalid clock measurement'; timingInvalid = true; }
           else entry.timings_seconds.push(elapsed);
@@ -504,6 +518,14 @@ function benchmarkIndependentCases(payload, fn, result, clock = () => performanc
       }
     }
   }
+}
+
+function childTimeoutMs(raw) {
+  // The requested per-candidate timeout, less a margin so the supervisor can still report.
+  let requested = 120;
+  try { requested = JSON.parse(raw.toString('utf8')).resources?.timeout_seconds ?? 120; } catch { requested = 120; }
+  if (!Number.isInteger(requested) || requested < 1 || requested > 120) requested = 120;
+  return Math.max(1, requested - 5) * 1000;
 }
 
 function compile(candidate, language) {
@@ -617,7 +639,7 @@ function supervise() {
   const resultPath = path.join(directory, 'result.json');
   try {
     const child = spawnSync(process.execPath, ['--expose-gc', __filename, '--child', resultPath], {
-      input: Buffer.concat(chunks), stdio: ['pipe', 'ignore', 'ignore'], timeout: 115000,
+      input: Buffer.concat(chunks), stdio: ['pipe', 'ignore', 'ignore'], timeout: childTimeoutMs(Buffer.concat(chunks)),
     });
     if (child.error) throw child.error;
     if (child.status !== 0) throw new Error(`candidate harness exited with status ${child.status}`);

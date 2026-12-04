@@ -86,6 +86,7 @@ class JavaAnalyzer(BaseAnalyzer):
                 for f in secret_findings
             ],
             dependency_vulnerabilities=dep_vulns,
+            findings=sec_findings,
         )
 
         evidence.complexity = complexity_ev

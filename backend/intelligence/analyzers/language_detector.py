@@ -189,6 +189,7 @@ class LanguageDetector:
         Used when only a file list is available (e.g., GitHub PR diff).
         """
         lang_counts: Dict[str, int] = {}
+        build_votes: Dict[str, int] = {}
         build_info: Dict[str, Optional[str]] = {}
         test_framework: Optional[str] = None
 
@@ -216,17 +217,16 @@ class LanguageDetector:
             info = _lookup_build_file(filename)
             if info:
                 build_info = info
-                # Build files are authoritative — bump that language count significantly
                 bld_lang = info.get("language", "")
                 if bld_lang:
-                    lang_counts[bld_lang] = lang_counts.get(bld_lang, 0) + 10
+                    build_votes[bld_lang] = build_votes.get(bld_lang, 0) + 1
 
             # Test framework hints (case-insensitive)
             hint = _lookup_test_framework(filename)
             if hint:
                 test_framework = hint
 
-        return self._build_profile(lang_counts, build_info, test_framework)
+        return self._build_profile(lang_counts, build_info, test_framework, build_votes)
 
     def detect_from_repo(self, repo_path: str) -> LanguageProfile:
         """
@@ -244,6 +244,7 @@ class LanguageDetector:
             )
 
         lang_counts: Dict[str, int] = {}
+        build_votes: Dict[str, int] = {}
         build_info: Dict[str, Optional[str]] = {}
         test_framework: Optional[str] = None
 
@@ -264,8 +265,8 @@ class LanguageDetector:
                             build_info = info
                         bld_lang = info.get("language", "")
                         if bld_lang:
-                            weight = 20 if is_root else 10
-                            lang_counts[bld_lang] = lang_counts.get(bld_lang, 0) + weight
+                            weight = 2 if is_root else 1
+                            build_votes[bld_lang] = build_votes.get(bld_lang, 0) + weight
 
                     # Check test framework hints (case-insensitive)
                     hint = _lookup_test_framework(name)
@@ -281,7 +282,7 @@ class LanguageDetector:
         except (PermissionError, OSError):
             pass
 
-        return self._build_profile(lang_counts, build_info, test_framework)
+        return self._build_profile(lang_counts, build_info, test_framework, build_votes)
 
     # ── Internal ──────────────────────────────────────────────────────────────
 
@@ -290,26 +291,22 @@ class LanguageDetector:
         lang_counts: Dict[str, int],
         build_info: Dict[str, Optional[str]],
         test_framework: Optional[str],
+        build_votes: Optional[Dict[str, int]] = None,
     ) -> LanguageProfile:
-        if not lang_counts:
+        # Source files decide; build files (a stray Makefile or package.json) only break ties.
+        build_votes = build_votes or {}
+        langs = set(lang_counts) | set(build_votes)
+        if not langs:
             return LanguageProfile(
                 primary_language="unknown",
                 confidence=0.0,
             )
 
-        sorted_langs = sorted(lang_counts, key=lang_counts.get, reverse=True)
+        sorted_langs = sorted(langs, key=lambda l: (lang_counts.get(l, 0), build_votes.get(l, 0)), reverse=True)
         primary = sorted_langs[0]
 
-        # If build file overrides extension count, trust it
         build_lang = build_info.get("language", "") if build_info else ""
-        if build_lang and build_lang != primary:
-            # Build file is authoritative — override
-            primary = build_lang
-            confidence = 0.9
-        elif build_lang == primary:
-            confidence = 1.0
-        else:
-            confidence = 0.6  # extension-only
+        confidence = 1.0 if build_lang == primary else 0.6
 
         # Ensure primary language is at the head of detected_languages
         detected = [primary] + [lang for lang in sorted_langs if lang != primary]

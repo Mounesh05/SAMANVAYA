@@ -27,6 +27,10 @@ def snapshot_context_diagnostic(source_tool, rule_id):
     }
 
 
+LINT_SECURITY_TOOLS = {"ruff", "mypy", "bandit", "eslint", "tsc", "flake8",
+                       "cppcheck", "clang-tidy", "flawfinder", "checkstyle"}
+
+
 class QualityEngine:
     """
     Calculates an independent Code Quality Index (0–100).
@@ -117,24 +121,24 @@ class QualityEngine:
 
     @staticmethod
     def _missing_dimensions(evidence: CodeQualityEvidence) -> set:
-        """Pinned snapshots only score dimensions the worker could observe."""
+        """Score only dimensions the analysis actually observed; unmeasured is not perfect."""
         missing = set()
-        if evidence.execution_provenance.get("method") == "quality-snapshot-v1":
-            if evidence.testing.coverage_percentage is None:
-                missing.add("testing")
-            if not evidence.complexity.is_available or evidence.complexity.average_complexity is None:
-                missing.add("complexity")
-            if "python" not in evidence.detected_languages or "architecture" in evidence.analysis_quality.degraded_dimensions:
-                missing.add("architecture")
-            if "duplication-pipeline-failed" in evidence.tools_skipped:
-                missing.add("duplication")
-            # v4 CQ-10: the AST fallback only proves the file parses; it is not lint or security evidence.
-            if not set(evidence.tools_executed).intersection({"ruff", "mypy", "bandit", "eslint", "tsc", "flake8"}):
-                missing.add("static_security")
-            # v4 CQ-01/CQ-17: with no analysed file, or no lint/security tool run, the remaining
-            # dimensions (e.g. duplication alone) cannot stand for the code's quality. Leave it unscored.
-            if not evidence.files_analyzed or "static_security" in missing:
-                missing.update({"static_security", "testing", "complexity", "architecture", "duplication"})
+        if evidence.testing.coverage_percentage is None:
+            missing.add("testing")
+        if (not evidence.complexity.is_available or evidence.complexity.average_complexity is None
+                or "complexity:unparsable-source" in evidence.tools_skipped):  # an average that skipped files
+            missing.add("complexity")
+        if "python" not in evidence.detected_languages or "architecture" in evidence.analysis_quality.degraded_dimensions:
+            missing.add("architecture")
+        if "duplication-pipeline-failed" in evidence.tools_skipped:
+            missing.add("duplication")
+        # v4 CQ-10: the AST fallback only proves the file parses; it is not lint or security evidence.
+        if not set(evidence.tools_executed).intersection(LINT_SECURITY_TOOLS):
+            missing.add("static_security")
+        # v4 CQ-01/CQ-17: with no analysed file, or no lint/security tool run, the remaining
+        # dimensions (e.g. duplication alone) cannot stand for the code's quality. Leave it unscored.
+        if not evidence.files_analyzed or "static_security" in missing:
+            missing.update({"static_security", "testing", "complexity", "architecture", "duplication"})
         return missing
 
     async def effective_policy(self, evidence: CodeQualityEvidence) -> dict:
@@ -162,6 +166,9 @@ class QualityEngine:
         findings = evidence.static_findings
         if evidence.execution_provenance.get("method") == "quality-snapshot-v1":
             findings = [f for f in findings if not snapshot_context_diagnostic(f.source_tool, f.rule_id)]
+        # Secrets sit in both static_findings and security; the security counts below already score them.
+        security_ids = {f.id for f in evidence.security.findings}
+        findings = [f for f in findings if f.id not in security_ids]
         critical = sum(1 for f in findings if f.severity == SeverityEnum.CRITICAL)
         high     = sum(1 for f in findings if f.severity == SeverityEnum.HIGH)
         medium   = sum(1 for f in findings if f.severity == SeverityEnum.MEDIUM)

@@ -430,13 +430,22 @@ class TestPolyglotProfilingAndPreFiltering:
         assert profile.primary_language == "python"
         assert "javascript" not in profile.detected_languages
 
-    def test_build_file_overrides_extension_count(self):
-        """Authoritative build file overrides pure extension count."""
+    def test_build_file_does_not_override_source_files(self):
+        """A stray build file must not outvote the source files actually present."""
         detector = LanguageDetector()
         files = [f"src/file_{i}.py" for i in range(10)] + ["package.json"]
         profile = detector.detect_from_files(files)
-        assert profile.primary_language == "javascript"
-        assert profile.confidence == 0.9
+        assert profile.primary_language == "python"
+        assert profile.confidence == 0.6
+        assert detector.detect_from_files(["a.py", "b.py", "c.py", "Makefile"]).primary_language == "python"
+
+    def test_python_repo_with_makefile_detected_as_python(self):
+        detector = LanguageDetector()
+        with TemporaryDirectory() as tmp_dir:
+            for name in ("a.py", "b.py", "c.py"):
+                (Path(tmp_dir) / name).write_text("x = 1", encoding="utf-8")
+            (Path(tmp_dir) / "Makefile").write_text("all:", encoding="utf-8")
+            assert detector.detect_from_repo(tmp_dir).primary_language == "python"
 
     def test_polyglot_monorepo_python_and_typescript(self):
         """Mixed Python and TypeScript monorepo detected as polyglot."""

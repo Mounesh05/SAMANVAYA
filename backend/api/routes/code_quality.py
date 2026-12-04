@@ -16,6 +16,7 @@ import asyncio
 import hashlib
 import json
 import re
+import logging
 import uuid
 from pymongo.errors import DuplicateKeyError
 from datetime import datetime, timedelta, timezone
@@ -36,6 +37,8 @@ from domain.services.ai_run_access import invocation_scope, permissions, ACCESS_
 from intelligence.algorithms.discovery.service import MAX_FILES
 from intelligence.analyzers.language_detector import LanguageDetector
 from intelligence.analyzers.registry import list_runtime_verified_languages, list_supported_languages
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 cq_service = CodeQualityService()
@@ -1022,12 +1025,17 @@ async def _execute_analysis(run_id, body, actor_id, pinned_revision, expected_or
             await baseline.update_baseline(body.repository_id, metrics)
 
     except Exception as e:
+        logger.exception("Code quality run %s failed", run_id)
+        # ValueError/HTTPException carry messages written for the user; anything else
+        # (database, filesystem, HTTP client) may expose internals, so it stays in the log.
+        message = (e.detail if isinstance(e, HTTPException) else str(e)) if isinstance(e, (ValueError, HTTPException)) else (
+            "Analysis failed due to an internal error. Contact an administrator with the run id.")
         await collection.update_one(
             owned(),
             {
                 "$set": {
                     "status": "failed",
-                    "error": str(e)[:500],
+                    "error": str(message)[:500],
                     "completed_at": datetime.now(timezone.utc).isoformat(),
                 },
                 "$unset": {"quality_queue_slot": ""},

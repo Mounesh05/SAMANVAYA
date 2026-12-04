@@ -838,6 +838,15 @@ class TestJavaScriptAnalyzer:
         assert "GHSA" in parsed[0]["cve"]
         assert parsed[0]["description"] == "Axios SSRF Vulnerability"
 
+    @pytest.mark.parametrize("manifest", ["[]", '{"scripts": null}', '{"scripts": {"test": 5}}'])
+    def test_malformed_package_json_does_not_crash_analysis(self, tmp_path, manifest):
+        (tmp_path / "package.json").write_text(manifest, encoding="utf-8")
+        (tmp_path / "index.js").write_text("const x = 1;", encoding="utf-8")
+        evidence = asyncio.run(JavaScriptAnalyzer().analyze(["index.js"], str(tmp_path),
+                                                            {"isolated_quality_worker": True}))
+        assert evidence.files_analyzed == 1
+        assert evidence.testing.test_framework is None
+
     def test_supported_extensions_includes_cjs(self):
         analyzer = JavaScriptAnalyzer()
         assert ".cjs" in analyzer.supported_extensions

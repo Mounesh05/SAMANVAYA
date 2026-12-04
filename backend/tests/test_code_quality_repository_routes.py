@@ -338,3 +338,21 @@ async def test_concurrent_quality_admission_is_bounded_and_cancel_releases_capac
     run_id = admitted[0].json()["run_id"]
     assert (await client.post(f"{BASE}/runs/{run_id}/cancel")).status_code == 200
     assert (await client.post(f"{BASE}/analyze", json=body)).status_code == 202
+
+
+@pytest.mark.anyio
+async def test_internal_failure_is_logged_and_not_shown_to_client(repository_client, monkeypatch, caplog):
+    client, _, github, _ = repository_client
+    real_api = RealGitHubAPIService()
+    real_api.client = github.client
+    real_api.fetch_analysis_sources = AsyncMock(return_value=({"src/app.py": "def ok():\n    return 1\n"}, []))
+    monkeypatch.setattr(github_api_service, "GitHubAPIService", lambda: real_api)
+    monkeypatch.setattr(code_quality.cq_service, "analyze_pr",
+                        AsyncMock(side_effect=RuntimeError("mongodb://admin:hunter2@db internal detail")))
+    response = await client.post(f"{BASE}/analyze", json={
+        "repository_id": "P", "file_scope": "selected_files", "changed_files": ["src"], "use_ai": False,
+    })
+    run = (await client.get(f"{BASE}/runs/{response.json()['run_id']}")).json()
+    assert run["status"] == "failed"
+    assert "hunter2" not in run["error"] and "internal error" in run["error"]
+    assert "hunter2" in caplog.text  # full detail stays in the server log

@@ -19,6 +19,8 @@ from repositories.pr_workflow_repository import JOB_VERSION, PRWorkflowRepositor
 
 HEARTBEAT_SECONDS = 20
 # AI-01: reserve bounded time for every applicable specialist and evidence work.
+# A finished-but-unsuccessful job is re-run on request instead of handed back.
+DEAD = ("FAILED", "CANCELLED")
 EXECUTION_SECONDS = max(180, len(DURABLE_STAGES) * settings.PR_AGENT_SPECIALIST_TIMEOUT_SECONDS + 60)
 
 
@@ -70,7 +72,8 @@ class DurablePRWorkflowService:
             refresh = await self.repository.header(key) is not None
             if refresh:
                 prior = await self.get(key, current_user)
-                if await self.manual.resolver.workflow_evidence_current(parse(PRSnapshot, prior["snapshot"])):
+                if (prior["status"] not in DEAD
+                        and await self.manual.resolver.workflow_evidence_current(parse(PRSnapshot, prior["snapshot"]))):
                     return self.summary(prior)
             else:
                 await self._enforce_quota(scope)
@@ -107,6 +110,13 @@ class DurablePRWorkflowService:
                             check_intake()
                         published_key = (await self.repository.create(pinned, snapshot, refreshed=True) if refresh
                                          else await self.repository.create(pinned, snapshot))
+                    elif (await self.repository.header(published_key))["status"] in DEAD:
+                        await self._enforce_quota(scope)
+                        if not await self.repository.owns_admission(admission):
+                            raise HTTPException(503, "Analysis admission changed. Retry shortly.")
+                        if check_intake is not None:
+                            check_intake()
+                        await self.repository.revive(published_key, snapshot.snapshot_id)
                 finally:
                     await self.repository.release_admission(admission)
             return self.summary(await self.get(published_key, current_user))
@@ -227,9 +237,13 @@ class DurablePRWorkflowService:
             except RetryableInference as error:
                 await self._fail(lease, "TRANSIENT_MODEL", error.code, retry=True)
             except HTTPException as error:
-                retry = error.status_code >= 500
-                await self._fail(lease, "TRANSIENT_SOURCE" if retry else "AUTHORIZATION_OR_SCOPE",
-                                 "SOURCE_UNAVAILABLE" if retry else "AUTHORIZATION_OR_SCOPE_REVOKED", retry=retry)
+                if error.status_code in (401, 403, 404):
+                    await self._fail(lease, "AUTHORIZATION_OR_SCOPE", "AUTHORIZATION_OR_SCOPE_REVOKED")
+                elif error.status_code == 429 or error.status_code >= 500:
+                    await self._fail(lease, "TRANSIENT_SOURCE", "SOURCE_UNAVAILABLE", retry=True)
+                else:
+                    # e.g. 409 (PR moved on) or 422: not an authorization loss, and retrying will not help.
+                    await self._fail(lease, "SOURCE_REJECTED", "SOURCE_REQUEST_REJECTED")
             except (TimeoutError, httpx.HTTPError):
                 await self._fail(lease, "TRANSIENT_INFRASTRUCTURE", "EXECUTION_UNAVAILABLE", retry=True)
             except InvalidWorkflowRecord:

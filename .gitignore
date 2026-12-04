@@ -30,8 +30,6 @@ develop-eggs/
 downloads/
 eggs/
 .eggs/
-lib/
-lib64/
 parts/
 sdist/
 wheels/
@@ -211,18 +209,33 @@ $RECYCLE.BIN/
 .vscode-test/
 
 # ------------------------------------------------------------------------------
-# Repository-local generated analysis artifacts
+# Repository-local scratch output (anchored to the root so real source is never hidden)
 # ------------------------------------------------------------------------------
-verify_*.py
-check_*.py
-analyze_*.py
-*_REPORT.md
-*_SUMMARY.txt
-*_ANALYSIS.md
-IMPLEMENTATION_*.txt
-PHASE_*.txt
-DEPLOYMENT_*.md
+/verify_*.py
+/check_*.py
+/analyze_*.py
+/*_REPORT.md
+/*_SUMMARY.txt
+/*_ANALYSIS.md
+/IMPLEMENTATION_*.txt
+/PHASE_*.txt
+/DEPLOYMENT_*.md
+/*.zip
 temp_repo/
 samanvaya-repo-*/
+
+# Review packages, acceptance runs and pytest temp roots
+/.phase*/
+/independent-final-acceptance/
+/review-package/
+.pytest-*/
+pytest-*/
+docs/reports/*.log
+docs/reports/.hypothesis/
+
+# Local tooling state
 .agents
-docs/
+.delta/
+.benchmark-worktrees/
+graphify-out/
+backend/.local-backups/

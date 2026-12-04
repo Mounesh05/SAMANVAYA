@@ -109,6 +109,17 @@ class PRWorkflowRepository:
             pass
         return key
 
+    async def revive(self, key, snapshot_id):
+        """Re-queue a FAILED/CANCELLED job for the same snapshot; the generation bump fences stale leases."""
+        await self.collection.update_one(
+            {"_id": key, "schema_version": JOB_VERSION, "status": {"$in": ["FAILED", "CANCELLED"]},
+             "snapshot_id": snapshot_id},
+            {"$set": {"status": "PENDING", "attempts": 0, "step_results": [],
+                      "checkpoint": WorkflowCheckpoint(snapshot_id=snapshot_id).model_dump(mode="json")},
+             "$inc": {"generation": 1},
+             "$unset": {"last_error": "", "cancelled_by": "", "cancelled_at": "", "worker_id": "",
+                        "lease_expires_at": "", "next_attempt_at": ""}})
+
     async def header(self, key):
         return await self.collection.find_one({"_id": key, "schema_version": JOB_VERSION}, HEADER)
 
