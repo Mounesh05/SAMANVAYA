@@ -24,6 +24,8 @@ async def ensure_indexes():
     await col("release_revisions").create_index([("release_id", 1), ("version", -1)], unique=True)
     await col("release_revisions").create_index([("release_id", 1), ("manifest_digest", 1)])
     await col("release_gate_receipts").create_index([("release_id", 1), ("manifest_digest", 1), ("checked_at", 1)])
+    await col("pr_report_release_attachments").create_index([("binding.release_id", 1), ("state", 1)])
+    await col("pr_report_release_attachments").create_index([("state", 1)])
     await col("webhook_events").create_index([("project_id", 1), ("event_type", 1),
                                              ("production.observed_at", -1), ("production.status_id", -1)])
 
@@ -288,7 +290,10 @@ async def detail(row, revision, user=None, include_history=True):
         history = await col("release_revisions").find({"release_id": release_id},
             {"_id": 0, "version": 1, "record": 1, "manifest_digest": 1}
         ).sort("version", -1).limit(25).to_list(25)
+    from domain.services.pr_report_release_attachment import for_release  # local: that module imports this one
+
     return {"id": release_id, "version": revision["version"], "manifest": m, "state": state,
+            "advisory_reports": await for_release(release_id, revision),
             "manifest_digest": revision["manifest_digest"], "evidence_digest": evidence_id, "evidence": evidence,
             "blockers": blockers, "deployment": observed, "history": history,
             "qa_verification": {**verification, "is_current": verified} if verification else None,

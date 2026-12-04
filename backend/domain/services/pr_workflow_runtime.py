@@ -117,6 +117,8 @@ class PRWorkflowRuntime:
             self._wake.clear()
             try:
                 await self.service.run_ready(limit=1, before_claim=require_worker)
+                from domain.services.pr_report_release_attachment import resume_ready
+                await resume_ready(self.service)  # MAS-13 restart recovery
             except Exception as error:
                 logger.warning("Manual PR workflow poll failed (%s); retrying", type(error).__name__)
             try:

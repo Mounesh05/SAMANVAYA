@@ -13,6 +13,7 @@ from core.dependencies import get_current_user, require_admin
 from core.authorization import has_org_access
 from core.audit import AuditAction, log_audit
 from domain.services import employee_change_service as changes
+from domain.services import pr_report_release_attachment as attachments
 from repositories.user_repository import UserRepository
 
 router = APIRouter()
@@ -115,6 +116,8 @@ async def approve_request(
     approval = await hitl_service.get_approval_status(approval_id)
     if approval and approval.get("kind") == changes.KIND:
         return await _approve_employee_change(approval, current_user, request.comment)
+    if approval and approval.get("kind") == attachments.KIND:
+        return await attachments.approve(approval, current_user, request.comment)  # the worker resumes it
     success = await hitl_service.approve(
         approval_id=approval_id,
         approver_id=approver_id,
@@ -144,6 +147,8 @@ async def reject_request(
 
     if not success:
         raise HTTPException(status_code=400, detail="Could not reject request")
+    if approval and approval.get("kind") == attachments.KIND:
+        await attachments.reject(approval_id)
     if approval and approval.get("kind") == changes.KIND:
         await log_audit(action=AuditAction.USER_UPDATED, actor=current_user, resource_type="employee",
                         resource_id=approval["change"]["employee_id"],

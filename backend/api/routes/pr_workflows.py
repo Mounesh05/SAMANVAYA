@@ -5,6 +5,7 @@ from typing import Annotated
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
+from pydantic import BaseModel, Field
 from pymongo.errors import PyMongoError
 
 from core.dependencies import get_current_user
@@ -84,6 +85,21 @@ async def cancel_job(job_id: JobID, request: Request, user: dict = Depends(get_c
         raise HTTPException(404, "Manual PR analysis is unavailable")
     async with available_storage():
         return status_projection(await runtime(request).service.cancel(job_id, user))
+
+
+class ReleaseAttachmentRequest(BaseModel):
+    release_id: Annotated[str, Field(min_length=1, max_length=200)]
+
+
+@router.post("/jobs/{job_id}/release-attachments", status_code=202, dependencies=[Depends(require_worker)])
+async def request_release_attachment(job_id: JobID, body: ReleaseAttachmentRequest, request: Request,
+                                     response: Response, user: dict = Depends(get_current_user)):
+    """MAS-13: ask a Release Approver to attach this advisory report to a release; nothing attaches until approved."""
+    from domain.services.pr_report_release_attachment import request_attachment
+
+    response.headers["Cache-Control"] = "no-store"
+    async with available_storage():
+        return await request_attachment(runtime(request).service, job_id, body.release_id, user)
 
 
 @router.get("/jobs/{job_id}/report", response_model=DurablePRReport, dependencies=[Depends(require_worker)])
