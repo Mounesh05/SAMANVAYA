@@ -1,0 +1,48 @@
+........................................................................ [ 36%]
+..............................................................ssss...... [ 72%]
+...............................F........................                 [100%]
+================================== FAILURES ===================================
+______ test_approval_outbox_survives_database_restart_and_dispatch_race _______
+
+tmp_path = WindowsPath('C:/Users/Mounesh/AppData/Local/Temp/pytest-of-Mounesh/pytest-282/test_approval_outbox_survives_0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001F46C90D700>
+
+    async def test_approval_outbox_survives_database_restart_and_dispatch_race(tmp_path, monkeypatch):
+        """Restart a test-owned loopback mongod only, using independent GitHub/worker adapters."""
+        import copy
+        import shutil
+        import socket
+        import subprocess
+        from pathlib import Path
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock
+        from pymongo.errors import AutoReconnect
+        from domain.services.algorithm_approval_recovery import dispatch_page
+        from domain.services.algorithm_benchmark_service import AlgorithmBenchmarkService
+        from domain.services.requirement_discovery_service import RequirementDiscoveryService
+        from test_behavioral_compatibility import passing_evidence
+        from test_pr_algorithm_intelligence import BASE, HEAD, run, contract
+
+        binary = shutil.which("mongod") or os.environ.get("SAMANVAYA_TEST_MONGOD")
+        if not binary:
+>           pytest.fail("Set SAMANVAYA_TEST_MONGOD to a local mongod binary for restart verification")
+E           Failed: Set SAMANVAYA_TEST_MONGOD to a local mongod binary for restart verification
+
+tests\test_pr_algorithm_mongo.py:59: Failed
+============================== warnings summary ===============================
+.venv\Lib\site-packages\pydantic\_internal\_config.py:291
+.venv\Lib\site-packages\pydantic\_internal\_config.py:291
+.venv\Lib\site-packages\pydantic\_internal\_config.py:291
+.venv\Lib\site-packages\pydantic\_internal\_config.py:291
+tests/test_pr_workflow_durability.py::test_security_specialist_is_gated_by_verified_findings_and_receives_claim_handoff
+tests/test_pr_workflow_api.py::test_signed_webhook_uses_same_durable_identity_as_manual_intake
+  M:\Samanvaya\backend\.venv\Lib\site-packages\pydantic\_internal\_config.py:291: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.9/migration/
+    warnings.warn(DEPRECATION_MESSAGE, DeprecationWarning)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+SKIPPED [1] tests\test_pr_workflow_durability_mongo.py:231: Opt-in live model with synthetic PR evidence
+SKIPPED [1] tests\test_pr_workflow_durability_mongo.py:265: Opt-in live model with controlled evidence
+SKIPPED [2] tests\test_pr_workflow_durability_mongo.py:318: Opt-in real inference control tests
+1 failed, 195 passed, 4 skipped, 6 warnings in 28.93s
+exit=1

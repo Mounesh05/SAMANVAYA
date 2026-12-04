@@ -1,0 +1,62 @@
+{
+ "command": [
+  "M:/Samanvaya/backend/.venv/Scripts/python.exe",
+  "-m",
+  "pytest",
+  "-q",
+  "-s",
+  "-rs",
+  "-p",
+  "no:cacheprovider",
+  "tests/test_pr_workflow_durability_mongo.py",
+  "-k",
+  "actual_ollama"
+ ],
+ "started": "2026-12-04T10:08:38.471560+05:30",
+ "budget": {
+  "max_seconds": 1500.0,
+  "min_free_ram_pct": 25.0,
+  "max_vram_mib": 4096
+ },
+ "preflight_free_ram_pct": 27.2,
+ "samples": [
+  {
+   "t": 1.0,
+   "free_ram_pct": 26.9,
+   "cpu_pct": 15.9,
+   "ollama_rss_mib": 48,
+   "vram_mib": 0
+  },
+  {
+   "t": 4.1,
+   "free_ram_pct": 26.3,
+   "cpu_pct": 25.0,
+   "ollama_rss_mib": 48,
+   "vram_mib": 0
+  },
+  {
+   "t": 6.1,
+   "free_ram_pct": 25.8,
+   "cpu_pct": 28.3,
+   "ollama_rss_mib": 64,
+   "vram_mib": 4
+  },
+  {
+   "t": 7.5,
+   "free_ram_pct": 20.0,
+   "cpu_pct": 32.8,
+   "ollama_rss_mib": 64,
+   "vram_mib": 4
+  }
+ ],
+ "exit_code": 1,
+ "aborted": "free RAM 20.0% below 25.0% floor",
+ "elapsed_s": 8.2,
+ "peaks": {
+  "min_free_ram_pct": 20.0,
+  "max_cpu_pct": 32.8,
+  "max_ollama_rss_mib": 64,
+  "max_vram_mib": 4
+ },
+ "within_budget": false
+}
