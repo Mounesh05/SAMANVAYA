@@ -6,13 +6,14 @@ export const performanceApi = {
   getAssessmentHistory: (id) => apiClient.get(`/performance/assessments/${encodeURIComponent(id)}/history`),
   replayAssessment: (id, revision) => apiClient.get(`/performance/assessments/${encodeURIComponent(id)}/revisions/${revision}/replay`),
   appealAssessment: (id, data) => apiClient.post(`/performance/assessments/${encodeURIComponent(id)}/appeals`, data),
-  getAssignments: () => apiClient.get('/performance/human-assignments'),
-  getHumanReview: (id) => apiClient.get(`/performance/human-reviews/${encodeURIComponent(id)}`).catch((error) => {
-    if (error.response?.status === 404) return null;
-    throw error;
-  }),
-  submitHumanReview: (id, data) => apiClient.post(`/performance/human-reviews/${encodeURIComponent(id)}`, data),
-  reviseHumanReview: (id, data) => apiClient.post(`/performance/human-reviews/${encodeURIComponent(id)}/revisions`, data),
+  // Reviewer feedback: Leads/PMs request it, assigned reviewers rate the engineer for a quarter.
+  getAssignments: () => apiClient.get('/performance/feedback-assignments/mine'),
+  submitFeedback: (id, data) => apiClient.put(`/performance/feedback-assignments/${encodeURIComponent(id)}/review`, data),
+  getFeedbackRequests: (employeeId, period) => apiClient.get('/performance/feedback-assignments', { params: { employee_id: employeeId, period } }),
+  requestFeedback: (data) => apiClient.post('/performance/feedback-assignments', data),
+  getEligibleReviewers: (employeeId) => apiClient.get('/performance/feedback-assignments/reviewers', { params: { employee_id: employeeId } }),
+  startHRFeedback: (data) => apiClient.post('/performance/feedback-assignments/hr', data),
+  cancelFeedbackRequest: (id) => apiClient.delete(`/performance/feedback-assignments/${encodeURIComponent(id)}`),
   // Main Dashboard endpoint for developer
   getDeveloperDashboard: async (developerId, periods = 6) => {
     return apiClient.get(`/performance/dashboard/${developerId}`, {

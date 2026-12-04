@@ -1,12 +1,13 @@
 """Scoped performance evidence, human reviews, and historical assessment access."""
 
-from fastapi import APIRouter, HTTPException, Depends, Body
+from fastapi import APIRouter, HTTPException, Depends, Body, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from typing import Optional, List, Union, Dict
-from domain.services.performance_service import PerformanceService, PeriodScoringPending
+from domain.services.performance_service import PerformanceService
 from domain.models.developer_performance import (
     DeveloperPerformance,
+    DeveloperPerformanceCreate,
 )
 from domain.models.hr_performance import (
     HRAssessment,
@@ -21,6 +22,9 @@ from domain.models.performance_claims import (
 )
 from domain.models.performance_human import HumanPolicyDraftRequest, HumanReviewerAssignmentRequest, HumanReviewRequest, HumanReviewRevisionRequest
 from core.dependencies import get_current_user
+from domain.services.feedback_assignment_service import (
+    PERIOD_PATTERN, FeedbackAssignmentCreate, FeedbackAssignmentService, FeedbackReviewSubmit, HRReviewStart,
+)
 from core.permissions import Permission, get_user_permissions
 
 router = APIRouter()
@@ -129,7 +133,7 @@ def pending_human_response(ceo=False):
     from domain.services.performance_human_service import HumanScoringPending
     pending = HumanScoringPending(ceo)
     return JSONResponse(status_code=409, content={"detail": str(pending), "status": pending.status,
-        "human_review_endpoint": "/api/performance/human-reviewers"})
+        "human_review_endpoint": "/api/performance/feedback-assignments"})
 
 
 @router.post("/human-reviewers", status_code=201)
@@ -174,10 +178,81 @@ async def propose_human_policy(body: HumanPolicyDraftRequest, user: dict = Depen
     return await HumanFeedbackService().propose_policy(body, user)
 
 
-def pending_period_response():
-    detail = PeriodScoringPending().detail
-    return JSONResponse(status_code=409, content={"detail": detail["message"], "status": detail["status"],
-        "interpretation_endpoint": detail["interpretation_endpoint"]})
+EVALUATED_ROLES = {"DEVELOPER", "LEAD", "QA", "DEVOPS"}
+
+
+def _quarter_bounds(period: str):
+    from datetime import datetime
+    try:
+        year, quarter = (int(part) for part in period.split("-Q"))
+        if not 1 <= quarter <= 4:
+            raise ValueError
+    except ValueError:
+        raise HTTPException(422, "Period must look like 2026-Q3")
+    start = datetime(year, quarter * 3 - 2, 1)
+    end = datetime(year + quarter // 4, quarter * 3 % 12 + 1, 1)
+    return start, end
+
+
+async def _evaluate_one(actor, developer_id: str, period: str, period_type: str, evaluated_by: str):
+    """Evaluate one engineer in the actor's organisation against a real project they belong to."""
+    from core.database import col
+    from domain.services.performance_human_service import _assigned, _current
+    current = await _current(actor)
+    target = await col("users").find_one({"employee_id": developer_id, "org_id": current["org_id"]}, {"_id": 0})
+    if not target or target.get("is_active") is False:
+        raise HTTPException(404, "Employee not found in your organisation")
+    if str(target.get("role", "")).upper() not in EVALUATED_ROLES:
+        raise HTTPException(400, f"Cannot evaluate {developer_id}: performance evaluations only apply to engineering contributors.")
+    projects = await col("projects").find({"org_id": current["org_id"]}, {"_id": 0, "id": 1, "team_id": 1}).to_list(1000)
+    project = next((p for p in projects if _assigned(target, p)), None)
+    if not project:
+        raise HTTPException(409, f"{developer_id} is not assigned to any project, so there is no evidence to evaluate.")
+    period_start, period_end = _quarter_bounds(period)
+    return await PerformanceService().evaluate_developer(
+        request=DeveloperPerformanceCreate(developer_id=developer_id, project_id=project["id"], period_type=period_type,
+                                           period_start=period_start, period_end=period_end, period_label=period),
+        developer_name=target.get("name") or developer_id, developer_email=target.get("email") or "",
+        evaluated_by=evaluated_by, org_id=current["org_id"])
+
+
+@router.post("/feedback-assignments", status_code=201)
+async def create_feedback_assignment(body: FeedbackAssignmentCreate, user: dict = Depends(get_current_user)):
+    """A Lead/PM sharing a project with the engineer asks a colleague for period feedback."""
+    return await FeedbackAssignmentService().create(body, user)
+
+
+@router.post("/feedback-assignments/hr", status_code=201)
+async def start_hr_feedback(body: HRReviewStart, user: dict = Depends(get_current_user)):
+    """HR opens (or reopens) their own workplace feedback form for any engineer in the organisation."""
+    return await FeedbackAssignmentService().start_hr_review(body, user)
+
+
+@router.get("/feedback-assignments/reviewers")
+async def list_eligible_reviewers(employee_id: str, user: dict = Depends(get_current_user)):
+    return await FeedbackAssignmentService().eligible_reviewers(employee_id, user)
+
+
+@router.get("/feedback-assignments/mine")
+async def list_my_feedback_assignments(user: dict = Depends(get_current_user)):
+    return await FeedbackAssignmentService().mine(user)
+
+
+@router.get("/feedback-assignments")
+async def list_feedback_for_employee(employee_id: str, period: str = Query(..., pattern=PERIOD_PATTERN),
+                                     user: dict = Depends(get_current_user)):
+    return await FeedbackAssignmentService().for_employee(employee_id, period, user)
+
+
+@router.put("/feedback-assignments/{assignment_id}/review")
+async def submit_feedback_review(assignment_id: str, body: FeedbackReviewSubmit, user: dict = Depends(get_current_user)):
+    """The assigned reviewer submits or updates their ratings; earlier versions are kept in history."""
+    return await FeedbackAssignmentService().submit(assignment_id, body, user)
+
+
+@router.delete("/feedback-assignments/{assignment_id}")
+async def cancel_feedback_assignment(assignment_id: str, user: dict = Depends(get_current_user)):
+    return await FeedbackAssignmentService().cancel(assignment_id, user)
 
 
 @router.post("/evidence/preview", response_model=EvidencePreview)
@@ -227,7 +302,7 @@ async def appeal_credit(
     return await PerformanceAccessService().appeal_legacy(performance_id, body.model_dump(), user)
 
 
-@router.post("/evaluate/bulk", status_code=202, deprecated=True)
+@router.post("/evaluate/bulk", status_code=202)
 async def bulk_evaluate_developers(
     developer_ids: List[str] = Body(..., description="List of developer IDs to evaluate"),
     period: str = Body(..., description="Evaluation period (e.g., '2026-Q3')"),
@@ -235,7 +310,7 @@ async def bulk_evaluate_developers(
     period_type: str = Body("quarter", description="Period type: sprint, month, quarter"),
     user: dict = Depends(get_current_user)
 ):
-    """Deprecated numeric bulk workflow: returns POLICY_PENDING without writing scores."""
+    """Calculate contribution credit for several engineers; one failure does not stop the rest."""
     # Check permission - ADMIN only
     user_permissions = get_user_permissions(
         user.get('role', '').upper(),
@@ -260,10 +335,24 @@ async def bulk_evaluate_developers(
             detail="Maximum 100 developers per bulk evaluation"
         )
 
-    return pending_period_response()
+    successful, failed = [], []
+    for developer_id in dict.fromkeys(developer_ids):
+        try:
+            result = await _evaluate_one(user, developer_id, period, period_type, f"bulk_eval_by_{user.get('employee_id')}")
+            successful.append({"developer_id": developer_id, "developer_name": result.developer_name,
+                               "score": result.final_score, "grade": result.grade})
+        except HTTPException as error:
+            failed.append({"developer_id": developer_id, "reason": str(error.detail)})
+    from core.audit import AuditAction, log_audit
+    await log_audit(action=AuditAction.BULK_EVALUATION_TRIGGERED, actor=user, resource_type="performance",
+                    resource_id=period, details={"successful": len(successful), "failed": len(failed)})
+    return {"message": "Bulk evaluation completed", "total": len(successful) + len(failed),
+            "successful": len(successful), "failed": len(failed), "period": period, "period_type": period_type,
+            "results": {"successful": successful, "failed": failed},
+            "status": "completed" if not failed else "partial"}
 
 
-@router.post("/evaluate", response_model=DeveloperPerformance, status_code=201, deprecated=True)
+@router.post("/evaluate", response_model=DeveloperPerformance, status_code=201)
 async def evaluate_developer_performance(
     developer_id: str = Body(..., description="Developer's user ID"),
     developer_name: str = Body(..., description="Developer's name"),
@@ -276,7 +365,7 @@ async def evaluate_developer_performance(
     evaluated_by: str = Body("api", description="Who triggered the evaluation"),
     user: dict = Depends(get_current_user)
 ):
-    """Deprecated numeric workflow. Use scoped advisory interpretations while policy is pending."""
+    """Recalculate deterministic contribution credit for one engineer (Team Leads, own team only)."""
     # Check permission
     from core.permissions import get_user_permissions
     user_permissions = get_user_permissions(
@@ -309,8 +398,12 @@ async def evaluate_developer_performance(
         raise
     except Exception:
         pass
-    
-    return pending_period_response()
+
+    performance = await _evaluate_one(user, developer_id, period, period_type, user.get("employee_id") or evaluated_by)
+    from core.audit import AuditAction, log_audit
+    await log_audit(action=AuditAction.EVALUATION_TRIGGERED, actor=user, resource_type="performance",
+                    resource_id=developer_id, details={"period": period, "project_id": performance.project_id})
+    return performance
 
 
 @router.get("/developer/{developer_id}", response_model=Union[DeveloperPerformance, PerformanceOutcomeHR])

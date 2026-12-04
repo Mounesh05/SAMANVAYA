@@ -12,6 +12,16 @@ from intelligence.performance_claims import parse_proposals, prompt_contract, va
 from intelligence.performance_evidence import evidence_digest, verify_evidence_snapshot
 
 CLAIM_TIMEOUT_SECONDS = 20
+EXPLANATION_TIMEOUT_SECONDS = 60  # a cold local model needs ~10s before its first token
+
+# Contribution-credit areas: display name, maximum points, evidence sources that must all be missing for "not measured".
+CREDIT_AREAS = {
+    "delivery": ("Task delivery", 30, set()),
+    "code_delivery": ("Code delivery (merged PRs and commits)", 30, {"pull_requests", "commits"}),
+    "collaboration": ("Code reviews given", 15, {"code_reviews"}),
+    "reliability": ("Reliability (bugs fixed minus bugs introduced)", 15, {"bug_tracking"}),
+    "impact": ("Impact (priority of completed work)", 10, set()),
+}
 
 
 class PerformanceEvaluationAgent:
@@ -20,6 +30,39 @@ class PerformanceEvaluationAgent:
 
     async def evaluate_performance(self, developer_data, developer_name, period_label, user_context=None):
         raise ValueError("Numerical period AI scoring is retired; use scoped advisory interpretation")
+
+    async def explain_credit(self, credit: Dict[str, Any]) -> Dict[str, Any] | None:
+        """Text-only advisory explanation of a deterministic credit; never a score. None if unavailable."""
+        # Only bounded numbers reach the model: no names, code, messages or other untrusted text.
+        # Each area is pre-labelled against its maximum so a small model cannot read 0/15 as "high".
+        parts = credit.get("components") or {}
+        missing = set(credit.get("missing_evidence") or [])
+        areas, strengths, weaknesses = [], [], []
+        for key, (name, maximum, needs) in CREDIT_AREAS.items():
+            points = parts.get(key)
+            if points is None or (needs and needs <= missing):
+                level = "not measured (evidence source missing; this is unknown, not a weakness)"
+            else:
+                share = points / maximum
+                level = "strong" if share >= 0.7 else "moderate" if share >= 0.4 else "weak"
+                if level != "moderate":
+                    (strengths if level == "strong" else weaknesses).append(f"{name}: {points:g} of {maximum} points")
+            areas.append(f"- {name}: {points if points is not None else 0} of {maximum} points, {level}")
+        facts = "\n".join(areas + [f"Evidence counts: {json.dumps(credit.get('evidence_counts') or {})}",
+                                    f"Missing evidence sources: {', '.join(sorted(missing)) or 'none'}"])
+        prompt = ("Explain this engineering contribution record for the engineer and their lead, using the labels as given. "
+                  "Areas labelled 'not measured' are unknown, never weak: only recommend connecting that evidence source. "
+                  "Recommend concrete next steps for areas labelled weak or moderate. "
+                  "Do not give scores, grades or employment advice and do not invent facts. Return JSON only: "
+                  '{"recommendations": [str], "summary": str}\n' + facts)
+        try:
+            data = json.loads(await asyncio.wait_for(self.llm.ainvoke(prompt), EXPLANATION_TIMEOUT_SECONDS))
+            # Strengths/weaknesses come from the numbers, not the model, so they cannot contradict the credit.
+            return {"strengths": strengths, "weaknesses": weaknesses,
+                    "recommendations": [str(item)[:300] for item in data.get("recommendations", [])][:5],
+                    "summary": str(data.get("summary") or "")[:1000]}
+        except Exception:
+            return None
 
     def _parse_ai_response(self, response, developer_data):
         raise ValueError("Numerical period AI scoring is retired; model points cannot enter period scores")
@@ -93,7 +136,8 @@ class PerformanceEvaluationAgent:
         
         return ("high", f"Sufficient data: {days_of_data} days, {total_data_points} data points")
     
-    def determine_grade(self, score: float) -> str:
+    @staticmethod
+    def determine_grade(score: float) -> str:
         """
         Convert numeric score to letter grade.
         """

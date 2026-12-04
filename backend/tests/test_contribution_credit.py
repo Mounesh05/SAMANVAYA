@@ -1,4 +1,4 @@
-from intelligence.contribution_credit import calculate_contribution_credit, combine_hybrid_credit
+from intelligence.contribution_credit import calculate_contribution_credit, combine_evidence_and_reviews, combine_hybrid_credit
 
 
 def test_credit_is_deterministic_and_uses_observable_evidence():
@@ -80,3 +80,31 @@ def test_hybrid_credit_includes_human_feedback_when_available():
 
     assert result["score"] == 64.0
     assert result["components"]["human_score"] == 100
+
+
+def test_evidence_is_90_points_and_reviewers_10():
+    objective = {"score": 80, "components": {}}
+    pending = combine_evidence_and_reviews(objective)
+    assert pending["score"] == 72 and pending["components"]["reviewer_points"] is None
+    full = combine_evidence_and_reviews(objective, human_score=50)
+    assert full["score"] == 77 and full["components"]["evidence_points"] == 72
+    assert combine_evidence_and_reviews({"score": 100}, human_score=100)["score"] == 100
+
+
+def test_ai_explanation_lists_follow_the_numbers_not_the_model():
+    import asyncio
+    from unittest.mock import AsyncMock, MagicMock
+    from agents.performance_agent import PerformanceEvaluationAgent
+    agent = PerformanceEvaluationAgent.__new__(PerformanceEvaluationAgent)
+    # The model claims a strength the numbers contradict; it must not reach the record.
+    agent.llm = MagicMock(ainvoke=AsyncMock(return_value='{"strengths": ["High reliability"], "recommendations": ["r"], "summary": "s"}'))
+    credit = {"components": {"delivery": 30, "code_delivery": 3, "collaboration": 6, "reliability": 0, "impact": 5},
+              "missing_evidence": ["bug_tracking"], "evidence_counts": {}}
+    out = asyncio.run(agent.explain_credit(credit))
+    assert out["strengths"] == ["Task delivery: 30 of 30 points"]
+    assert out["weaknesses"] == ["Code delivery (merged PRs and commits): 3 of 30 points"]  # reliability: not measured
+    assert (out["recommendations"], out["summary"]) == (["r"], "s")
+    prompt = agent.llm.ainvoke.call_args.args[0]
+    assert "Reliability (bugs fixed minus bugs introduced): 0 of 15 points, not measured" in prompt
+    agent.llm.ainvoke = AsyncMock(side_effect=TimeoutError)
+    assert asyncio.run(agent.explain_credit(credit)) is None  # Ollama down -> evidence-only credit

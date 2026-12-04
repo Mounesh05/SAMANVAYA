@@ -51,6 +51,7 @@ class TestPermissionMatrix:
             Permission.ANALYZE_CICD_LOGS, Permission.ANALYZE_PR_RISK,  # were role-name checks
             Permission.VIEW_DEFECTS, Permission.VIEW_CODE_QUALITY,     # CR-002 page conversions
             Permission.USE_ENGINEERING_INTELLIGENCE,  # was the engineering role list
+            Permission.VIEW_ROLE_FEEDBACK,  # peer review inbox when a Lead/PM asks
         }
 
     def test_developer_cannot_manage_backlog_sprints_or_others(self):

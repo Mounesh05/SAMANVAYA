@@ -54,7 +54,7 @@ function renderWithClient(ui) {
 
 describe('CR-001 page access table', () => {
   it('blocks Developer URLs for integration setup, AI Evaluation, Reports and the team list', () => {
-    for (const page of ['githubSync', 'evaluation', 'reports', 'teams', 'feedback', 'employees']) {
+    for (const page of ['githubSync', 'evaluation', 'reports', 'teams', 'employees']) {
       expect(canOpenPage(DEVELOPER, page), page).toBe(false);
     }
   });
@@ -113,7 +113,7 @@ describe('CR-001 page access table', () => {
       pullRequests: ['DEVELOPER', 'LEAD', 'QA', 'DEVOPS'],
       employees: ['HR', 'CEO'],
       audit: ['HR', 'CEO'],
-      feedback: ['LEAD', 'PM', 'QA', 'DEVOPS', 'HR', 'CEO'],
+      feedback: ['DEVELOPER', 'LEAD', 'PM', 'QA', 'DEVOPS', 'HR', 'CEO'],  // Developers review peers when asked
       evaluation: ['CEO', 'HR', 'LEAD', 'DEVELOPER'],
     };
     // Intended changes: CR-001 (Developer), CR-002 (QA) and CR-006 (HR).

@@ -54,8 +54,8 @@ describe('Sidebar HR Navigation', () => {
     expect(performanceLink).toBeInTheDocument();
     expect(performanceLink).toHaveAttribute('href', '/performance');
 
-    // Developers do not have feedback link in sidebar
-    expect(screen.queryByRole('link', { name: /Feedback/i })).not.toBeInTheDocument();
+    // Developers review peers when asked, under the standard label.
+    expect(screen.getByRole('link', { name: /Assigned feedback/i })).toHaveAttribute('href', '/feedback');
   });
 
   it('renders Assigned feedback link for LEAD role', () => {

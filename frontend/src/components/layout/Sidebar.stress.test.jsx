@@ -223,13 +223,13 @@ describe('Sidebar Navigation Stress & Role Matrix Suite', () => {
           '/transfers',
           // CR-001: Developers report incidents and see their own reports.
           '/incidents',
+          // Developers review peers when a Lead/PM asks.
+          '/feedback',
         ],
-        // Developers do NOT have feedback link.
         // CR-001: GitHub Sync (integration setup) and AI Evaluation (their own
         // evaluation lives on Performance) left the Developer menu. Without a
         // team_id there is no "My Team" link, and the team list stays hidden.
         forbiddenRoutes: [
-          '/feedback',
           '/employees',
           '/github/sync',
           '/evaluation',
@@ -244,7 +244,7 @@ describe('Sidebar Navigation Stress & Role Matrix Suite', () => {
           '/organization',
         ],
         performanceLabel: 'Performance',
-        feedbackLabel: null,
+        feedbackLabel: 'Assigned feedback',
       },
       {
         role: ROLES.QA,

@@ -1705,7 +1705,8 @@ async def _verified_subject_github(user, employee_id, owner, repo):
     names = {item.get('github_username') for item in configs[0].get('developer_mappings', [])
              if item.get('employee_id') == employee_id and isinstance(item.get('github_username'), str)}
     if len(names) != 1 or not next(iter(names), ''):
-        raise HTTPException(409, 'One authorized GitHub identity is required for this employee')
+        raise HTTPException(409, f'No GitHub username is mapped to {employee_id} for {owner}/{repo}. '
+                                 'Ask the repository manager to add the mapping in GitHub Sync, then retry.')
     name = next(iter(names))
     bound = {item.get('employee_id') for item in configs[0].get('developer_mappings', [])
              if str(item.get('github_username', '')).casefold() == name.casefold()}

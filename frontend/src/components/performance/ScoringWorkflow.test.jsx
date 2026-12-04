@@ -3,52 +3,12 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { performanceApi } from '../../api/performance.api';
 import { AssessmentHistory } from './AssessmentHistory';
-import { AssignedObservations } from './AssignedObservations';
-import { assignment, mockScoringApi, renderScoring } from '../../test/scoringFixtures';
+import { mockScoringApi, renderScoring } from '../../test/scoringFixtures';
 
 beforeEach(mockScoringApi);
 
-async function loadEditor(current = null) {
-  performanceApi.getAssignments.mockResolvedValue([assignment]);
-  performanceApi.getHumanReview.mockResolvedValue(current);
-  renderScoring(<AssignedObservations />);
-  fireEvent.change(await screen.findByLabelText('Assigned review'), { target: { value: 'AS-1' } });
-  return screen.findByLabelText('Reason for collaboration');
-}
 
 describe('scoped scoring workflow', () => {
-  it('records an explicitly chosen unscored observation without default ratings', async () => {
-    const reason = await loadEditor();
-    fireEvent.change(screen.getByLabelText('collaboration'), { target: { value: 'NOT_OBSERVED' } });
-    fireEvent.change(reason, { target: { value: 'No direct interaction in the assessed period.' } });
-    fireEvent.click(screen.getByRole('checkbox'));
-    fireEvent.click(screen.getByRole('button', { name: 'Record observations' }));
-    await waitFor(() => expect(performanceApi.submitHumanReview).toHaveBeenCalledTimes(1));
-    const [id, body] = performanceApi.submitHumanReview.mock.calls[0];
-    expect(id).toBe('AS-1');
-    expect(body.observations[0]).toMatchObject({ state: 'NOT_OBSERVED', rating: null, direct_observation: false });
-    expect(body).not.toHaveProperty('employee_id');
-    expect(await screen.findByText(/Recorded without a score/)).toBeInTheDocument();
-  });
-  it('requires reasons and explicit conflict attestation', async () => {
-    await loadEditor();
-    fireEvent.click(screen.getByRole('button', { name: 'Record observations' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Explain every dimension/);
-    expect(performanceApi.submitHumanReview).not.toHaveBeenCalled();
-    expect(screen.getByLabelText('Reason for collaboration')).toHaveFocus();
-  });
-  it('keeps notes after a failed save and refuses to silently replace a stale review', async () => {
-    const current = { revision: 1, revision_digest: 'a'.repeat(64), observations: [{ dimension: 'collaboration', state: 'NOT_OBSERVED', reason: 'Earlier note.' }] };
-    performanceApi.reviseHumanReview.mockRejectedValue({ response: { status: 409 } });
-    const reason = await loadEditor(current);
-    fireEvent.change(reason, { target: { value: 'My correction remains available after a conflict.' } });
-    fireEvent.click(screen.getByRole('checkbox'));
-    fireEvent.click(screen.getByRole('button', { name: 'Record observations' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/draft is preserved/);
-    expect(reason).toHaveValue('My correction remains available after a conflict.');
-    expect(performanceApi.reviseHumanReview.mock.calls[0][1].expected_digest).toBe('a'.repeat(64));
-    expect(performanceApi.submitHumanReview).not.toHaveBeenCalled();
-  });
   it('separates current disputed status from an earlier approval and replays only explicit approved revisions', async () => {
     performanceApi.getAssessments.mockResolvedValue([{ assessment_id: 'A1', state: 'DISPUTED', can_appeal: false }]);
     performanceApi.getAssessmentHistory.mockResolvedValue({ current: { state: 'DISPUTED', digest: 'a'.repeat(64) }, history: [
@@ -105,25 +65,4 @@ describe('scoped scoring workflow', () => {
     expect(await screen.findByLabelText('Factual challenge')).toHaveValue('Newer factual notes must remain.');
   });
 
-  it('never lets a late save delete a newer draft after switching away and back', async () => {
-    let finish;
-    performanceApi.submitHumanReview.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
-    const reason = await loadEditor();
-    fireEvent.change(screen.getByLabelText('collaboration'), { target: { value: 'NOT_OBSERVED' } });
-    fireEvent.change(reason, { target: { value: 'Earlier submitted draft.' } });
-    fireEvent.click(screen.getByRole('checkbox'));
-    fireEvent.click(screen.getByRole('button', { name: 'Record observations' }));
-    await waitFor(() => expect(performanceApi.submitHumanReview).toHaveBeenCalled());
-    fireEvent.change(screen.getByLabelText('Assigned review'), { target: { value: '' } });
-    fireEvent.change(screen.getByLabelText('Assigned review'), { target: { value: 'AS-1' } });
-    const newer = await screen.findByLabelText('Reason for collaboration');
-    fireEvent.change(newer, { target: { value: 'Newer notes that must survive an earlier response.' } });
-    finish({ status: 'RECORDED_UNVERIFIED' });
-    await screen.findByText(/Recorded without a score/);
-    fireEvent.change(screen.getByLabelText('Assigned review'), { target: { value: '' } });
-    fireEvent.change(screen.getByLabelText('Assigned review'), { target: { value: 'AS-1' } });
-    await screen.findByLabelText('Reason for collaboration');
-    await waitFor(() => expect(screen.getByLabelText('Reason for collaboration')).toHaveValue('Newer notes that must survive an earlier response.'));
-    expect(screen.getByRole('button', { name: 'Discard draft' })).toBeInTheDocument();
-  });
 });

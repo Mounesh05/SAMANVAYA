@@ -10,16 +10,18 @@ import { withPermissions } from '../tests/utils/roleUser';
 
 export const employees = [['D', 'DEVELOPER'], ['Q', 'QA'], ['V', 'DEVOPS'], ['L', 'LEAD'], ['M', 'PM'], ['H', 'HR'], ['C', 'CEO']]
   .map(([employee_id, role]) => ({ employee_id, role, name: `Employee ${employee_id}`, project_ids: ['P'], team_id: 'T' }));
-export const assignment = { assignment_id: 'AS-1', employee_id: 'D', role: 'LEAD', dimensions: ['collaboration'],
-  period_start: '2026-07-01T00:00:00Z', period_end: '2026-10-01T00:00:00Z' };
+export const assignment = { id: 'AS-1', employee_id: 'D', employee_name: 'Employee D', period: '2026-Q3',
+  reviewer_role: 'LEAD', dimensions: ['communication', 'collaboration'], status: 'PENDING', review: null,
+  assigned_by_name: 'Employee M' };
 
 export function mockScoringApi() {
   useAuthStore.getState().logout();
   vi.restoreAllMocks();
   const defaults = { getReadiness: { roles: [{ role: 'DEVELOPER', status: 'PENDING_CALIBRATION' }], unresolved_decisions: ['Representative work and policy sign-off'] },
-    getAssessments: [], getAssignments: [], getHumanReview: null, getAssessmentHistory: { current: {}, history: [] },
+    getAssessments: [], getAssignments: [], getAssessmentHistory: { current: {}, history: [] },
     replayAssessment: { revision: 1, status: 'REPRODUCED' }, appealAssessment: { state: 'DISPUTED' },
-    submitHumanReview: { status: 'RECORDED_UNVERIFIED' }, reviseHumanReview: { status: 'RECORDED_UNVERIFIED' },
+    submitFeedback: { status: 'SUBMITTED' }, getFeedbackRequests: [], requestFeedback: {}, cancelFeedbackRequest: {},
+    getEligibleReviewers: [], startHRFeedback: { id: 'HR-1' },
     evaluateDeveloper: {}, evaluateBulk: {} };
   for (const [method, result] of Object.entries(defaults)) vi.spyOn(performanceApi, method).mockResolvedValue(result);
   vi.spyOn(performanceApi, 'getDeveloperDashboard').mockImplementation(async (id) => ({ current_performance: {

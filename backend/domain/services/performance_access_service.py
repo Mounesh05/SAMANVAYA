@@ -149,6 +149,12 @@ class PerformanceAccessService:
                 contribution_credit=None, ai_evaluation={"dimension_scores": {}, "strengths": [], "weaknesses": [],
                     "overall_score": summary["ai_score_summary"], "confidence_score": None, "evaluation_summary": "Legacy unverified methodology",
                     "recommendations": []}, evaluation_count=len(trend["history"]), role_evaluations=[])
+            if current.get("role") not in {"HR", "CEO"}:  # HR/CEO keep the allowlisted summary only.
+                ai = records[0].get("ai_evaluation") or {}
+                summary.update(contribution_credit=records[0].get("contribution_credit"),
+                    ai_evaluation={**summary["ai_evaluation"], "overall_score": None,
+                        "evaluation_summary": ai.get("reasoning") or "",
+                        **{k: ai.get(k) or [] for k in ("strengths", "weaknesses", "recommendations")}})
         return {"developer_id": employee_id, "current_performance": summary,
                 "historical_trend": [{"period": r["period_label"], "score": r["final_score"], "grade": r["grade"],
                     "scoring": r["scoring"]} for r in trend["history"]], "peer_comparison": None,

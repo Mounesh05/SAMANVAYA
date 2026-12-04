@@ -24,13 +24,6 @@ from domain.models.performance_scoring import legacy_metadata_for_record
 logger = logging.getLogger(__name__)
 
 
-class PeriodScoringPending(ValueError):
-    def __init__(self):
-        super().__init__("Canonical period scoring is pending; use scoped advisory interpretations")
-        self.detail = {"status": "POLICY_PENDING", "message": str(self),
-                       "interpretation_endpoint": "/api/performance/interpretations"}
-
-
 class PerformanceService:
     """
     Main service for developer performance evaluation.
@@ -121,10 +114,60 @@ class PerformanceService:
         developer_email: str,
         repo_owner: Optional[str] = None,
         repo_name: Optional[str] = None,
-        evaluated_by: str = "system"
+        evaluated_by: str = "system",
+        org_id: Optional[str] = None,
     ) -> DeveloperPerformance:
-        """Retired numeric entry point; no model output can create a period rating."""
-        raise PeriodScoringPending()
+        """Deterministic contribution credit for the period, saved per developer and period.
+
+        The AI only explains the credit in words; no model output enters the score.
+        """
+        from domain.models.developer_performance import AIEvaluation, PerformanceBreakdown
+        from intelligence.contribution_credit import calculate_contribution_credit, combine_evidence_and_reviews
+
+        data = await self.data_aggregator.aggregate_developer_data(
+            developer_id=request.developer_id, developer_email=developer_email, project_id=request.project_id,
+            period_start=request.period_start, period_end=request.period_end, repo_owner=repo_owner, repo_name=repo_name)
+        from domain.services.feedback_assignment_service import human_score
+        reviewed, _ = await human_score(org_id, request.developer_id, request.period_label)
+        credit = combine_evidence_and_reviews(calculate_contribution_credit(data), human_score=reviewed)
+        explanation = await self.evaluation_agent.explain_credit(credit)
+        ai_evaluation = AIEvaluation(
+            score=0, breakdown=PerformanceBreakdown(code_quality=0, delivery=0, collaboration=0, reliability=0,
+                                                    engineering_impact=0, engineering_judgment=0),
+            strengths=(explanation or {}).get("strengths", []), weaknesses=(explanation or {}).get("weaknesses", []),
+            recommendations=(explanation or {}).get("recommendations", []),
+            reasoning=(explanation or {}).get("summary") or "AI explanation unavailable; credit is evidence-only.",
+            confidence=credit["confidence"],
+            data_quality={"ai_evaluation_failed": explanation is None, "advisory_text_only": True})
+        days = (request.period_end - request.period_start).days
+        confidence_level, confidence_reason = self.evaluation_agent.calculate_confidence_level(data, days)
+        score = credit["score"]
+        previous = await self.performance_repo.get_previous_performance(request.developer_id, request.period_start)
+        change = score - previous["final_score"] if previous and previous.get("final_score") is not None else None
+        existing = await self.performance_repo.get_by_developer_and_period(request.developer_id, request.period_label)
+        history = list((existing or {}).get("credit_history") or [])
+        history.append({"score": score, "methodology_version": credit["methodology_version"],
+                        "recorded_at": datetime.utcnow().isoformat(),
+                        "reason": "recalculated" if existing else "evaluation_created"})
+        performance = DeveloperPerformance(
+            developer_id=request.developer_id, developer_name=developer_name, project_id=request.project_id,
+            period_type=request.period_type, period_start=request.period_start, period_end=request.period_end,
+            period_label=request.period_label, ai_evaluation=ai_evaluation,
+            role_evaluation=RoleEvaluation(average_score=reviewed or 0, contribution=(reviewed or 0) / 10),
+            contribution_credit=credit, credit_history=history, final_score=score,
+            grade=self.evaluation_agent.determine_grade(score),
+            previous_score=previous.get("final_score") if previous else None, score_change=change,
+            trend=None if change is None else "improving" if change > 5 else "declining" if change < -5 else "stable",
+            confidence_level=confidence_level, confidence_reason=confidence_reason,
+            data_points={"commits": data["summary"]["total_commits"], "prs": data["summary"]["total_prs"],
+                         "tasks": data["summary"]["total_tasks"], "days": days},
+            evaluated_by=evaluated_by)
+        if existing:
+            performance.id = str(existing["_id"])
+            await self.performance_repo.update(performance.id, performance.model_dump(exclude={"id"}))
+        else:
+            performance.id = await self.performance_repo.create(performance.model_dump(exclude={"id"}))
+        return performance
 
     async def add_role_feedback(
         self,

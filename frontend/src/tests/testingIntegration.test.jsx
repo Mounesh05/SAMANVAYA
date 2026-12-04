@@ -12,7 +12,7 @@ beforeEach(mockScoringApi);
 
 describe('testing history integration boundaries', () => {
   it('does not fetch assigned observations through a forbidden feedback route', () => {
-    renderScoring(<RoleGuard page="feedback"><AssignedFeedbackPage /></RoleGuard>, { role: 'DEVELOPER', id: 'D' });
+    renderScoring(<RoleGuard page="feedback"><AssignedFeedbackPage /></RoleGuard>, { role: 'PLATFORM_ADMIN', id: 'D' });
     expect(performanceApi.getAssignments).not.toHaveBeenCalled();
     expect(screen.queryByText('Assigned observations')).not.toBeInTheDocument();
   });

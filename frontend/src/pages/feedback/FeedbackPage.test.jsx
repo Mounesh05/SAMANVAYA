@@ -9,31 +9,49 @@ import { assignment, mockScoringApi, renderScoring } from '../../test/scoringFix
 
 beforeEach(mockScoringApi);
 
-it.each(['LEAD', 'PM', 'QA', 'DEVOPS', 'HR'])('opens an assigned reviewer inbox for %s', async (role) => {
+it.each(['DEVELOPER', 'LEAD', 'PM', 'QA', 'DEVOPS'])('opens an assigned reviewer inbox for %s', async (role) => {
   renderScoring(<RoleGuard page="feedback"><FeedbackPage /></RoleGuard>, { role, path: '/feedback?target=OTHER' });
   expect(await screen.findByText(/No active assigned reviews/)).toBeVisible();
-  expect(screen.queryByLabelText('Target Engineer')).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Record observations' })).toBeNull();
-  expect(performanceApi.getHumanReview).not.toHaveBeenCalled();
+  expect(screen.queryByRole('button', { name: 'Submit feedback' })).toBeNull();
+  // Only Leads and PMs can request feedback.
+  expect(Boolean(screen.queryByText('Request feedback', { selector: 'h3, h2, div' }))).toBe(['LEAD', 'PM'].includes(role));
 });
 
-it('records the selected assignment and ignores an employee ID in an old bookmark', async () => {
+it('submits 1-5 ratings and "not observed" for the selected assignment', async () => {
   performanceApi.getAssignments.mockResolvedValue([assignment]);
-  renderScoring(<RoleGuard page="feedback"><FeedbackPage /></RoleGuard>, { role: 'LEAD', path: '/feedback?target=OTHER' });
-  fireEvent.change(await screen.findByLabelText('Assigned review'), { target: { value: assignment.assignment_id } });
-  const note = await screen.findByLabelText('Reason for collaboration');
-  fireEvent.click(screen.getByRole('button', { name: 'Record observations' }));
-  expect(note).toHaveFocus();
-  expect(performanceApi.submitHumanReview).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByLabelText('collaboration'), { target: { value: 'UNDER_REVIEW' } });
-  fireEvent.change(note, { target: { value: 'The evidence from the handover is awaiting review.' } });
-  fireEvent.click(screen.getByRole('checkbox'));
-  fireEvent.click(screen.getByRole('button', { name: 'Record observations' }));
-  expect(await screen.findByText(/Recorded without a score/)).toBeVisible();
-  expect(performanceApi.submitHumanReview).toHaveBeenCalledWith(assignment.assignment_id, {
-    no_conflict_attested: true, observations: [{ dimension: 'collaboration', state: 'UNDER_REVIEW', rating: null,
-      reason: 'The evidence from the handover is awaiting review.', direct_observation: false, evidence: [] }],
-  });
+  renderScoring(<FeedbackPage />, { role: 'QA', path: '/feedback' });
+  fireEvent.change(await screen.findByLabelText('Assigned review'), { target: { value: assignment.id } });
+  fireEvent.click(await screen.findByRole('button', { name: 'Submit feedback' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(/every dimension/);
+  expect(performanceApi.submitFeedback).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText('communication'), { target: { value: '4' } });
+  fireEvent.change(screen.getByLabelText('collaboration'), { target: { value: 'NONE' } });
+  fireEvent.change(screen.getByLabelText('Comment on communication (optional)'), { target: { value: ' Clear handovers. ' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Submit feedback' }));
+  expect(await screen.findByText('Feedback saved.')).toBeVisible();
+  expect(performanceApi.submitFeedback).toHaveBeenCalledWith(assignment.id, { summary: '', ratings: [
+    { dimension: 'communication', rating: 4, comment: 'Clear handovers.' },
+    { dimension: 'collaboration', rating: null, comment: '' }] });
+});
+
+it('lets a Lead request feedback for an engineer on their project and cancel it', async () => {
+  performanceApi.getEligibleReviewers.mockResolvedValue([{ employee_id: 'Q', name: 'Employee Q', role: 'QA' }]);
+  performanceApi.getFeedbackRequests.mockResolvedValue([{ id: 'F1', reviewer_name: 'Employee Q', reviewer_role: 'QA',
+    status: 'SUBMITTED', review_score: 80, review: { summary: 'Solid quarter.' } }]);
+  renderScoring(<FeedbackPage />, { role: 'LEAD', id: 'L2', path: '/feedback' });
+  const engineer = await screen.findByLabelText('Engineer');
+  await waitFor(() => expect([...engineer.options].map((o) => o.value)).toEqual(['', 'D', 'Q', 'V', 'L']));
+  fireEvent.change(engineer, { target: { value: 'D' } });
+  expect(await screen.findByText(/submitted · 80 \/ 100/)).toBeVisible();
+  await waitFor(() => expect(performanceApi.getEligibleReviewers).toHaveBeenCalledWith('D'));
+  const reviewer = screen.getByLabelText('Reviewer');
+  await waitFor(() => expect([...reviewer.options].map((o) => o.value)).toEqual(['', 'Q']));
+  fireEvent.change(reviewer, { target: { value: 'Q' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Request feedback' }));
+  await waitFor(() => expect(performanceApi.requestFeedback).toHaveBeenCalledWith(
+    expect.objectContaining({ employee_id: 'D', reviewer_id: 'Q', period: expect.stringMatching(/^\d{4}-Q[1-4]$/) }), expect.anything()));
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(performanceApi.cancelFeedbackRequest).toHaveBeenCalledWith('F1', expect.anything()));
 });
 
 it('keeps confidential historical cases read-only for the HR author', async () => {
@@ -62,14 +80,25 @@ it('provides executive history without offering a numerical review or private HR
   expect(performanceApi.getAssignments).not.toHaveBeenCalled();
 });
 
-it('clears private notes when the same employee changes organizations', async () => {
+it('reloads assignments when the same employee changes organizations', async () => {
   performanceApi.getAssignments.mockResolvedValue([assignment]);
   renderScoring(<FeedbackPage />, { id: 'R', path: '/feedback' });
-  fireEvent.change(await screen.findByLabelText('Assigned review'), { target: { value: assignment.assignment_id } });
-  fireEvent.change(await screen.findByLabelText('Reason for collaboration'), { target: { value: 'Private first-tenant notes.' } });
+  await screen.findByLabelText('Assigned review');
   act(() => useAuthStore.setState({ user: { ...useAuthStore.getState().user, org_id: 'another' } }));
   await waitFor(() => expect(performanceApi.getAssignments).toHaveBeenCalledTimes(2));
-  fireEvent.change(await screen.findByLabelText('Assigned review'), { target: { value: assignment.assignment_id } });
-  expect(await screen.findByLabelText('Reason for collaboration')).toHaveValue('');
-  expect(performanceApi.getHumanReview).toHaveBeenCalledTimes(2);
+});
+
+it('lets HR open a workplace feedback form for any engineer without a request', async () => {
+  const hrAssignment = { ...assignment, id: 'HR-1', reviewer_role: 'HR', dimensions: ['professional_conduct'], assigned_by_name: 'Demo HR' };
+  performanceApi.startHRFeedback.mockResolvedValue(hrAssignment);
+  renderScoring(<FeedbackPage />, { role: 'HR', id: 'H', path: '/feedback' });
+  expect(await screen.findByText(/No workplace feedback started yet/)).toBeVisible();
+  const employee = screen.getByLabelText('Employee');
+  await waitFor(() => expect([...employee.options].map((o) => o.value)).toEqual(['', 'D', 'Q', 'V', 'L']));
+  fireEvent.change(employee, { target: { value: 'D' } });
+  performanceApi.getAssignments.mockResolvedValue([hrAssignment]);
+  fireEvent.click(screen.getByRole('button', { name: 'Open feedback form' }));
+  await waitFor(() => expect(performanceApi.startHRFeedback).toHaveBeenCalledWith(
+    expect.objectContaining({ employee_id: 'D' }), expect.anything()));
+  expect(await screen.findByLabelText('professional conduct')).toBeVisible();
 });

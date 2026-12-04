@@ -14,6 +14,10 @@ from core.dependencies import get_current_user
 
 pytestmark = pytest.mark.anyio
 
+EVIDENCE = {"summary": {"total_commits": 4, "total_prs": 1, "total_tasks": 1}, "commits": [{}] * 4,
+            "tasks": [{"status": "done", "story_points": 3, "priority": "high"}],
+            "pull_requests": [{"state": "merged"}], "code_reviews": [{}], "bugs": {}}
+
 
 def service():
     from domain.services.performance_claim_service import PerformanceClaimService
@@ -198,7 +202,7 @@ async def test_generic_ai_run_paths_do_not_leak_performance_artifacts(stored):
     assert await repo.list() == []
 
 
-async def test_http_interpretation_is_scoped_and_legacy_numeric_route_is_pending(stored):
+async def test_http_interpretation_is_scoped_and_evaluate_recalculates_one_record_per_period(stored):
     from api.routes import performance
     app = FastAPI()
     app.include_router(performance.router, prefix="/api/performance")
@@ -218,19 +222,29 @@ async def test_http_interpretation_is_scoped_and_legacy_numeric_route_is_pending
         assert (await client.post("/api/performance/evaluate", json=evaluate)).status_code == 403
         actor.update(employee_id="L", role="LEAD", is_admin=False)
         from unittest.mock import patch
-        with patch("core.authorization.verify_can_view_person_evaluations", AsyncMock()):  # D is in L's team
-            pending = await client.post("/api/performance/evaluate", json=evaluate)
-        assert pending.status_code == 409 and pending.json()["status"] == "POLICY_PENDING"
-        assert isinstance(pending.json()["detail"], str)  # Existing frontend error handlers call .includes().
-    assert await stored.developer_performances.count_documents({}) == 0
+        with patch("core.authorization.verify_can_view_person_evaluations", AsyncMock()),                 patch("intelligence.developer_data_aggregator.DeveloperDataAggregator.aggregate_developer_data",
+                      AsyncMock(return_value=EVIDENCE)),                 patch("agents.performance_agent.PerformanceEvaluationAgent.explain_credit", AsyncMock(return_value=None)):
+            created = await client.post("/api/performance/evaluate", json=evaluate)
+            assert created.status_code == 201
+            assert created.json()["project_id"] == "P"  # resolved from membership, not the caller's body
+            again = await client.post("/api/performance/evaluate", json=evaluate)
+        assert again.json()["id"] == created.json()["id"] and len(again.json()["credit_history"]) == 2
+    assert await stored.developer_performances.count_documents({}) == 1
 
 
-async def test_service_retires_old_numeric_orchestration_even_with_mocked_model(stored):
-    from domain.services.performance_service import PerformanceService, PeriodScoringPending
+async def test_ai_never_moves_the_contribution_credit(stored):
+    from domain.services.performance_service import PerformanceService
     from domain.models.developer_performance import DeveloperPerformanceCreate
     instance = PerformanceService()
-    instance.evaluation_agent.evaluate_performance = AsyncMock(return_value=100)
-    with pytest.raises(PeriodScoringPending):
-        await instance.evaluate_developer(DeveloperPerformanceCreate(developer_id="D", project_id="P", period_label="2026-Q3",
-            period_start=datetime(2026, 7, 1), period_end=datetime(2026, 10, 1)), "D", "ignored")
-    instance.evaluation_agent.evaluate_performance.assert_not_called()
+    instance.data_aggregator.aggregate_developer_data = AsyncMock(return_value=EVIDENCE)
+    request = DeveloperPerformanceCreate(developer_id="D", project_id="P", period_label="2026-Q3",
+        period_start=datetime(2026, 7, 1), period_end=datetime(2026, 10, 1))
+    instance.evaluation_agent.explain_credit = AsyncMock(return_value=None)
+    offline = await instance.evaluate_developer(request, "D", "d@x")
+    instance.evaluation_agent.explain_credit = AsyncMock(return_value={"strengths": ["s"], "weaknesses": [],
+        "recommendations": ["r"], "summary": "ok"})
+    online = await instance.evaluate_developer(request, "D", "d@x")
+    assert offline.final_score == online.final_score == online.contribution_credit.score
+    assert offline.ai_evaluation.data_quality["ai_evaluation_failed"] is True
+    assert online.ai_evaluation.strengths == ["s"] and online.ai_evaluation.reasoning == "ok"
+

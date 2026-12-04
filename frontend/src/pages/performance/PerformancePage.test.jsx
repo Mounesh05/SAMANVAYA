@@ -165,4 +165,22 @@ describe('PerformancePage Evaluation Eligibility & Auto-Defaulting', () => {
     expect(await screen.findByText('0.0 / 25')).toBeInTheDocument();
     expect(screen.getAllByText('Unavailable')).toHaveLength(5);
   });
+
+  it('shows the 90 + 10 split with the reviewer part pending until feedback arrives', async () => {
+    useAuthStore.getState().setAuth('mock-token', {
+      employee_id: 'DEMO-DEV1', role: ROLES.DEVELOPER,
+      permissions: permissionsFor(ROLES.DEVELOPER, false),
+    });
+    const credit = (reviewer) => ({ current_performance: { contribution_credit: { score: 54 + (reviewer || 0), confidence: 'medium',
+      components: { evidence_points: 54, reviewer_points: reviewer } } } });
+    performanceApi.getDeveloperDashboard.mockResolvedValue(credit(null));
+    const { unmount } = renderPage();
+    expect(await screen.findByText('Evidence 54.0 / 90')).toBeInTheDocument();
+    expect(screen.getByText('Reviewer pending / 10')).toBeInTheDocument();
+    unmount();
+    performanceApi.getDeveloperDashboard.mockResolvedValue(credit(8));
+    renderPage();
+    expect(await screen.findByText('Reviewer 8.0 / 10')).toBeInTheDocument();
+    expect(screen.getByText('62.0 / 100')).toBeInTheDocument();
+  });
 });

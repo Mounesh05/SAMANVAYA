@@ -126,9 +126,12 @@ export function PerformancePage() {
   // Evaluate single mutation (CEO/Lead only - HR cannot trigger engineering evaluation)
   const evalMutation = useMutation({
     mutationFn: (data) => performanceApi.evaluateDeveloper(data),
-    onSuccess: () => {
+    onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ['developer-performance'] });
       toast.success('Contribution credit calculated successfully.');
+      if (result?.ai_evaluation?.data_quality?.ai_evaluation_failed) {
+        toast.info('AI explanation unavailable (is Ollama running?). The credit is based on evidence only.');
+      }
     },
     onError: (mutationError) => {
       const message = mutationError?.response?.data?.detail
@@ -367,11 +370,16 @@ export function PerformancePage() {
 
           {/* AI explanation and deterministic contribution breakdown */}
           <div className="work-grid" style={{ '--column-min': '400px' }}>
-            <Card title="Contribution Credit" subtitle="Deterministic score from observed engineering evidence">
+            <Card title="Contribution Credit" subtitle="90 points from observed engineering evidence + 10 points from reviewer feedback">
               {curr?.contribution_credit ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                   <strong>{curr.contribution_credit.score.toFixed(1)} / 100</strong>
                   <span>Confidence: {curr.contribution_credit.confidence}</span>
+                  {Number.isFinite(curr.contribution_credit.components?.evidence_points) ? <>
+                    <span>Evidence {curr.contribution_credit.components.evidence_points.toFixed(1)} / 90</span>
+                    <span>Reviewer {Number.isFinite(curr.contribution_credit.components.reviewer_points)
+                      ? `${curr.contribution_credit.components.reviewer_points.toFixed(1)} / 10` : 'pending / 10'}</span>
+                  </> : <span style={{ color: 'var(--text-muted)' }}>Calculated with an older method; recalculate for the 90 + 10 split.</span>}
                   {curr.contribution_credit.missing_evidence?.length > 0 && (
                     <span style={{ color: 'var(--text-muted)' }}>
                       Missing evidence: {curr.contribution_credit.missing_evidence.join(', ')}
@@ -388,7 +396,7 @@ export function PerformancePage() {
             {/* Dimensions Card */}
             <Card title="AI Explanation" subtitle="Advisory analysis of the observed evidence">
               {!Object.values(dimensions).some(Number.isFinite) ? (
-                <span>No advisory dimension measurements are available.</span>
+                <span>{aiEval?.evaluation_summary || 'No advisory dimension measurements are available.'}</span>
               ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                 <div>
@@ -443,7 +451,7 @@ export function PerformancePage() {
             </Card>
 
             {/* AI Insights, Strengths & Growth Areas */}
-            <Card title="Strengths & Growth Areas" subtitle="Extracted from commit diffs & PR discussions">
+            <Card title="Strengths & Growth Areas" subtitle="AI explanation of the contribution credit (advisory)">
               <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
                 {aiEval?.strengths && aiEval.strengths.length > 0 && (
                   <div>

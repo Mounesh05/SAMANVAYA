@@ -158,6 +158,7 @@ ROLE_PERMISSIONS: dict[OrganizationalRole, Set[Permission]] = {
         Permission.ANALYZE_PR_RISK,
         Permission.VIEW_OWN_PERFORMANCE,
         Permission.VIEW_AI_EVALUATION,
+        Permission.VIEW_ROLE_FEEDBACK,  # peer review when a Lead/PM asks for it
         Permission.TRANSITION_TASK,
         # CRUD permissions
         Permission.CREATE_TASK,
