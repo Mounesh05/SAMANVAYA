@@ -9,7 +9,7 @@ import { algorithmsApi } from '../../api/algorithms.api';
 import { useSessionScope } from '../../store/useSessionScope';
 import { useAuthStore } from '../../store/useAuthStore';
 import { hasPermission, PERMISSIONS } from '../../auth/permissions';
-import { AlgorithmComparisonPanel, RunDetails } from '../code-quality/AlgorithmComparisonPanel';
+import { AlgorithmComparisonPanel, RunDetails, advisoryRunning } from '../code-quality/AlgorithmComparisonPanel';
 import { PRAlgorithmIntelligencePanel } from '../code-quality/PRAlgorithmIntelligencePanel';
 import { RequirementReviewWorkspace } from './RequirementReviewWorkspace';
 import '../code-quality/CodeQuality.css';
@@ -33,6 +33,7 @@ function BenchmarkHistory({ projectId }) {
     queryFn: () => algorithmsApi.getRun(selected),
     enabled: Boolean(selected) && !history.isError,
     retry: false,
+    refetchInterval: query => advisoryRunning(query.state.data) ? 2000 : false,
   });
   return <Card title="Benchmark history" className="ai-stack">
     {history.isPending && <p role="status">Loading history…</p>}

@@ -850,7 +850,7 @@ describe('Authoritative deterministic benchmark decisions', () => {
     expect(region).toHaveTextContent('project:spec/1');
     expect(region).toHaveTextContent('median 0.01 s');
     expect(region).toHaveTextContent('max 0.02 s,'); // float noise is rounded to three significant figures
-    expect(region).toHaveTextContent('Memory UNAVAILABLE');
+    expect(region).toHaveTextContent('Memory not measured.');
     expect(region).toHaveTextContent('Budget unknown');
     expect(region).toHaveTextContent('Revision: 2 (DEC-2)');
     expect(region).toHaveTextContent('typed-evidence-fingerprint');

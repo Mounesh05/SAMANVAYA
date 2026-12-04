@@ -91,7 +91,7 @@ export function AnalysisReport({ run, refresh, onReview, kind = 'pr' }) {
           <EmpiricalGrowth report={measured.empirical_growth} /></> : <p>{childId ? (child.isError ? 'Benchmark evidence could not be loaded.' : child.isFetching ? 'Loading benchmark…' : 'Benchmark evidence unavailable.') : (row.benchmark_reason || row.reason || 'No measured workload was recorded.')}</p>}</>}
       {row && section === 'Validation & constraints' && <><h4>{row.contract_id || 'No approved applicable contract'}</h4><p>{human(row.compatibility || row.finding_status)}</p>
         {row.requirement_proposal && <p>Requirement draft · {human(row.requirement_proposal.review_status || row.requirement_proposal.status)}</p>}
-        {measured?.decision && <DecisionResults decision={measured.decision} revisions={measured.decision_revisions} />}
+        {measured?.decision && <DecisionResults decision={measured.decision} revisions={measured.decision_revisions} results={measured.results} />}
         {child.isError && <p role="alert">Validation evidence could not be loaded.</p>}
         {row.reason && <p>{row.reason}</p>}{onReview && <Button variant="outline" onClick={onReview}>Review requirements</Button>}</>}
       {section === 'Evidence' && <div className="ai-stack"><p>Run {run.run_id}</p><p>Source revision {run.head_sha || run.commit_sha || 'Unavailable'}</p>

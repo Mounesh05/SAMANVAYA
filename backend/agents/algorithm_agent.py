@@ -49,18 +49,29 @@ FALLBACK_SUMMARY = "Model suggestions grounded in the recorded evidence are list
 def _known_tokens(facts):
     """Evidence ids and copied fact values (e.g. O(n log n)) may appear in prose; invented ones may not."""
     values = {f["id"] for f in facts} | {v for f in facts for k, v in f.items() if k != "function_id" and isinstance(v, str)} | {
-        p for f in facts for p in f.get("patterns", []) if isinstance(p, str)}
+        p for f in facts for p in f.get("patterns", []) if isinstance(p, str)} | {
+        # Whole-number counts may be quoted; measured floats may not, since models rescale them into invented units.
+        str(v) for f in facts for v in f.values() if type(v) is int}
     return sorted((v for v in values if re.search(r"[\d(]", v)), key=len, reverse=True)
 
 
 def _grounded_suggestion(raw, by_id, facts, known):
     item = GroundedSuggestion.model_validate(raw)
-    fact = by_id.get(item.evidence_refs[0], {})
-    if item.field in {"id", "function_id"} or item.field not in fact or fact[item.field] is None:
+    if item.field in {"id", "function_id"}:
         raise ValueError("Unsupported evidence field")
-    actual = fact[item.field]
-    if type(actual) not in (bool, int, float, str) or str(actual).lower() != item.observed.lower():
+    holds = lambda f: (f.get(item.field) is not None and type(f[item.field]) in (bool, int, float, str)
+                       and str(f[item.field]).lower() == item.observed.lower())
+    cited = [by_id.get(ref, {}) for ref in item.evidence_refs]
+    # A true observation cited against the wrong fact is re-anchored to the one fact that holds it.
+    match = next((f for f in cited if holds(f)), None)
+    if match is None:
+        exact = [f for f in facts if holds(f)]
+        match = exact[0] if len(exact) == 1 else None
+    if match is None:
+        if not any(item.field in f and f[item.field] is not None for f in cited + facts):
+            raise ValueError("Unsupported evidence field")
         raise ValueError("Observation contradicts the selected evidence")
+    item.evidence_refs = [match["id"], *(ref for ref in item.evidence_refs if ref != match["id"])][:5]
     concepts = re.findall(r"[a-z]+", item.field.lower())
     prose = (item.why + " " + item.action).lower()
     if not any(word in prose for word in concepts if len(word) > 2):
@@ -127,7 +138,9 @@ def _safe_text(text, known=()):
     # complexity formulas, links, source locations and categorical guarantees.
     # Values copied verbatim from the supplied facts are masked first.
     for token in known if isinstance(text, str) else ():
-        text = re.sub(re.escape(token), " ", text, flags=re.I)
+        # A bare number masks only as a whole number: "3" must not excuse "30" or "3.5".
+        pattern = r"(?<![\d.])%s(?![\d.])" % re.escape(token) if token.isdigit() else re.escape(token)
+        text = re.sub(pattern, " ", text, flags=re.I)
     return (isinstance(text, str) and not re.search(
         r"\d|https?://|[<>]|\bO\s*\(|\b(?:guaranteed?|proven|always|never|optimal|winner|approved|verified)\b",
         text, re.I))

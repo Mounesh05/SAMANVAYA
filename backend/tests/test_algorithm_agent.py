@@ -71,7 +71,7 @@ def test_keeps_grounded_suggestions_and_drops_the_rest():
     good = {"type": "TEST_PROPOSAL", "evidence_refs": ["function-1"], "field": "time_bound", "observed": "O(n log n)",
             "why": "Function-1 has a time bound of O(n log n) from static analysis.", "action": "Add a large-input time test."}
     invented = {**good, "why": "The time bound O(n^3) is high.", "action": "Rewrite the time loop."}
-    wrong_field = {**good, "evidence_refs": ["function-2"], "observed": "O(n log n)"}
+    wrong_field = {**good, "evidence_refs": ["function-2"], "observed": "O(n^2)"}
     value = {"summary": "Function c793484c15797ed7 is slow.", "suggestions": [invented, good, wrong_field],
              "limitations": ["Static only.", "Seen in 5 runs."]}
     result = grounded_response(value, facts)
@@ -79,3 +79,28 @@ def test_keeps_grounded_suggestions_and_drops_the_rest():
     assert result["summary"] != value["summary"] and result["limitations"] == ["Static only."]
     with pytest.raises(ValueError):
         grounded_response({**value, "suggestions": [invented, wrong_field]}, facts)
+
+
+def test_true_observation_cited_against_the_wrong_fact_is_reanchored():
+    from agents.algorithm_agent import grounded_response
+    facts = [{"id": "candidate-1", "correctness": "FAIL", "eligibility": "INELIGIBLE"},
+             {"id": "decision", "suitability": "NO_ELIGIBLE_IMPLEMENTATION", "unknown_requirements": 3}]
+    item = {"type": "REQUIREMENT_PROPOSAL", "evidence_refs": ["candidate-1"], "field": "unknown_requirements", "observed": "3",
+            "why": "There are 3 unknown requirements for this task.", "action": "Ask the author to state the unknown requirements."}
+    result = grounded_response({"summary": "Review the requirements.", "suggestions": [item], "limitations": []}, facts)
+    assert result["suggestions"][0]["evidence_refs"] == ["decision", "candidate-1"]
+    assert result["suggestions"][0]["observation"] == {"ref": "decision", "field": "unknown_requirements", "value": 3}
+    contradiction = {**item, "evidence_refs": ["candidate-1"], "field": "eligibility", "observed": "NO_ELIGIBLE_IMPLEMENTATION",
+                     "why": "Eligibility is low.", "action": "Review eligibility."}
+    with pytest.raises(ValueError, match="contradicts"):
+        grounded_response({"summary": "x", "suggestions": [contradiction], "limitations": []}, facts)
+
+
+@pytest.mark.parametrize("why", ["There are 30 unknown requirements.", "It takes 3.5 seconds per requirement."])
+def test_quoted_counts_do_not_excuse_other_numbers(why):
+    from agents.algorithm_agent import grounded_response
+    facts = [{"id": "decision", "unknown_requirements": 3}]
+    item = {"type": "REQUIREMENT_PROPOSAL", "evidence_refs": ["decision"], "field": "unknown_requirements", "observed": "3",
+            "why": why, "action": "Ask the author to state the unknown requirements."}
+    with pytest.raises(ValueError):
+        grounded_response({"summary": "x", "suggestions": [item], "limitations": []}, facts)

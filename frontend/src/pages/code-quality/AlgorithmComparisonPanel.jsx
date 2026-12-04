@@ -16,6 +16,8 @@ import { FunctionFixtures, fixtureFormFromContract, fixturePayload, newFixtureFo
 import { useSessionScope } from '../../store/useSessionScope';
 
 const activeStatuses = ['pending', 'running'];
+// The AI stage finishes after the run; keep refreshing until its lease ends.
+export const advisoryRunning = run => run?.algorithm_advisory?.status === 'running' && Date.parse(run.algorithm_advisory.lease_expires_at) > Date.now();
 const pythonKeywords = new Set('False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield'.split(' '));
 const distributions = ['random', 'sorted', 'reversed', 'duplicates'];
 const sumExample = {
@@ -169,7 +171,7 @@ export function RunDetails({ run, canSubmit, onSelectRun }) {
           <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(run.request, null, 2)}</pre>
         </details>
       </>}
-      <DecisionResults decision={run.decision} revisions={run.decision_revisions} />
+      <DecisionResults decision={run.decision} revisions={run.decision_revisions} results={run.results} />
       <BehavioralCompatibilitySection report={run.behavioral_compatibility} />
       <RequirementsSection report={run.decision?.requirements_discovery || run.requirements_discovery} />
       {recommendation && !run.decision && (
@@ -358,7 +360,7 @@ export function AlgorithmComparisonPanel({ workspaceProject } = {}) {
   const runQuery = useQuery({
     queryKey: ['algorithms', 'run', runId, scope], queryFn: () => algorithmsApi.getRun(runId), enabled: Boolean(runId),
     retry: false, refetchOnWindowFocus: false,
-    refetchInterval: (query) => !query.state.error && activeStatuses.includes(query.state.data?.status) ? 2000 : false,
+    refetchInterval: (query) => !query.state.error && (activeStatuses.includes(query.state.data?.status) || advisoryRunning(query.state.data)) ? 2000 : false,
   });
   const run = !runQuery.isError && (!workspaceProject || runQuery.data?.project_id === workspaceProject) ? runQuery.data : null;
   useEffect(() => {

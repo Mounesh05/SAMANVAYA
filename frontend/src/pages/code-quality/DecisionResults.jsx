@@ -3,8 +3,11 @@ import React from 'react';
 // Three significant figures: raw float noise (5.229999970879362e-7) is not evidence.
 const num = (v) => (typeof v === 'number' ? Number(v.toPrecision(3)) : v ?? 'unavailable');
 
-export function DecisionResults({ decision, revisions = [] }) {
+export function DecisionResults({ decision, revisions = [], results = [] }) {
   if (!decision) return null;
+  // The worker's own failure text lives on the measured case, not on the decision.
+  const resultOf = name => results.find(r => r.candidate === name);
+  const caseOf = (name, id) => resultOf(name)?.cases?.find(c => (c.case_id ?? c.dataset_id) === id);
   return <section aria-label="Deterministic decision">
     <h4>Deterministic decision: {decision.task_suitability.status}</h4>
     <p>Engine: {decision.engine_version} · Policy: {decision.policy_id} v{decision.policy_version} · Revision: {decision.revision_number} ({decision.revision_id})</p>
@@ -14,14 +17,17 @@ export function DecisionResults({ decision, revisions = [] }) {
       <h5>{candidate.candidate}: {candidate.task_eligibility}</h5>
       <p>Tested correctness: {candidate.correctness}</p>
       {candidate.missing_required_dataset_ids.length > 0 && <p>Missing required datasets: {candidate.missing_required_dataset_ids.join(', ')}</p>}
-      <ul>{candidate.datasets.map((dataset) => <li key={dataset.dataset_id}>
+      {resultOf(candidate.candidate)?.error && <p role="note">Candidate error: {resultOf(candidate.candidate).error}</p>}
+      <ul>{candidate.datasets.map((dataset) => { const measured = caseOf(candidate.candidate, dataset.dataset_id); return <li key={dataset.dataset_id}>
         {dataset.dataset_id}: eligibility {dataset.eligibility}; correctness {dataset.correctness}.
-        {' '}Timing {dataset.timing.status}: count {dataset.timing.count}, median {num(dataset.timing.median)} s,
-        min {num(dataset.timing.minimum)} s, max {num(dataset.timing.maximum)} s,
-        variability (range/median) {num(dataset.timing.variability_ratio)}.
-        {' '}Memory {dataset.memory.status}: {dataset.memory.bytes ?? 'unavailable'} bytes ({dataset.memory.metric || 'metric unavailable'}).
+        {dataset.timing.status === 'AVAILABLE' ? <>{' '}Timing: count {dataset.timing.count}, median {num(dataset.timing.median)} s,
+          min {num(dataset.timing.minimum)} s, max {num(dataset.timing.maximum)} s,
+          variability (range/median) {num(dataset.timing.variability_ratio)}.</> : <>{' '}Timing not measured{measured?.timing_error ? ` (${measured.timing_error})` : ''}.</>}
+        {dataset.memory.status === 'AVAILABLE' ? <>{' '}Memory: {dataset.memory.bytes} bytes ({dataset.memory.metric || 'metric unavailable'}).</>
+          : <>{' '}Memory not measured.</>}
+        {measured?.error && <p role="note">Failure: {measured.error}</p>}
         <p>Evidence: {dataset.evidence_reference}</p>
-      </li>)}</ul>
+      </li>; })}</ul>
       <ul aria-label={`Constraint evaluations for ${candidate.candidate}`}>{candidate.constraint_evaluations.map((check, i) => <li key={i}>
         {check.constraint_id}: {check.status} · {check.classification} · Scope: {check.dataset_id ?? 'required dataset set'} · Source: {check.source_reference}
         <details><summary>Constraint evidence</summary>

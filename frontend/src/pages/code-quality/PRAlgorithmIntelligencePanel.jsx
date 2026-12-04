@@ -123,7 +123,7 @@ export function PRAlgorithmIntelligencePanel({ prId, source, projectId, compact 
       <BehavioralCompatibilitySection report={comparison.data.behavioral_compatibility} />
       <RequirementsSection report={comparison.data.decision?.requirements_discovery || comparison.data.requirements_discovery} />
       <WorkloadDifferences decision={comparison.data.decision} />
-      <DecisionResults decision={comparison.data.decision} revisions={comparison.data.decision_revisions} />
+      <DecisionResults decision={comparison.data.decision} revisions={comparison.data.decision_revisions} results={comparison.data.results} />
       <Button onClick={() => explanation.mutate(selected)} disabled={explanation.isPending}>Explain measured findings</Button>
       {explanation.data && explanation.variables === selected && <div>
         <p>AI explanation: {explanation.data.status === 'generated' ? 'Model response received' : explanation.data.status === 'unavailable' ? 'Unavailable — deterministic evidence shown' : 'Not completed'}</p>
