@@ -24,8 +24,10 @@ export function GovernedPerformancePage() {
   const [choice, setChoice] = useState('');
   const seesEveryone = hasAnyPermission(user, [PERMISSIONS.VIEW_ORGANIZATION_PERFORMANCE, PERMISSIONS.VIEW_PERFORMANCE_OUTCOMES]);
   const seesTeam = hasPermission(user, PERMISSIONS.VIEW_TEAM_PERFORMANCE);
+  // Own-record users (developers) can't list employees; show only themselves, as PerformancePage does.
+  const ownRecordOnly = !seesEveryone && !seesTeam;
   const employees = useQuery({ queryKey: ['performance-employees', user?.employee_id, user?.role],
-    queryFn: () => employeesApi.list(), retry: false });
+    queryFn: () => (ownRecordOnly ? [user] : employeesApi.list()), retry: false });
   const visible = useMemo(() => (employees.data || []).filter((employee) => {
     if (!SUBJECT_ROLES.includes(employee.role?.toUpperCase())) return false;
     if (seesEveryone) return true;

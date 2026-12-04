@@ -1749,7 +1749,7 @@ async def list_pr_evaluations(
     return [_result_from_evaluation(item) for item in evaluations]
 
 
-@router.get("/health")
+@router.get("/health", dependencies=[Depends(get_current_user)])
 async def evaluation_health():
     """Check evaluation dependencies without running an evaluation."""
     from integrations.github.client import GitHubClient

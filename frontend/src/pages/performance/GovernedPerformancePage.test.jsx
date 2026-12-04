@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { GovernedPerformancePage as PerformancePage } from './GovernedPerformancePage';
 import { performanceApi } from '../../api/performance.api';
+import { employeesApi } from '../../api/employees.api';
 import { mockScoringApi, renderScoring } from '../../test/scoringFixtures';
 
 beforeEach(mockScoringApi);
@@ -21,6 +22,13 @@ describe('performance record migration', () => {
     expect([...select.options].map((o) => o.value)).toEqual(['D', 'Q', 'V', 'L', 'M']);
     fireEvent.change(select, { target: { value: 'M' } });
     await waitFor(() => expect(performanceApi.getDeveloperDashboard).toHaveBeenCalledWith('M'));
+  });
+  it('shows a developer their own record without listing employees', async () => {
+    renderScoring(<PerformancePage />, { role: 'DEVELOPER', id: 'D' });
+    const select = await screen.findByLabelText('Employee');
+    expect([...select.options].map((o) => o.value)).toEqual(['D']);
+    await waitFor(() => expect(performanceApi.getDeveloperDashboard).toHaveBeenCalledWith('D'));
+    expect(employeesApi.list).not.toHaveBeenCalled();
   });
   it('does not misdescribe a scope denial as an AI outage', async () => {
     performanceApi.getDeveloperDashboard.mockRejectedValue({ response: { status: 403 } });

@@ -460,3 +460,13 @@ async def test_developer_cannot_read_a_teammates_performance(records):  # noqa: 
 async def test_developer_reads_own_ai_evaluation(records):  # noqa: F811
     result = await performance_service().detail("AUDIT-DEV", {"employee_id": "AUDIT-DEV"})
     assert result.model_dump(mode="json")["ai_evaluation"] is not None
+
+
+def test_evaluation_health_requires_sign_in():
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from api.routes import evaluation
+
+    app = FastAPI()
+    app.include_router(evaluation.router, prefix="/api/evaluation")
+    assert TestClient(app).get("/api/evaluation/health").status_code == 401
