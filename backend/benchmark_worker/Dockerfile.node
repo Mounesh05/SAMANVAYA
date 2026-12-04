@@ -1,8 +1,10 @@
 FROM node:22.14.0-bookworm-slim
-ENV NODE_ENV=production
+ENV NODE_ENV=production PYTHONDONTWRITEBYTECODE=1
+# python3 runs the shared supervisor that times and validates the Node call-server.
+RUN apt-get update && apt-get install -y --no-install-recommends python3 && rm -rf /var/lib/apt/lists/*
 WORKDIR /opt/benchmark
 COPY package.json ./package.json
 RUN npm install --omit=dev --ignore-scripts --no-audit --no-fund
-COPY node_worker.cjs ./node_worker.cjs
+COPY node_worker.cjs python_worker.py contracts.py ./
 USER 65532:65532
-ENTRYPOINT ["node", "/opt/benchmark/node_worker.cjs"]
+ENTRYPOINT ["python3", "-B", "/opt/benchmark/python_worker.py", "--runtime", "node"]

@@ -10,7 +10,7 @@ from intelligence.algorithms.runner import DockerBenchmarkRunner
 
 pytestmark = [pytest.mark.anyio, pytest.mark.skipif(
     os.environ.get("SAMANVAYA_DOCKER_BENCHMARK_TESTS") != "1",
-    reason="Requires isolated Docker Linux host and rebuilt pinned independent-v1 workers")]
+    reason="Requires isolated Docker Linux host and rebuilt pinned independent-v2 workers")]
 
 
 @pytest.mark.parametrize("language", ["python", "javascript", "typescript"])
@@ -27,7 +27,7 @@ async def test_new_policy_real_worker_protocol_and_expected_output(language):
     }).model_dump()
     evidence = await DockerBenchmarkRunner().run(request)
     case = evidence["results"][0]["cases"][0]
-    assert case["correct"] is True and case["measurement_version"] == "independent-v1"
+    assert case["correct"] is True and case["measurement_version"] == "independent-v2"
     assert case["timing_status"] == "AVAILABLE"
     decision = evaluate_decision(request, evidence, request["decision_policy"])
     assert decision["candidates"][0]["task_eligibility"] == "ELIGIBLE"

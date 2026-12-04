@@ -29,7 +29,7 @@ def evaluate_compatibility(request, evidence, run_id):
               "unverified_behavior": [], "phase1_eligible": False,
               "limitations": ["Finite approved validation scope only; no universal equivalence or replacement guarantee.",
                               "Names, signatures, static hypotheses and past implementations are not compatibility proof.",
-                              "Worker evidence retains the existing non-tamper-proof harness limitation.",
+                              "Worker evidence keeps its documented limits: candidate-reported memory and precomputable repeated inputs.",
                               "No arbitrary validators, trusted property-oracle registry or unrestricted test generation was introduced."],
               "evidence_binding": execution_binding(request, evidence.get("results", []))}
     if resolution["status"] == "MISSING":

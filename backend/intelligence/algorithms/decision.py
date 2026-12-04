@@ -342,4 +342,4 @@ def evaluate_decision(request, evidence, policy, run_id="evidence"):
                             "Dataset winners do not establish global optimality or performance on untested inputs.",
                             "Unknown requirements are not acceptance constraints; no compliance with them is claimed.",
                             "Practical difference and variability thresholds are deterministic policies, not statistical confidence.",
-                            "Worker evidence is not tamper-proof against deliberately malicious submissions."]}
+                            "Worker memory figures are candidate-reported, and a malicious submission can precompute repeated inputs outside the timed window."]}

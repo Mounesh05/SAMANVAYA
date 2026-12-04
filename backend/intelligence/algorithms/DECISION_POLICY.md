@@ -98,7 +98,7 @@ new ability to confer organizational authority.
 
 ## Measurements and ranking
 
-New-policy runs select worker protocol `independent-v1` on the server; clients
+New-policy runs select worker protocol `independent-v2` on the server; clients
 cannot choose availability. Correctness, timing and memory are independent.
 Each case reports `timing_status`, `timing_error`, `memory_status`, `memory_error`
 and `measurement_version`, alongside existing measurement fields. Statuses are
@@ -189,7 +189,8 @@ Execution tests are in [`test_decision_docker.py`](../../tests/test_decision_doc
 and remain opt-in via `SAMANVAYA_DOCKER_BENCHMARK_TESTS=1` on an isolated supported
 Docker Linux environment. Rebuild **both** worker images using the commands in
 the [worker setup guide](../../benchmark_worker/README.md) before new-policy runs;
-old images lack `independent-v1` and are deliberately rejected.
+old images lack `independent-v2` and are deliberately rejected. Stored
+`independent-v1` evidence stays readable; fresh runs must report `independent-v2`.
 
 No cross-run ranking, production workload weighting, RSS profiler, correctness
 proof, purpose recognition, natural-language requirement discovery or policy

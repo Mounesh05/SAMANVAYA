@@ -157,8 +157,8 @@ the backend. Benchmark opt-in and the established Windows single-worker startup
 requirements remain unchanged. No new execution platform is needed.
 
 ```powershell
-docker build -f backend/benchmark_worker/Dockerfile.python -t samanvaya-benchmark-python:1 backend/benchmark_worker
-docker build -f backend/benchmark_worker/Dockerfile.node -t samanvaya-benchmark-node:1 backend/benchmark_worker
+docker build -f backend/benchmark_worker/Dockerfile.python -t samanvaya-benchmark-python:2 backend/benchmark_worker
+docker build -f backend/benchmark_worker/Dockerfile.node -t samanvaya-benchmark-node:2 backend/benchmark_worker
 ```
 
 Focused tests are `test_behavioral_compatibility.py`,
@@ -170,5 +170,5 @@ Host tests never execute submitted candidate functions.
 
 No universal equivalence, unrestricted generated tests, complex oracle registry,
 training, RAG, automatic candidate replacement or automatic benchmarking of every
-discovered function is introduced. Existing worker evidence remains subject to
-its documented non-tamper-proof harness limitation against malicious submissions.
+discovered function is introduced. Worker evidence remains subject to its documented
+limits against malicious submissions: candidate-reported memory and precomputable repeated inputs.

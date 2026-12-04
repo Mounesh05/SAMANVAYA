@@ -24,14 +24,14 @@ services:
 
   benchmark-python-image:
     profiles: ["images"]
-    image: samanvaya-benchmark-python:1
+    image: samanvaya-benchmark-python:2
     build:
       context: ./backend/benchmark_worker
       dockerfile: Dockerfile.python
 
   benchmark-node-image:
     profiles: ["images"]
-    image: samanvaya-benchmark-node:1
+    image: samanvaya-benchmark-node:2
     build:
       context: ./backend/benchmark_worker
       dockerfile: Dockerfile.node

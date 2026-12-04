@@ -23,9 +23,9 @@ class BenchmarkFailure(RuntimeError):
 
 MAX_SIZE = 100_000  # larger n separates growth classes that look alike at 10k
 IMAGES = {
-    "python": "samanvaya-benchmark-python:1",
-    "javascript": "samanvaya-benchmark-node:1",
-    "typescript": "samanvaya-benchmark-node:1",
+    "python": "samanvaya-benchmark-python:2",
+    "javascript": "samanvaya-benchmark-node:2",
+    "typescript": "samanvaya-benchmark-node:2",
 }
 DISTRIBUTIONS = {"random", "sorted", "reversed", "duplicates"}
 MEMORY_METRICS = {
@@ -229,6 +229,7 @@ class DockerBenchmarkRunner:
                     require(all(type(t) in (int, float) and math.isfinite(t) and t >= 0 for t in timings))
                     if "measurement_version" in case:
                         validate_measurements(case, payload["repetitions"], payload["language"] == "python")
+                        require(case["measurement_version"] == VERSION)  # fresh runs never report history
                         if case["correct"] is False:
                             require(isinstance(case["error"], str) and bool(case["error"]))
                         else:
@@ -266,7 +267,8 @@ class DockerBenchmarkRunner:
                 "--user=65532:65532", "--read-only",
                 "--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777",
                 f"--memory={memory_flag}", f"--memory-swap={memory_flag}", f"--cpus={cpus}", f"--pids-limit={pids}",
-                "--ulimit=nofile=128:128", "--init", "--log-driver=none", "--interactive",
+                # No --init: the non-dumpable supervisor must be PID 1, the only holder of stdout.
+                "--ulimit=nofile=128:128", "--log-driver=none", "--interactive",
                 IMAGES[payload["language"]], data=json.dumps(request, allow_nan=False, ensure_ascii=False).encode("utf-8"),
             )
             if code:

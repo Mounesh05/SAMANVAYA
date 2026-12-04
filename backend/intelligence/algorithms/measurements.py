@@ -2,13 +2,14 @@
 
 import math
 
-VERSION = "independent-v1"
+VERSION = "independent-v2"  # supervisor-timed; v1 was timed inside the candidate process
+READABLE_VERSIONS = {"independent-v1", VERSION}  # stored evidence stays readable
 STATUSES = {"AVAILABLE", "UNAVAILABLE", "INVALID"}
 
 
 def validate_measurements(case, repetitions, python):
     """Reject contradictory envelopes. Legacy messages are validated by the runner."""
-    if case.get("measurement_version") != VERSION:
+    if case.get("measurement_version") not in READABLE_VERSIONS:
         raise ValueError("Unsupported measurement version")
     if not {"timing_status", "timing_error", "memory_status", "memory_error", "timings_seconds", "memory_bytes"} <= case.keys():
         raise ValueError("Incomplete measurement envelope")

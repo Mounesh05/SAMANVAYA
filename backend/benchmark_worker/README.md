@@ -12,7 +12,8 @@ Rebuild both worker images before using policy-backed runs.
 `BenchmarkUnavailable`, and `BenchmarkFailure`. The controller has no application
 configuration or third-party imports. Candidate source is **never executed on the
 host**. It is passed over stdin to a fixed image, one fresh container per candidate.
-Python/Node harnesses execute source in a child process **inside that container**.
+A trusted supervisor (`python_worker.py`, PID 1 in both images) runs the source in a
+child call-server **inside that container** and times and validates every call itself.
 No host filesystem mounts, Docker socket mounts, or runtime image pulls are used.
 
 ## Build (from repository root)
@@ -21,15 +22,16 @@ Linux containers are required (on Windows, use Docker Desktop's Linux engine).
 Builds require network access to download the base images and dependencies:
 
 ```sh
-docker build -f backend/benchmark_worker/Dockerfile.python -t samanvaya-benchmark-python:1 backend/benchmark_worker
-docker build -f backend/benchmark_worker/Dockerfile.node -t samanvaya-benchmark-node:1 backend/benchmark_worker
+docker build -f backend/benchmark_worker/Dockerfile.python -t samanvaya-benchmark-python:2 backend/benchmark_worker
+docker build -f backend/benchmark_worker/Dockerfile.node -t samanvaya-benchmark-node:2 backend/benchmark_worker
 ```
 
 Base image versions and direct worker dependencies are pinned. Base tags are not
 immutable digests and transitive Python dependencies are not fully locked; rebuilds
 are not bit-for-bit reproducible. Maintain these images as trusted local artifacts,
 scan/update their dependencies, and restrict who can replace the fixed image tags.
-The backend does not need pyperf, Memray, Node, or TypeScript installed on its host.
+The backend does not need Memray, Node, or TypeScript installed on its host. The Node
+image also installs Debian's `python3`, because it runs the same Python supervisor.
 
 ## Application setup (including Windows)
 
@@ -259,9 +261,9 @@ Candidate results follow request order; cases follow sizes then distributions.
   }],
   tools: {
     // Python:
-    pyperf: str, memray: str, timing: str, memory: "memray_peak_tracked_allocations_bytes"
+    python: str, memray: str, timing: str, memory: str  // memory names the metric
     // OR JS/TS (TypeScript is installed in the shared Node image):
-    node: str, typescript: str, timing: str, memory: "node_heap_used_delta_bytes"
+    node: str, typescript: str, timing: str, memory: str
   }
 }
 ```
@@ -281,9 +283,15 @@ it is false as well if memory instrumentation fails (see the case error).
   values are `state % 8`. Sorted/reversed use the same random multiset. Input
   copies and correctness checks are excluded from timing. Every invocation is
   validated against the expected sorted sequence (both order and multiset).
-* Python: two warmups, then one `pyperf.perf_counter` duration per repetition.
-  These are **uncalibrated repeated samples**, not `pyperf.Runner` calibrated
-  benchmarks. In a separate call, Memray tracks the function invocation with
+* Timing (both runtimes, `independent-v2`): the child first makes the argument
+  copies for a sample; then the supervisor starts `time.perf_counter`, sends a go
+  signal, and stops the clock when the child's full response arrives. A sample
+  therefore includes the go-signal round trip and the child's serialization of
+  the outputs, but not input cloning or validation. Samples batch calls until a
+  round trip spans about 10 ms and report the per-call mean. Older `independent-v1`
+  evidence was timed inside the candidate process and is not comparable.
+* Python: two warmups, then the repeated samples above. These are **uncalibrated
+  repeated samples**, not `pyperf.Runner` calibrated benchmarks. In a separate call, Memray tracks the function invocation with
   `trace_python_allocators=True` and `native_traces=True`. A `FileReader` sums
   `size` of `get_high_watermark_allocation_records()` for peak simultaneously
   live **tracked allocation bytes**. Memray observes native allocation APIs and
@@ -292,7 +300,7 @@ it is false as well if memory instrumentation fails (see the case error).
   memory, or peak memory of all child processes. Pre-existing input allocations
   are excluded; allocator caches and allocations outside intercepted APIs are
   subject to Memray's normal limitations. Tracking overhead is not timed.
-* Node: two warmups and repeated `performance.now()` durations, in seconds.
+* Node: two warmups and the repeated samples above, in seconds.
   Separate memory invocation records `process.memoryUsage().heapUsed` after
   minus before. An exposed GC is requested **before** the measurement, not after.
   This is a **signed, noisy heap-used delta**, potentially negative due to GC;
@@ -311,7 +319,7 @@ UID/GID 65532, read-only root, `/tmp` bounded at 64 MiB with
 Container logs are disabled; no ports or host paths are exposed. CLI calls use
 `asyncio.create_subprocess_exec`, never a shell. Stdin and both output pipes are
 handled concurrently; combined stdout/stderr is bounded per Docker CLI invocation
-(default 2 MB). Worker supervisors bound input at 1.3 MB and result files at 2 MB.
+(default 2 MB). The supervisor bounds input at 1.3 MB and each child response at 32 MB.
 Candidate stdout/stderr is discarded, preventing normal prints from corrupting
 JSON or filling host memory/disk. Each candidate gets a unique container name.
 The controller issues `docker rm --force` in `finally`, including timeout,
@@ -325,12 +333,23 @@ Cleanup is best-effort: daemon failure can prevent removal; operators should
 monitor containers with the `samanvaya-benchmark-` prefix. No host shutdown hook or
 persistent janitor is installed by this subsystem.
 
-**The harness is not tamper-proof.** Candidate execution shares its child process,
-UID, and writable temporary filesystem with measurement code. The parent
-supervisor only isolates ordinary stdout/stderr via a result file. A malicious
-candidate can introspect/patch the harness, alter files, interfere with its parent,
-forge structurally valid results, or deliberately game timings/correctness.
-Protocol/schema checks cannot authenticate measurements. Node `vm` is used only
+**Timing and correctness are measured outside the candidate process.** The
+supervisor never runs submitted code. It reads all of stdin before starting the
+child, marks itself non-dumpable (`prctl(PR_SET_DUMPABLE, 0)`), and runs as PID 1
+(the controller does not pass `--init`). So the same-UID candidate cannot ptrace
+it, read or write its memory, open its stdout through `/proc/<pid>/fd`, or signal
+it. The child's stdout and stderr go to `/dev/null`. Every child message is
+untrusted data: the supervisor decodes outputs from tagged JSON and runs every
+correctness check itself, so patching the child's clock or checks changes nothing.
+A broken protocol, a timeout or an exit becomes a case error.
+
+**What a malicious candidate can still do:** (1) report a false memory figure,
+because Memray and `heapUsed` run in its own process; (2) do work outside the
+timed window, because inputs repeat across warmups and samples, and the child
+receives each sample's arguments before the go signal, so it can cache or
+precompute outputs; (3) crash, stall, or slow itself, which only fails or slows
+its own run. Do not use memory results, or timings from adversarial submitters,
+as a grading authority. Node `vm` is used only
 for a lexical namespace, **not** a security sandbox. Docker hardening constrains
 host exposure but is not a proof against container/kernel vulnerabilities. Use
 an isolated benchmark host/VM with no sensitive workloads, and treat submissions

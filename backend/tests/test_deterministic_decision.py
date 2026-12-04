@@ -29,7 +29,7 @@ def fixture(language="python"):
     for name, seconds in (("a", 1), ("b", 2)):
         evidence["results"].append({"candidate": name, "error": None, "cases": [
             {"case_id": d["id"], "dimensions": {}, "correct": True, "validation_status": "verified", "error": None,
-             "measurement_version": "independent-v1", "timing_status": "AVAILABLE", "timing_error": None,
+             "measurement_version": "independent-v2", "timing_status": "AVAILABLE", "timing_error": None,
              "timings_seconds": [seconds] * 3, "memory_status": "AVAILABLE", "memory_error": None,
              "memory_bytes": 100 if name == "a" else 200,
              "memory_metric": PEAK_TRACKED if language == "python" else "node_heap_used_delta_bytes"}
@@ -312,6 +312,18 @@ def test_legitimate_optional_unavailability_passes_protocol(kind):
     unavailable(case(evidence), kind)
     message = {"environment": {}, "tools": {}, "result": evidence["results"][0]}
     assert DockerBenchmarkRunner._parse(json.dumps(message), request, request["candidates"][0]) == message
+
+
+def test_stored_v1_evidence_stays_readable_but_fresh_runs_must_report_v2():
+    request, evidence, policy = fixture()
+    request["decision_policy"] = policy
+    for row in evidence["results"]:
+        for c in row["cases"]:
+            c["measurement_version"] = "independent-v1"
+    assert evaluate_decision(request, evidence, policy)["candidates"]
+    message = {"environment": {}, "tools": {}, "result": evidence["results"][0]}
+    with pytest.raises(BenchmarkFailure):
+        DockerBenchmarkRunner._parse(json.dumps(message), request, request["candidates"][0])
 
 
 def test_zero_invalid_incomplete_and_minimum_sample_handling():

@@ -47,26 +47,18 @@ def node_data(script, data=None):
     return json.loads(completed.stdout)
 
 
-def node_checks(actions):
+def node_portable(values):
+    """The Node child's after-timing portability check (the supervisor validates in Python)."""
     return node_data("""
-const fs = require('node:fs');
-const actions = JSON.parse(fs.readFileSync(0, 'utf8'));
-console.log(JSON.stringify(actions.map(action => {
-  try {
-    if (action.kind === 'schema') w.validateSchema(action.value, action.schema);
-    else if (action.kind === 'payload') w.validateFunctionPayload(action.payload);
-    else w.checkFunctionResult(action.output, action.args, action.dataset, action.contract);
-    return true;
-  } catch (error) { return false; }
-})));
-""", actions)
+const values = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+console.log(JSON.stringify(values.map(value => { try { w.portableJSON(value); return true; } catch (error) { return false; } })));
+""", values)
 
 
 @pytest.mark.parametrize("payload,expected", [({}, False), ({"contract": None}, False),
     ({"contract": {}}, True), ({"contract": False}, True)])
 def test_worker_generic_selection(payload, expected):
     assert python_worker.is_generic(payload) is expected
-    assert node_data("console.log(JSON.stringify(w.isGeneric(JSON.parse(require('node:fs').readFileSync(0, 'utf8')))));", payload) is expected
 
 
 SCHEMA_CASES = [
@@ -112,8 +104,7 @@ SCHEMA_CASES = [
 ]
 
 
-def test_pure_schema_parity():
-    actions = []
+def test_pure_schema_validation():
     for value, schema, expected in SCHEMA_CASES:
         try:
             contracts.validate_schema(value, schema)
@@ -121,8 +112,6 @@ def test_pure_schema_parity():
         except ValueError:
             passed = False
         assert passed is expected, (value, schema)
-        actions.append({"kind": "schema", "value": value, "schema": schema})
-    assert node_checks(actions) == [expected for _, _, expected in SCHEMA_CASES]
 
 
 def nested(depth):
@@ -142,7 +131,7 @@ def test_json_traversal_boundaries_match():
         else:
             with pytest.raises(ValueError):
                 contracts.validate_schema(value, {})
-    assert node_checks([{"kind": "schema", "value": value, "schema": {}} for value, _ in cases]) == [valid for _, valid in cases]
+    assert node_portable([value for value, _ in cases]) == [valid for _, valid in cases]
 
 
 @pytest.mark.parametrize("value", [float("nan"), float("inf"), -float("inf"),
@@ -208,14 +197,13 @@ const values = [undefined, NaN, Infinity, 2 ** 53, 1n, () => 1, new Date(), new 
   new Set(), new Number(1), sparse, getter, extras, hidden, cycle, {[Symbol('x')]: 1},
   vm.runInNewContext('({a: [1, null, true]})'), Object.assign(Object.create(null), {a: 1})];
 console.log(JSON.stringify(values.map(value => {
-  try { w.validateSchema(value, {}); return true; } catch (error) { return false; }
+  try { w.portableJSON(value); return true; } catch (error) { return false; }
 })));
 """) == [False] * 16 + [True, True]
 
 
-def test_payload_validation_is_pure_and_matches_python():
+def test_payload_validation_is_pure():
     valid = function_payload()
-    actions = [{"kind": "payload", "payload": valid}]
     variants = []
     for key, value in [("contract", False), ("contract", {}), ("datasets", []),
                        ("resources", {"cpus": True})]:
@@ -246,7 +234,6 @@ def test_payload_validation_is_pure_and_matches_python():
     for request in variants:
         with pytest.raises(ValueError):
             contracts.validate_function_payload(request)
-        actions.append({"kind": "payload", "payload": request})
     for request in [valid, {"contract": None}, {}, {
         **copy.deepcopy(valid), "contract": {**valid["contract"], "correctness": "none"},
         "datasets": [{"id": "null", "args": [None]}],
@@ -254,7 +241,6 @@ def test_payload_validation_is_pure_and_matches_python():
         before = copy.deepcopy(request)
         contracts.validate_function_payload(request)
         assert before == request
-    assert node_checks(actions) == [True] + [False] * len(variants)
 
 
 @pytest.mark.parametrize("output,args_,expected,mutation,selector,valid", [
@@ -274,8 +260,6 @@ def test_data_only_invocation_checks(output, args_, expected, mutation, selector
     else:
         with pytest.raises(ValueError):
             python_worker.check_function_result(output, args_, dataset, contract)
-    assert node_checks([{"kind": "result", "output": output, "args": args_,
-                         "dataset": dataset, "contract": contract}]) == [valid]
 
 
 def test_none_policy_still_checks_schema_and_selected_argument():
@@ -284,19 +268,20 @@ def test_none_policy_still_checks_schema_and_selected_argument():
     python_worker.check_function_result(7, [], dataset, contract)
     with pytest.raises(ValueError):
         python_worker.check_function_result(True, [], dataset, contract)
-    assert node_checks([{"kind": "result", "output": output, "args": [], "dataset": dataset,
-                         "contract": contract} for output in [7, True]]) == [True, False]
-    assert node_data("""
-const dataset = {args: [[1]], expected: [1]};
-const contract = {correctness: 'expected', output_schema: {}, output: {source: 'argument'}};
-const outputs = [undefined, {then() {}}, (function* () {})()];
-const answers = outputs.map(output => {
-  try { w.checkFunctionResult(output, [[1]], dataset, contract); return true; } catch (error) { return false; }
-});
-try { w.checkFunctionResult(undefined, [], {args: []}, {correctness: 'none', output_schema: {}}); answers.push(true); }
-catch (error) { answers.push(false); }
-console.log(JSON.stringify(answers));
-""") == [True, False, False, False]
+    # JavaScript undefined, thenables and generators arrive from the Node child as tags.
+    selected = {"correctness": "expected", "output_schema": {}, "output": {"source": "argument"}}
+    selected_dataset = {"args": [[1]], "expected": [1]}
+    answers = []
+    for tagged in (["u"], ["a"]):
+        try:
+            python_worker.check_function_result(python_worker.decode(tagged), [[1]], selected_dataset, selected)
+            answers.append(True)
+        except ValueError:
+            answers.append(False)
+    assert answers == [True, False]
+    with pytest.raises(ValueError):
+        python_worker.check_function_result(python_worker.decode(["u"]), [], {"args": []},
+                                            {"correctness": "none", "output_schema": {}})
 
 
 def test_typescript_ast_only_original_source_and_diagnostics():
@@ -336,7 +321,7 @@ def docker_report(request):
                "--user=65532:65532", "--read-only",
                "--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777",
                "--memory=512m", "--memory-swap=512m", "--cpus=1", "--pids-limit=64",
-               "--init", "--log-driver=none", "-i", IMAGES[request["language"]]]
+               "--log-driver=none", "-i", IMAGES[request["language"]]]
     try:
         completed = subprocess.run(command, input=json.dumps(request), text=True,
                                    capture_output=True, timeout=40, check=True)

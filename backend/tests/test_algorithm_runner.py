@@ -124,8 +124,9 @@ def test_security_flags_stdin_fixed_image_and_schema():
     for flag in ("--rm", "--pull=never", "--network=none", "--cap-drop=ALL",
                  "--security-opt=no-new-privileges:true", "--user=65532:65532", "--read-only",
                  "--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777", "--memory=512m",
-                 "--memory-swap=512m", "--cpus=1", "--pids-limit=64", "--init", "--log-driver=none"):
+                 "--memory-swap=512m", "--cpus=1", "--pids-limit=64", "--log-driver=none"):
         assert flag in args
+    assert "--init" not in args  # the non-dumpable supervisor must be PID 1
     assert args[-1] == IMAGES["python"]
     assert not any(a in args for a in ("--volume", "-v", "--mount", "--privileged", "--publish"))
     assert mock.request == json.loads(mock.runs[0].stdin.data)

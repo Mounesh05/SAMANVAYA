@@ -280,7 +280,7 @@ class AlgorithmBenchmarkService:
                     env_key = environment_key(evidence)
                     recommendation = recommend(document["request"], evidence)
                     recommendation["limitations"].extend([
-                        "Worker measurements are not tamper-proof against deliberately malicious submissions.",
+                        "Memory figures are reported by the candidate process, and a malicious submission can precompute repeated inputs outside the timed window.",
                         "Timing samples are uncalibrated; close results require longer controlled benchmarks.",
                         "Historical matches are context only, never substituted for this run's measurements.",
                     ])

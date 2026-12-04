@@ -16,7 +16,6 @@ from core.dependencies import get_current_user
 from domain.services.algorithm_benchmark_service import AlgorithmBenchmarkService, raw_evidence
 from intelligence.algorithms.runner import DockerBenchmarkRunner
 from test_deterministic_decision import fixture, constraint
-from test_function_workers import node_data
 
 pytestmark = pytest.mark.anyio
 
@@ -171,80 +170,120 @@ async def test_worker_only_receives_server_selected_protocol_not_policy(context)
     async def command(*args, data=None):
         if args[0] == "run":
             payload = json.loads(data)
-            assert payload["measurement_protocol"] == "independent-v1"
+            assert payload["measurement_protocol"] == "independent-v2"
             assert "decision_policy" not in payload
-            result = {"environment": {}, "tools": {}, "result": context.evidence["results"][0]}
+            fresh = copy.deepcopy(context.evidence["results"][0])
+            for case in fresh["cases"]:
+                case["measurement_version"] = "independent-v2"  # fresh runs never report history
+            result = {"environment": {}, "tools": {}, "result": fresh}
             return 0, json.dumps(result).encode(), b""
         return 0, b"", b""
     context.monkeypatch.setattr(runner, "_command", command)
     await runner._candidate(context.request, context.request["candidates"][0])
 
 
-async def test_python_worker_instrumentation_failures_and_memory_phase_correctness(monkeypatch):
-    # Trusted fixed harness callback, never compile/exec candidate source on host.
+class LocalRemote:
+    """Trusted fixed callback standing in for the child process; never runs submitted source."""
+
+    def __init__(self, function, memory=12, memory_error=None, seconds=0.001):
+        self.function, self.memory_value, self.memory_error, self.seconds = function, memory, memory_error, seconds
+
+    def case(self, args, return_args):
+        self.original, self.return_args = args, return_args
+
+    def _call(self):
+        args = copy.deepcopy(self.original)
+        output = self.function(*args)
+        no_return = output is None or output is python_worker.UNDEFINED
+        keep = self.return_args == "always" or self.return_args == "if_no_return" and no_return
+        return output, args if keep else None
+
+    def run(self, loops):
+        return self.seconds * loops, [self._call() for _ in range(loops)]
+
+    def memory(self):
+        output, args = self._call()
+        return output, args, self.memory_value, self.memory_error
+
+
+def independent(request, remote, runtime="python"):
+    result = {"cases": []}
+    python_worker.benchmark_independent_cases(request, remote, result, runtime)
+    return result["cases"]
+
+
+async def test_supervisor_reports_memory_failures_independently_of_correctness_and_timing():
     request, _, _ = fixture()
-    counter = iter(range(100))
-    clock = SimpleNamespace(perf_counter=lambda: next(counter))
-    # Instrumentation is mocked completely; do not depend on Windows /tmp or
-    # the shell sandbox's OS temp-directory permissions.
-    with monkeypatch.context() as instrument:
-        instrument.setattr(python_worker.tempfile, "TemporaryDirectory", lambda **kw: SimpleNamespace(name="unused", cleanup=lambda: None))
-        result = {"cases": []}
-        python_worker.benchmark_independent_cases(request, lambda a, b: a + b, result, None, clock)
-        assert result["cases"][0]["correct"] is True
-        assert result["cases"][0]["timing_status"] == "AVAILABLE"
-        assert result["cases"][0]["memory_status"] == "UNAVAILABLE"
-        class Tracker:
-            def __init__(self, *args, **kwargs): pass
-            def __enter__(self): pass
-            def __exit__(self, *args): pass
-        memory = SimpleNamespace(Tracker=Tracker, FileReader=lambda _: SimpleNamespace(
-            get_high_watermark_allocation_records=lambda: [SimpleNamespace(size=12)]))
-        result = {"cases": []}
-        python_worker.benchmark_independent_cases(request, lambda a, b: a + b, result, memory, None)
-        assert result["cases"][0]["correct"] is True
-        assert result["cases"][0]["timing_status"] == "UNAVAILABLE"
-        assert result["cases"][0]["memory_bytes"] == 12
-        calls = 0
-        def fixed_harness_callback(a, b):
-            nonlocal calls
-            calls += 1
-            return a + b if calls != 6 else -1
-        result = {"cases": []}
-        python_worker.benchmark_independent_cases(request, fixed_harness_callback, result, memory, clock)
-        assert result["cases"][0]["correct"] is False
-        assert result["cases"][0]["validation_status"] == "failed"
-        assert "expected JSON" in result["cases"][0]["error"]
-        assert result["cases"][0]["timing_status"] == "AVAILABLE"
+    request["measurement_protocol"] = python_worker.MEASUREMENT_VERSION
+    case = independent(request, LocalRemote(lambda a, b: a + b, memory=None,
+                                            memory_error="ImportError: memory instrumentation unavailable"))[0]
+    assert case["correct"] is True and case["timing_status"] == "AVAILABLE"
+    assert case["memory_status"] == "UNAVAILABLE" and "instrumentation" in case["memory_error"]
+    assert case["measurement_version"] == "independent-v2"
+    case = independent(request, LocalRemote(lambda a, b: a + b, memory=-1))[0]
+    assert case["memory_status"] == "INVALID" and case["memory_bytes"] is None
+    case = independent(request, LocalRemote(lambda a, b: a + b, seconds=0.0))[0]
+    assert case["timing_status"] == "INVALID" and case["timing_error"] == "Zero-duration timing samples"
 
 
-@pytest.mark.parametrize("mode", ["no-clock", "no-memory", "zero-clock", "memory-correctness"])
-async def test_node_independent_instrumentation_with_trusted_fixed_callbacks(mode):
-    request, _, _ = fixture("javascript")
-    result = node_data("""
-const data = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
-let tick = 0, call = 0;
-const clock = () => { if (data.mode === 'no-clock') throw new Error('clock absent'); return data.mode === 'zero-clock' ? 0 : ++tick; };
-const memory = () => { if (data.mode === 'no-memory') throw new Error('memory absent'); return ++tick; };
-const result = {cases: []};
-w.benchmarkIndependentCases(data.request, (a,b) => { ++call; return data.mode === 'memory-correctness' && call === 6 ? -1 : a+b; }, result, clock, memory);
-console.log(JSON.stringify(result));
-""", {"request": request, "mode": mode})
-    c = result["cases"][0]
-    assert c["correct"] is (mode != "memory-correctness")
-    if mode == "no-clock":
-        assert c["timing_status"] == "UNAVAILABLE" and c["memory_status"] == "AVAILABLE"
-    elif mode == "no-memory":
-        assert c["timing_status"] == "AVAILABLE" and c["memory_status"] == "UNAVAILABLE"
-    elif mode == "zero-clock":
-        assert c["timing_status"] == "INVALID" and c["timings_seconds"] == [0, 0, 0]
-    else:
-        assert c["error"] and c["validation_status"] == "failed"
-
-
-async def test_python_memory_region_excludes_cloning_validation_and_cleanup_failures(monkeypatch):
+async def test_supervisor_validates_every_call_including_the_memory_call():
     request, _, _ = fixture()
+    calls = 0
+
+    def wrong_on_memory_call(a, b):
+        nonlocal calls
+        calls += 1
+        return a + b if calls <= 2 + 3 * python_worker.loops_for(0.001, [a, b]) else -1
+    case = independent(request, LocalRemote(wrong_on_memory_call))[0]
+    assert case["correct"] is False and case["validation_status"] == "failed"
+    assert "expected JSON" in case["error"] and case["timing_status"] == "AVAILABLE"
+    assert case["behavioral_validation"]["status"] == "FAIL"
+
+
+async def test_supervisor_marks_incomplete_timing_when_the_candidate_fails_mid_run():
+    request, _, _ = fixture()
+    runs = 0
+
+    class FailingRemote(LocalRemote):
+        def run(self, loops):
+            nonlocal runs
+            runs += 1
+            if runs == 4:
+                raise python_worker.CandidateError("RuntimeError: boom")
+            return super().run(loops)
+    case = independent(request, FailingRemote(lambda a, b: a + b))[0]
+    assert case["error"] == "RuntimeError: boom" and case["correct"] is False
+    assert case["timing_status"] == "INVALID" and len(case["timings_seconds"]) == 1
+
+
+@pytest.mark.parametrize("runtime,output,correct", [
+    ("python", None, True), ("node", python_worker.UNDEFINED, True), ("node", None, False)])
+async def test_in_place_sort_semantics_per_runtime(runtime, output, correct):
+    request = {"sizes": [4], "distributions": ["random"], "repetitions": 2, "seed": 1}
+
+    def sort_in_place(values):
+        values.sort()
+        return output
+    case = independent(request, LocalRemote(sort_in_place), runtime)[0]
+    assert case["correct"] is correct
+
+
+async def test_decoded_child_values_never_pass_as_portable_json():
+    contract = {"correctness": "expected", "output_schema": {"type": "array"},
+                "comparison": {"version": "1", "mode": "unordered_set"}}
+    dataset = {"args": [], "expected": [1, 2]}
+    python_worker.check_function_result(python_worker.decode(["s", [2, 1]]), [], dataset, contract)
+    for tagged in (["a"], ["x"], ["u"], ["s", [1, 2]]):
+        with pytest.raises(ValueError):
+            python_worker.check_function_result(python_worker.decode(tagged), [], dataset,
+                                                {**contract, "comparison": {"version": "1", "mode": "exact"}})
+    with pytest.raises(python_worker.CandidateError):
+        python_worker.decode(["forged"])
+
+
+async def test_child_memory_region_excludes_cloning_and_tolerates_cleanup_failures(monkeypatch):
     tracking = False
+
     class Tracker:
         def __init__(self, *args, **kwargs): pass
         def __enter__(self):
@@ -253,24 +292,17 @@ async def test_python_memory_region_excludes_cloning_validation_and_cleanup_fail
         def __exit__(self, *args):
             nonlocal tracking
             tracking = False
+
     def cleanup():
         raise PermissionError("Mocked optional cleanup failure")
-    original_clone = copy.deepcopy
-    original_check = python_worker.check_function_result
-    def checked_clone(value):
-        assert not tracking, "Input copying must be outside memory measurement"
-        return original_clone(value)
-    def checked_validation(*args):
-        assert not tracking, "Validation must be outside memory measurement"
-        return original_check(*args)
-    monkeypatch.setattr(python_worker.copy, "deepcopy", checked_clone)
-    monkeypatch.setattr(python_worker, "check_function_result", checked_validation)
-    monkeypatch.setattr(python_worker.tempfile, "TemporaryDirectory", lambda **kw: SimpleNamespace(name="unused", cleanup=cleanup))
-    memray = SimpleNamespace(Tracker=Tracker, FileReader=lambda _: SimpleNamespace(
-        get_high_watermark_allocation_records=lambda: [SimpleNamespace(size=12)]))
-    counter = iter(range(100))
-    result = {"cases": []}
-    python_worker.benchmark_independent_cases(request, lambda a, b: a + b, result, memray,
-                                            SimpleNamespace(perf_counter=lambda: next(counter)))
-    assert all(c["correct"] is True and c["memory_bytes"] == 12 for c in result["cases"])
-    assert all(c["timing_status"] == "AVAILABLE" for c in result["cases"])
+    monkeypatch.setitem(__import__("sys").modules, "memray", SimpleNamespace(
+        Tracker=Tracker, FileReader=lambda _: SimpleNamespace(
+            get_high_watermark_allocation_records=lambda: [SimpleNamespace(size=12)])))
+    monkeypatch.setattr(python_worker.tempfile, "TemporaryDirectory",
+                        lambda **kw: SimpleNamespace(name="unused", cleanup=cleanup))
+
+    def call(a, b):
+        assert tracking, "Only the invocation is measured"
+        return a + b
+    assert python_worker._measure_memory(call, [1, 2]) == (3, 12, None)
+    assert not tracking
