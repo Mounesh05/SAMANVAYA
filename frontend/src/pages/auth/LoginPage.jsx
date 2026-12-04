@@ -6,7 +6,7 @@ import { authApi } from '../../api/auth.api';
 import { useThemeStore } from '../../store/useThemeStore';
 import { Input } from '../../components/common/Input';
 import { Button } from '../../components/common/Button';
-import { LogoMark } from '../../components/common/LogoMark';
+import brandMark from '../../assets/samanvaya-mark.png';
 import {
   Shield, AlertCircle, KeyRound, UserCheck, Info, Lock, Moon, Sun, ArrowRight,
   CalendarRange, GitPullRequest, ShieldCheck, Users, FileClock,
@@ -35,7 +35,15 @@ const FEATURES = [
 ];
 
 function BrandMark() {
-  return <span className="signin-mark" aria-hidden="true"><LogoMark size={24} /></span>;
+  return (
+    <>
+      <img className="signin-mark-img" src={brandMark} alt="" width={44} height={44} />
+      <span className="signin-wordmark">
+        <span className="signin-name">Samanvaya</span>
+        <span className="signin-tagline">Engineering intelligence</span>
+      </span>
+    </>
+  );
 }
 
 export function LoginPage() {
@@ -109,7 +117,6 @@ export function LoginPage() {
       <aside className="signin-brand" aria-label="About Samanvaya">
         <div className="signin-logo">
           <BrandMark />
-          Samanvaya
         </div>
 
         <div className="signin-pitch">
@@ -142,7 +149,6 @@ export function LoginPage() {
         <header className="signin-header">
           <div className="signin-logo signin-logo-compact">
             <BrandMark />
-            Samanvaya
           </div>
           <button
             type="button"
