@@ -13,7 +13,7 @@ Neither row is duplicated or dropped.
 |---|---|
 | Repository and branch | `M:\Samanvaya`, `testing` |
 | Start HEAD | `2be1c482414f3a03262c57316ffa0a19a8b2911a` |
-| Commit made in this run | `ceaba73a3bfd5b856ef4354fafb8d494e09260b3`: two new test files; no production code changed |
+| Commits made in this run | `ceaba73a` (two new test files), `559f6f09` (register and evidence), `96dd63d0` (MAS-13 approval gate: production code and tests) |
 | Phase 3 worktree used for the isolation check | `M:\Samanvaya-MultiAgent` at `5931564c26b4a7205263128f43f49089d4fb388e` (clean; own `.venv`) |
 | Disposable storage | `mongod` 8.3.7 on `127.0.0.1:27021` with a scratch dbpath; tests use their own temporary collections |
 | Inference guard | Every non-live run set `OLLAMA_BASE_URL=http://127.0.0.1:9`, so no test could reach the live model by accident |
@@ -23,9 +23,9 @@ Neither row is duplicated or dropped.
 
 | Status | Count | IDs |
 |---|---:|---|
-| PASS | 2 | MA-21, MAS-01 |
+| PASS | 3 | MA-21, MAS-01, MAS-13 |
 | FAIL | 1 | MAS-20 |
-| BLOCKED - HUMAN | 19 | MA-33, MAS-24, MA-31, MA-32, MA-35, MAS-05, MAS-19, MA-19, MA-26, MA-22, MA-27, MA-28, MA-29, MAS-17, MAS-18, MA-10, MAS-10, MAS-11, MAS-13 |
+| BLOCKED - HUMAN | 18 | MA-33, MAS-24, MA-31, MA-32, MA-35, MAS-05, MAS-19, MA-19, MA-26, MA-22, MA-27, MA-28, MA-29, MAS-17, MAS-18, MA-10, MAS-10, MAS-11 |
 | BLOCKED - ENVIRONMENT | 5 | MA-16, MA-17, MA-24, MA-34, MAS-22 |
 | IN PROGRESS | 4 | MA-03, MA-07, MA-23, MAS-23 |
 | NOT RUN | 0 | |
@@ -142,9 +142,45 @@ Result: Docker, reader, real-Mongo and restart suites: **29 passed, 4 skipped** 
 
 ### H. Policy
 
-| Check | Requirement | Owner | Test status | Blocker | Next action |
-|---|---|---|---|---|---|
-| MAS-13 | Real Mongo same job resumes once; exact approval/evidence identity; reject self/expired/revoked/stale | H then AI | BLOCKED - HUMAN | The owner chose to define a gated action, but has not yet named the action and the eligible reviewer | H-6. Implementation will reuse `hitl_workflow_service` and `api/routes/approvals.py`, adding pause/resume on the durable job and tests for expiry, rejection, revocation and replay |
+**Owner decision (2026-12-04).** Attaching a finalized Phase 3 advisory report as evidence to a release candidate is the one approval-gated Phase 3 action. The eligible reviewer is a project-scoped Release Approver.
+
+In code, a Release Approver is an active, same-organization user who:
+- has access to the project;
+- holds an existing release authority: `release_management.can_manage` (DEVOPS with `RECORD_RELEASE_DECISION`) or `can_verify` (QA with `SIGN_OFF_WORK`);
+- is not the requester.
+
+No new role was invented.
+
+| Check | Requirement | Owner | Implementation | Test status | Verification | Evidence |
+|---|---|---|---|---|---|---|
+| MAS-13 | Real Mongo same job resumes once; exact approval/evidence identity; reject self/expired/revoked/stale | AI (policy: H, decided) | Implemented in `96dd63d0` | **PASS** | 8 tests (listed below) | `mas13.log` (30 passed, 1 skipped, at `96dd63d0`); full backend `full2.log` |
+
+**Implementation boundary**
+- **Request.** `POST /api/ai/workflows/v1/jobs/{job_id}/release-attachments` creates a durable record in `pr_report_release_attachments` (PENDING_APPROVAL) and an approval of kind `pr_report_release_attachment` through the existing `hitl_workflow_service`.
+- **Binding.** The record is bound to project, organization, release ID, revision and manifest digest, job, report SHA-256, snapshot ID, repository, PR number and head SHA.
+- **Request preconditions.** The job must be FINALIZED with a CURRENT report, and the release revision must include that PR head.
+- **Approval.** `POST /api/approvals/{id}/approve` re-checks eligibility, claims the approval atomically, and moves the record to APPROVED. The PR workflow worker (`resume_ready`, called from the runtime loop) then re-checks the report, the release revision, the requester's and approver's authority, and attaches the record exactly once. If anything changed, it marks the record STALE and marks the approval failed.
+- **Rejection and expiry.** Both settle the record without attaching.
+- **Release side.** The release detail lists attached reports under `advisory_reports` with `authority: ADVISORY_ONLY`. Release state, blockers, eligibility, QA verification and deployment approval do not read them.
+- **Not done.** No GitHub write integration. Pilot permissions are unchanged.
+
+**Tests (`backend/tests/test_pr_report_release_attachment.py`)**
+- exact-identity binding;
+- replayed request returns the same record;
+- approve, then attach exactly once across repeated resumes;
+- replayed approval rejected;
+- requester or ineligible user (no project access) rejected;
+- rejection never attaches;
+- expiry never attaches;
+- release revised after approval leads to STALE;
+- approver deactivated after approval leads to STALE;
+- unrelated release refused;
+- unfinished job refused;
+- real MongoDB restart: approval recorded, process stops, a new service instance resumes and attaches once, and a second resume changes nothing.
+
+**Known limitations**
+- In the real-MongoDB test, the paused attachment record is on real MongoDB, while the approvals and job collections are the test's in-memory database.
+- There is no frontend control for the request yet; it is API only.
 
 ## Human action list
 
@@ -155,7 +191,6 @@ Result: Docker, reader, real-Mongo and restart suites: **29 passed, 4 skipped** 
 | H-3 | Choose the pilot repository and active pilot owner; install a read-only GitHub App; set the webhook HMAC secret in the approved secret store; map `PR_MULTI_AGENT_AUTO_PROJECT_ACTORS` (`PR_MULTI_AGENT_AUTO_ENABLED` stays false) | A live signed delivery cannot be simulated | MA-19, MA-26 | Nothing further without a delivery |
 | H-4 | Name one or more independent reviewers and approve the held-out corpus in [reviewer-evaluation-protocol.md](reviewer-evaluation-protocol.md) | Independent judgment cannot be produced by the AI agent | MA-31, MA-32, MA-35, MAS-05, MAS-19 | Assemble candidate cases for approval |
 | H-5 | Provide an authorized real release/QA case, a real verified scanner finding, and a real CI run | Synthetic evidence is excluded by the acceptance text | MA-10, MAS-10, MAS-11 | None |
-| H-6 | Name the approval-gated Phase 3 action and its eligible reviewer role | Policy cannot be invented | MAS-13 | None |
 | H-7 | Approve a latency window large enough for at least 30 pairs per language (about 180 runs), or approve a protocol change before the run, and state the pass gate | It does not fit the approved 60 minutes | MA-33 | None |
 | H-8 | Owner acceptance of the integrated SHA once the other rows close | Owner acceptance must stay separate | MAS-24 | None |
 
@@ -171,7 +206,9 @@ No production defect was confirmed in this run.
 ## Changed files and commits
 
 - `ceaba73a`: `backend/tests/test_pr_workflow_durability_mongo.py` (MA-21 crash test) and `backend/tests/test_phase2_phase3_handoff_docker.py` (Phase 2 to reader handoff).
-- The documentation commit that adds this register and its evidence. It also updates the MA-21, MAS-01 and MAS-20 rows in [acceptance-status.csv](acceptance-status.csv).
+- `559f6f09`: this register, the evidence files, the reviewer protocol, and the MA-21, MAS-01 and MAS-20 rows in [acceptance-status.csv](acceptance-status.csv).
+- `96dd63d0`: MAS-13. It adds `backend/domain/services/pr_report_release_attachment.py` and `backend/tests/test_pr_report_release_attachment.py`, and changes `backend/api/routes/approvals.py`, `backend/api/routes/pr_workflows.py`, `backend/domain/services/pr_workflow_runtime.py` and `backend/domain/services/release_management.py` (indexes, `advisory_reports`).
+- **Full backend regression with MAS-13:** 4,748 passed, 129 skipped, 0 failed (`full2.log`).
 
 ## Remaining risks
 
