@@ -71,14 +71,11 @@ export function TransferDetailPage() {
   const transfer = data?.transfer || data;
 
   const getStatusBadge = (status) => {
-    const variants = {
-      pending: 'warning',
-      approved: 'success',
-      rejected: 'error',
-      flagged: 'info',
-      executed: 'success',
-    };
-    return <Badge variant={variants[status] || 'default'}>{status}</Badge>;
+    // Same mapping as the list page (TransferRequestsPage).
+    const variant = status?.startsWith('pending') || status === 'submitted' || status === 'returned_for_correction'
+      ? 'warning'
+      : { approved: 'success', effective: 'success', rejected: 'error', cancelled: 'default' }[status] || 'default';
+    return <Badge variant={variant}>{(status || 'unknown').replace(/_/g, ' ')}</Badge>;
   };
 
   // CR-004: a Lead acts only at their own stage, as the backend checks

@@ -5,6 +5,7 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
+import { Input } from '../../components/common/Input';
 import { ArrowRight, Briefcase, Download, TrendingUp, Layers, Award, ShieldCheck } from 'lucide-react';
 import { canOpenPage } from '../../routes/access';
 import { hasPermission, PERMISSIONS } from '../../auth/permissions';
@@ -167,13 +168,14 @@ export function ReportsPage() {
             <div style={{ marginTop: '1.5rem', paddingTop: '1rem', borderTop: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
               {r.canDownload && (
                 <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                  <input
-                    aria-label={`Purpose for downloading ${r.title}`}
-                    placeholder="Purpose (kept in the audit log)"
-                    value={purposes[r.report] || ''}
-                    onChange={(event) => setPurposes({ ...purposes, [r.report]: event.target.value })}
-                    style={{ flex: '1 1 160px', minWidth: 0, padding: '0.4rem 0.6rem' }}
-                  />
+                  <div style={{ flex: '1 1 160px', minWidth: 0 }}>
+                    <Input
+                      aria-label={`Purpose for downloading ${r.title}`}
+                      placeholder="Purpose (kept in the audit log)"
+                      value={purposes[r.report] || ''}
+                      onChange={(event) => setPurposes({ ...purposes, [r.report]: event.target.value })}
+                    />
+                  </div>
                   <Button
                     variant="primary"
                     size="sm"

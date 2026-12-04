@@ -93,7 +93,8 @@ export const PAGE_ACCESS = Object.freeze({
   // CR-001: Developers request and follow their own transfers.
   // CR-004: Leads approve transfers at their manager stage, so it's in their menu.
   // CR-008: everyone who can request a transfer or act on others' requests.
-  transfers: { anyOf: [P.REQUEST_TRANSFER, ...TRANSFER_FOR_OTHERS_PERMISSIONS], menuRoles: [HR, DEVELOPER, LEAD] },
+  // The CEO gives the final (management-stage) approval, so it's in their menu too.
+  transfers: { anyOf: [P.REQUEST_TRANSFER, ...TRANSFER_FOR_OTHERS_PERMISSIONS], menuRoles: [HR, DEVELOPER, LEAD, CEO] },
   // CR-001..004: blocked for Developers, QA, DevOps and Leads. Its CSV exports are
   // made-up numbers until real reporting arrives in CR-007.
   // CR-011: report downloads need EXPORT_DATA (CEO, PM, HR and admins); each

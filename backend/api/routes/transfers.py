@@ -10,6 +10,7 @@ from services.transfer_service import TransferService
 from core.dependencies import get_current_user, require_permission
 from core.permissions import Permission, get_user_permissions
 from core.audit import log_audit, AuditAction
+from core.authorization import organization_employee_ids
 from domain.models.transfer import (
     Transfer,
     TransferCreate,
@@ -101,15 +102,15 @@ async def list_transfers(
 
     # Build query based on role
     if role in ("HR", "PM", "CEO"):
-        # Full access
+        # Full access within the viewer's organisation (CR-013); transfers carry no org field.
+        org_ids = await organization_employee_ids(user)
+        query = {"employee_id": {"$in": sorted(org_ids)}}
+        if employee_id:
+            query["employee_id"] = employee_id if employee_id in org_ids else {"$in": []}
         if status:
-            result = await repo.find_by_status(status, limit=limit, skip=skip)
-            transfers = result["data"]
-        elif employee_id:
-            transfers = await repo.find_by_employee_id(employee_id)
-        else:
-            result = await repo.find_many({}, limit=limit, skip=skip, sort_field="created_at", sort_dir=-1)
-            transfers = result["data"]
+            query["status"] = status
+        result = await repo.find_many(query, limit=limit, skip=skip, sort_field="created_at", sort_dir=-1)
+        transfers = result["data"]
 
     elif role == "LEAD":
         # See transfers for team members and own transfers
@@ -142,28 +143,28 @@ async def get_transfer(
     - LEAD: See if they're involved (current/receiving manager)
     - Others: See only their own
     """
-    repo = TransferRepository()
-    transfer = await repo.find_by_id(transfer_id)
+    return Transfer(**await _transfer_for(user, transfer_id))
 
+
+async def _transfer_for(user: dict, transfer_id: str) -> dict:
+    """The transfer if the user is a party to it, or HR/PM/CEO of the employee's organisation."""
+    transfer = await TransferRepository().find_by_id(transfer_id)
     if not transfer:
         raise HTTPException(status_code=404, detail="Transfer not found")
 
-    # Check access
     role = user.get("role", "").upper()
     current_user_id = user["employee_id"]
-
     has_access = (
-        role in ("HR", "PM", "CEO")
-        or transfer["employee_id"] == current_user_id
+        transfer["employee_id"] == current_user_id
         or transfer["current_manager_id"] == current_user_id
         or transfer["receiving_manager_id"] == current_user_id
         or transfer["initiated_by_id"] == current_user_id
+        # CR-013: organisation-wide roles stay inside their organisation.
+        or (role in ("HR", "PM", "CEO") and transfer["employee_id"] in await organization_employee_ids(user))
     )
-
     if not has_access:
         raise HTTPException(status_code=403, detail="Access denied")
-
-    return Transfer(**transfer)
+    return transfer
 
 
 @router.patch("/{transfer_id}/approve", response_model=Transfer)
@@ -181,6 +182,7 @@ async def approve_transfer(
     - Receiving Manager: Approve acceptance
     - PM/CEO: Approve management stage
     """
+    await _transfer_for(user, transfer_id)
     service = TransferService()
 
     try:
@@ -223,6 +225,7 @@ async def reject_transfer(
     - Receiving Manager: Reject acceptance
     - PM/CEO: Reject at management stage
     """
+    await _transfer_for(user, transfer_id)
     service = TransferService()
 
     try:

@@ -46,6 +46,17 @@ export function Card({
       }}
       className={`card ${className}`}
       onClick={onClick}
+      // A clickable card must also work from the keyboard and read as a button.
+      {...(onClick && {
+        role: 'button',
+        tabIndex: 0,
+        onKeyDown: (e) => {
+          if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault();
+            onClick(e);
+          }
+        },
+      })}
       {...props}
     >
       {(title || action) && (

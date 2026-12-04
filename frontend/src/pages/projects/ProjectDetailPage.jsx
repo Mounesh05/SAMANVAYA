@@ -23,10 +23,14 @@ import {
 } from 'lucide-react';
 import { formatDate } from '../../utils/dates';
 import { ProjectMembersPanel } from './ProjectMembersPanel';
+import { useAuthStore } from '../../store/useAuthStore';
+import { canOpenPage } from '../../routes/access';
+import { hasPermission, PERMISSIONS } from '../../auth/permissions';
 
 export function ProjectDetailPage() {
   const { projectId } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuthStore();
   const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'sprints' | 'tasks' | 'members'
 
   const {
@@ -96,20 +100,24 @@ export function ProjectDetailPage() {
         badge={<StatusBadge status={project?.status} />}
         actions={
           <div style={{ display: 'flex', gap: '0.65rem' }}>
-            <Button
-              variant="secondary"
-              leftIcon={<KanbanSquare size={16} />}
-              onClick={() => navigate('/board')}
-            >
-              Project Board
-            </Button>
-            <Button
-              variant="primary"
-              leftIcon={<Plus size={16} />}
-              onClick={() => navigate('/sprints')}
-            >
-              New Sprint
-            </Button>
+            {canOpenPage(user, 'board') && (
+              <Button
+                variant="secondary"
+                leftIcon={<KanbanSquare size={16} />}
+                onClick={() => navigate('/board')}
+              >
+                Project Board
+              </Button>
+            )}
+            {canOpenPage(user, 'sprints') && hasPermission(user, PERMISSIONS.CREATE_SPRINT) && (
+              <Button
+                variant="primary"
+                leftIcon={<Plus size={16} />}
+                onClick={() => navigate('/sprints')}
+              >
+                New Sprint
+              </Button>
+            )}
           </div>
         }
       />
@@ -155,11 +163,13 @@ export function ProjectDetailPage() {
               Project execution is tracked in real-time across sprints. The intelligence engine aggregates commit velocity,
               PR review latency, and blocked tasks to compute delivery risk.
             </p>
-            <div style={{ marginTop: '1.25rem' }}>
-              <Button variant="secondary" size="sm" onClick={() => navigate('/code-quality')}>
-                View Code Quality for Project
-              </Button>
-            </div>
+            {canOpenPage(user, 'codeQuality') && (
+              <div style={{ marginTop: '1.25rem' }}>
+                <Button variant="secondary" size="sm" onClick={() => navigate('/code-quality')}>
+                  View Code Quality for Project
+                </Button>
+              </div>
+            )}
           </Card>
         </div>
       )}

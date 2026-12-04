@@ -251,14 +251,6 @@ async def verify_task_access(
         HTTPException 404: If task not found
         HTTPException 403: If user lacks access to the task's project
     """
-    # CEO has global access
-    if has_global_access(user):
-        # Still need to verify task exists
-        task = await _task_repo.find_by_id(task_id)
-        if not task:
-            raise HTTPException(status_code=404, detail="Task not found")
-        return task.get("project_id", "")
-
     # Fetch task to get its project
     task = await _task_repo.find_by_id(task_id)
     if not task:
@@ -342,14 +334,6 @@ async def verify_story_access(
         HTTPException 404: If story not found
         HTTPException 403: If user lacks access to the story's project
     """
-    # CEO has global access
-    if has_global_access(user):
-        # Still need to verify story exists
-        story = await _story_repo.find_by_id(story_id)
-        if not story:
-            raise HTTPException(status_code=404, detail="Story not found")
-        return story.get("project_id", "")
-
     # Fetch story to get its project
     story = await _story_repo.find_by_id(story_id)
     if not story:

@@ -112,10 +112,10 @@ describe('Sidebar Navigation Stress & Role Matrix Suite', () => {
           '/quality',
           '/risk',
           '/organization',
+          '/transfers', // final (management-stage) transfer approver
         ],
         forbiddenRoutes: [
           '/algorithm-intelligence', // only CEO admins
-          '/transfers',
           '/sprints',
           '/stories',
           '/tasks',

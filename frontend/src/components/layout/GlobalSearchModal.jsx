@@ -99,6 +99,7 @@ export function GlobalSearchModal({ isOpen, onClose, onOpen }) {
             aria-label="Search pages"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && filtered.length) handleSelect(filtered[0].to); }}
             placeholder="Search pages"
             style={{
               flex: 1,

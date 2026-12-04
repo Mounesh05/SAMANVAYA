@@ -8,7 +8,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { hasPermission, PERMISSIONS } from '../auth/permissions';
-import { canOpenPage } from '../routes/access';
+import { canOpenPage, showInMenu } from '../routes/access';
 import { useAuthStore } from '../store/useAuthStore';
 import { ReportsPage } from '../pages/reports/ReportsPage';
 import { roleUser } from './utils/roleUser';
@@ -56,6 +56,8 @@ describe('CR-007 CEO permissions', () => {
     expect(canOpenPage(CEO, 'evaluation')).toBe(false);
     expect(canOpenPage(CEO, 'reports')).toBe(true);
     expect(canOpenPage(CEO, 'ceoRisk')).toBe(true);
+    // The CEO gives the final transfer approval, so Transfers is in their menu.
+    expect(showInMenu(CEO, 'transfers')).toBe(true);
   });
 });
 

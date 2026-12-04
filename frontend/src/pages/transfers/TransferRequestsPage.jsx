@@ -13,6 +13,16 @@ import { useAuthStore } from '../../store/useAuthStore';
 import { hasPermission, hasAnyPermission, PERMISSIONS, TRANSFER_FOR_OTHERS_PERMISSIONS } from '../../auth/permissions';
 import { Plus, ArrowRight } from 'lucide-react';
 
+// The management stage is where the CEO and PMs act, so it has its own filter.
+const STATUS_FILTERS = {
+  all: 'All',
+  pending_hr_validation: 'Pending HR',
+  pending_management_approval: 'Pending management',
+  approved: 'Approved',
+  effective: 'Effective',
+  rejected: 'Rejected',
+};
+
 export function TransferRequestsPage() {
   const navigate = useNavigate();
   const { user } = useAuthStore();
@@ -112,14 +122,14 @@ export function TransferRequestsPage() {
 
       {/* Status Filters */}
       <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1.5rem' }}>
-        {['all', 'pending_hr_validation', 'approved', 'effective', 'rejected'].map((status) => (
+        {Object.entries(STATUS_FILTERS).map(([status, label]) => (
           <Button
             key={status}
             variant={statusFilter === status ? 'primary' : 'secondary'}
             size="sm"
             onClick={() => setStatusFilter(status)}
           >
-            {status === 'pending_hr_validation' ? 'Pending HR' : status.charAt(0).toUpperCase() + status.slice(1)}
+            {label}
           </Button>
         ))}
       </div>

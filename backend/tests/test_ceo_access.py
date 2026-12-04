@@ -127,3 +127,41 @@ class TestCEODefects:
         with pytest.raises(HTTPException) as error:
             await service.update_defect(CEO, "QAB-1", DefectUpdate(**update))
         assert error.value.status_code == 403
+
+
+class TestCEOStaysInOwnOrganisation:
+    """A CEO's organisation-wide reach stops at their organisation (CR-013)."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("check, repo", [("verify_task_access", "_task_repo"), ("verify_story_access", "_story_repo")])
+    async def test_ceo_cannot_open_another_organisations_work_item(self, check, repo):
+        import core.authorization as authz
+        with patch(f"core.authorization.{repo}") as items, patch("core.authorization._project_repo") as projects:
+            items.find_by_id = AsyncMock(return_value={"id": "X-1", "project_id": "PRJ-B"})
+            projects.find_by_id = AsyncMock(return_value={"id": "PRJ-B", "org_id": "O2"})
+            with pytest.raises(HTTPException) as error:
+                await getattr(authz, check)(CEO, "X-1")
+            assert error.value.status_code == 403
+            projects.find_by_id = AsyncMock(return_value=PROJECT | {"id": "PRJ-B"})
+            assert await getattr(authz, check)(CEO, "X-1") == "PRJ-B"
+
+    @pytest.mark.asyncio
+    async def test_ceo_transfers_are_limited_to_own_organisation(self):
+        from api.routes import transfers
+        other = {"id": "T-2", "employee_id": "EMP-O2", "current_manager_id": "M", "receiving_manager_id": "R",
+                 "initiated_by_id": "EMP-O2"}
+        with patch.object(transfers, "organization_employee_ids", AsyncMock(return_value={"CEO-1", "EMP-O1"})), \
+             patch.object(transfers, "TransferRepository") as repo_cls:
+            repo = repo_cls.return_value
+            repo.find_many = AsyncMock(return_value={"data": []})
+            await transfers.list_transfers(user=CEO, status=None, employee_id=None, limit=50, skip=0)
+            assert repo.find_many.call_args.args[0] == {"employee_id": {"$in": ["CEO-1", "EMP-O1"]}}
+            await transfers.list_transfers(user=CEO, status=None, employee_id="EMP-O2", limit=50, skip=0)
+            assert repo.find_many.call_args.args[0] == {"employee_id": {"$in": []}}
+
+            repo.find_by_id = AsyncMock(return_value=other)
+            for call in (transfers.get_transfer(transfer_id="T-2", user=CEO),
+                         transfers.approve_transfer(transfer_id="T-2", approval=transfers.TransferApproval(), user=CEO)):
+                with pytest.raises(HTTPException) as error:
+                    await call
+                assert error.value.status_code == 403

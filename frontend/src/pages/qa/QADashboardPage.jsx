@@ -48,6 +48,7 @@ export function QADashboardPage() {
   const { user } = useAuthStore();
   // Enable/disable CI is MANAGE_TEST_AUTOMATION (QA, PM, Lead; not the CEO since CR-007), as on the backend.
   const canManageCi = hasPermission(user, PERMISSIONS.MANAGE_TEST_AUTOMATION);
+  const canManageTests = hasPermission(user, PERMISSIONS.MANAGE_TEST_CASES);
   const [selectedProjectId, setSelectedProjectId] = useState('');
   const [isProvisioningModalOpen, setIsProvisioningModalOpen] = useState(false);
   const [testRunsFilter, setTestRunsFilter] = useState('github_actions'); // 'github_actions' | 'all'
@@ -192,8 +193,12 @@ export function QADashboardPage() {
                 ]}
               />
               <div className="dash-links">
-                <Link to="/tests">Manage test cases</Link>
-                <span style={{ color: 'var(--text-muted)' }}>·</span>
+                {canManageTests && (
+                  <>
+                    <Link to="/tests">Manage test cases</Link>
+                    <span style={{ color: 'var(--text-muted)' }}>·</span>
+                  </>
+                )}
                 <Link to="/bugs">Review defects</Link>
               </div>
             </Card>

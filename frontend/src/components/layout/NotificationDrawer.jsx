@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { notificationsApi } from '../../api/notifications.api';
 import { X, CheckCheck, Bell, Clock } from 'lucide-react';
@@ -28,6 +28,13 @@ export function NotificationDrawer({ isOpen, onClose }) {
       queryClient.invalidateQueries({ queryKey: ['notifications'] });
     },
   });
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const closeOnEscape = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
