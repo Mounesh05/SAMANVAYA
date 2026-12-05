@@ -115,6 +115,9 @@ class ContributionCredit(BaseModel):
     evidence_counts: Dict[str, int] = Field(default_factory=dict)
     missing_evidence: List[str] = Field(default_factory=list)
     is_advisory_only: bool = True
+    # The evidence gate: without delivery evidence the score is withheld, and must stay withheld when reviews arrive.
+    evidence_sufficient: bool = True
+    status: str = "scored"
 
 
 class DeveloperPerformance(BaseModel):

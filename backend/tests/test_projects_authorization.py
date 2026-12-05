@@ -10,6 +10,7 @@ from fastapi import HTTPException
 from domain.services.project_service import ProjectService
 
 
+
 def create_user(
     employee_id: str = "E001",
     role: str = "DEVELOPER",
@@ -290,3 +291,17 @@ class TestProjectNotFound:
             # Should be 404, not 403
             assert exc_info.value.status_code == 404
             assert "not found" in str(exc_info.value.detail).lower()
+
+
+class _Everyone(set):
+    def __contains__(self, item):
+        return True
+
+
+@pytest.fixture(autouse=True)
+def _same_organisation(monkeypatch):
+    """These tests check role rules; the tenant boundary has its own tests (test_admin_org_scope, the leak sweep)."""
+    from unittest.mock import AsyncMock
+    monkeypatch.setattr("core.authorization.team_in_organization", AsyncMock(return_value=True))
+    monkeypatch.setattr("core.authorization.organization_employee_ids", AsyncMock(return_value=_Everyone()))
+    monkeypatch.setattr("api.routes.employees.organization_employee_ids", AsyncMock(return_value=_Everyone()))

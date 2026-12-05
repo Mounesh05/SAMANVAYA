@@ -16,6 +16,7 @@ PEOPLE = [
 
 async def _client(mock_db, monkeypatch, actor):
     monkeypatch.setattr("repositories.user_repository.col", lambda name: mock_db[name])
+    monkeypatch.setattr("core.database.get_db", lambda: mock_db)
     await mock_db.users.insert_many([dict(p) for p in PEOPLE])
     app = FastAPI()
     app.include_router(employees.router)

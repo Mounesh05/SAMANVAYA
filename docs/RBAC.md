@@ -17,6 +17,10 @@ Checks are by **permission, never by role name**. Data scope is enforced separat
 | CEO | Organization-wide, read mostly | Evaluation policy, bulk evaluation, management approvals | Day-to-day task moves |
 | ADMIN | Accounts, teams, audit | Users, teams, assignments | Performance data, engineering work |
 
+## Tenant boundary
+
+Every read and write is limited to the caller's organisation (`org_id`), whatever the role. CEO, HR and admin "see everything" means everything **in their organisation**. Teams carry `org_id` (`scripts/backfill_team_org.py` sets it on older teams). Records of another organisation answer 404, so their existence isn't revealed. `tests/test_cross_org_leak_sweep.py` calls every GET route as every role of a second organisation with the first one's ids, and fails on any leak. It includes a positive control so a broken sweep can't pass. Write routes are covered by targeted tests, not by the sweep.
+
 ## Separation-of-duty rules
 
 - **Four-eyes on completion:** an assignee can't move their own task to Done. QA sign-off (another person) or a Lead/PM (MOVE_TASK) completes it. A merged PR also completes it (the merge is reviewed on GitHub).

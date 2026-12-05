@@ -14,7 +14,7 @@ from core.dependencies import get_current_user, require_admin
 from core.permissions import HR_DESIGNATIONS, Permission, get_user_permissions
 from core.security import hash_password, validate_password_strength, verify_password
 from core.audit import log_audit, AuditAction
-from core.authorization import team_member_ids
+from core.authorization import organization_employee_ids, team_member_ids
 from domain.schemas.hr_views import EmployeeHRView
 from domain.services import employee_change_service as changes
 
@@ -398,6 +398,8 @@ async def get_employee(
                 status_code=403,
                 detail="Insufficient permissions to view other employees' data"
             )
+        if employee_id not in await organization_employee_ids(user):
+            raise HTTPException(status_code=404, detail="Employee not found")
 
     try:
         repo = UserRepository()

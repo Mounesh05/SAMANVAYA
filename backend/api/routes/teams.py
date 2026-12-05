@@ -13,7 +13,7 @@ from core.dependencies import get_current_user, require_permission
 from api.routes.employees import _hidden_from_hr
 from core.permissions import Permission, get_user_permissions
 from core.audit import log_audit, AuditAction
-from core.authorization import verify_team_access
+from core.authorization import team_organization_filter, verify_team_access
 import logging
 
 logger = logging.getLogger(__name__)
@@ -107,6 +107,7 @@ async def create_team(
             "description": team.description,
             "team_lead_id": team.team_lead_id,
             "project_ids": team.project_ids or [],
+            "org_id": user.get("org_id"),  # tenant boundary for every team read
             "is_active": True,
             "created_at": datetime.now(timezone.utc).isoformat(),
             "created_by": user.get('employee_id')
@@ -195,7 +196,7 @@ async def list_teams(
         user_repo = UserRepository()
         
         # Build filter
-        filter_query = {}
+        filter_query = team_organization_filter(user)
         if is_active is not None:
             filter_query["is_active"] = is_active
         
@@ -253,7 +254,7 @@ async def team_directory(user: dict = Depends(require_permission(Permission.REQU
     teams exist; nothing beyond the id and name is exposed.
     """
     teams = await col("teams").find(
-        {"is_active": {"$ne": False}}, {"_id": 0, "team_id": 1, "name": 1}
+        {"is_active": {"$ne": False}, **team_organization_filter(user)}, {"_id": 0, "team_id": 1, "name": 1}
     ).sort("name", 1).to_list(1000)
     return [TeamDirectoryEntry(**team) for team in teams if team.get("team_id") and team.get("name")]
 
@@ -277,7 +278,7 @@ async def get_team(
         teams_col = col("teams")
         user_repo = UserRepository()
         
-        team_doc = await teams_col.find_one({"team_id": team_id})
+        team_doc = await teams_col.find_one({"team_id": team_id, **team_organization_filter(user)})
         
         if not team_doc:
             raise HTTPException(
@@ -333,7 +334,7 @@ async def get_team_members(
         user_repo = UserRepository()
         
         # Verify team exists
-        team_doc = await teams_col.find_one({"team_id": team_id})
+        team_doc = await teams_col.find_one({"team_id": team_id, **team_organization_filter(user)})
         if not team_doc:
             raise HTTPException(
                 status_code=404,
@@ -405,7 +406,7 @@ async def update_team(
         user_repo = UserRepository()
         
         # Verify team exists
-        team_doc = await teams_col.find_one({"team_id": team_id})
+        team_doc = await teams_col.find_one({"team_id": team_id, **team_organization_filter(user)})
         if not team_doc:
             raise HTTPException(
                 status_code=404,
@@ -466,7 +467,7 @@ async def update_team(
         )
         
         # Get updated team
-        updated_team = await teams_col.find_one({"team_id": team_id})
+        updated_team = await teams_col.find_one({"team_id": team_id, **team_organization_filter(user)})
         
         # Get team lead name
         team_lead_name = None
@@ -524,7 +525,7 @@ async def add_team_member(
         user_repo = UserRepository()
         
         # Verify team exists
-        team_doc = await teams_col.find_one({"team_id": team_id})
+        team_doc = await teams_col.find_one({"team_id": team_id, **team_organization_filter(user)})
         if not team_doc:
             raise HTTPException(
                 status_code=404,
@@ -647,7 +648,7 @@ async def assign_team_lead(
         user_repo = UserRepository()
         
         # Verify team exists
-        team_doc = await teams_col.find_one({"team_id": team_id})
+        team_doc = await teams_col.find_one({"team_id": team_id, **team_organization_filter(user)})
         if not team_doc:
             raise HTTPException(
                 status_code=404,

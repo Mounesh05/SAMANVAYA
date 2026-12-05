@@ -9,9 +9,11 @@ import pytest
 from fastapi import HTTPException
 
 
+
 def person(employee_id, role, **extra):
     return {"employee_id": employee_id, "id": employee_id, "name": employee_id, "role": role,
-            "organizational_role": role, "project_ids": [], "team_id": None, "is_admin": False, **extra}
+            "organizational_role": role, "project_ids": [], "team_id": None, "is_admin": False,
+            "org_id": "ORG001", **extra}
 
 
 @pytest.fixture
@@ -19,8 +21,8 @@ async def org(mock_db, monkeypatch):
     from api.routes import teams
     monkeypatch.setattr(teams, "col", lambda name: mock_db[name])
     monkeypatch.setattr("repositories.user_repository.col", lambda name: mock_db[name])
-    await mock_db.teams.insert_many([{"team_id": "TEAM-A", "name": "Team A", "project_ids": ["P1"], "is_active": True},
-                                     {"team_id": "TEAM-B", "name": "Team B", "project_ids": ["P2"], "is_active": True}])
+    await mock_db.teams.insert_many([{"team_id": "TEAM-A", "name": "Team A", "project_ids": ["P1"], "is_active": True, "org_id": "ORG001"},
+                                     {"team_id": "TEAM-B", "name": "Team B", "project_ids": ["P2"], "is_active": True, "org_id": "ORG001"}])
     await mock_db.users.insert_many([person("DEV-1", "DEVELOPER", team_id="TEAM-A", org_id="ORG001"),
                                      person("LEAD-1", "LEAD", team_id="TEAM-A", org_id="ORG001")])
     with patch("core.authorization._project_repo") as projects:
@@ -126,3 +128,17 @@ class TestOrganisation:
         assert assign_org.parse(["--apply", "--org", "ORG_2"], "ORG001") == (True, "ORG_2")
         with pytest.raises(SystemExit):
             assign_org.parse(["--org", "bad id!"], "ORG001")
+
+
+class _Everyone(set):
+    def __contains__(self, item):
+        return True
+
+
+@pytest.fixture(autouse=True)
+def _same_organisation(monkeypatch):
+    """These tests check role rules; the tenant boundary has its own tests (test_admin_org_scope, the leak sweep)."""
+    from unittest.mock import AsyncMock
+    monkeypatch.setattr("core.authorization.team_in_organization", AsyncMock(return_value=True))
+    monkeypatch.setattr("core.authorization.organization_employee_ids", AsyncMock(return_value=_Everyone()))
+    monkeypatch.setattr("api.routes.employees.organization_employee_ids", AsyncMock(return_value=_Everyone()))

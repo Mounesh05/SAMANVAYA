@@ -339,30 +339,9 @@ async def evaluate_for_period(org_id: str, developer_id: str, period: str, perio
         evaluated_by=evaluated_by, org_id=org_id, explain=explain)
 
 
-_REFRESHING: set = set()  # employees being recomputed now
-_STALE: set = set()       # employees whose evidence changed during that run
-
-
 async def refresh_score_after_done(employee_id: Optional[str]) -> None:
-    """A task reached Done: recompute the assignee's current-quarter credit, without the AI explanation call.
-    Completions arriving mid-run coalesce into one more run. Best effort, never raises.
-    shortcut: per-process and lost on restart (the next Done or a manual evaluation recomputes);
-    use a durable job queue when running several API workers."""
-    if employee_id in _REFRESHING:
-        _STALE.add(employee_id)
-        return
-    _REFRESHING.add(employee_id)
-    try:
-        while True:
-            _STALE.discard(employee_id)
-            await _refresh_once(employee_id)
-            if employee_id not in _STALE:
-                return
-    finally:
-        _REFRESHING.discard(employee_id)
-
-
-async def _refresh_once(employee_id: Optional[str]) -> None:
+    """Recompute an engineer's current-quarter credit without the AI explanation call.
+    Run by the durable score_refresh_queue; best effort, never raises."""
     from core.database import col
     try:
         user = await col("users").find_one({"employee_id": employee_id}, {"_id": 0, "org_id": 1, "role": 1})

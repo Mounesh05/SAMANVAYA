@@ -18,8 +18,10 @@ PEOPLE = [
 async def _client(mock_db, monkeypatch, actor=ADMIN):
     monkeypatch.setattr("repositories.user_repository.col", lambda name: mock_db[name])
     monkeypatch.setattr("api.routes.teams.col", lambda name: mock_db[name])
+    monkeypatch.setattr("core.database.get_db", lambda: mock_db)
     await mock_db.users.insert_many([dict(p) for p in PEOPLE])
-    await mock_db.teams.insert_one({"team_id": "T-A", "name": "Team A", "is_active": True})
+    await mock_db.teams.insert_many([{"team_id": "T-A", "name": "Team A", "is_active": True, "org_id": "ORG-A"},
+                                     {"team_id": "T-B", "name": "Team B", "is_active": True, "org_id": "ORG-B"}])
     app = FastAPI()
     app.include_router(employees.router, prefix="/employees")
     app.include_router(teams.router, prefix="/teams")
@@ -143,3 +145,14 @@ async def test_sessions_issued_before_a_reset_are_signed_out(mock_db, monkeypatc
         with pytest.raises(HTTPException) as error:
             await dependencies.get_current_user(f"Bearer {token}", None)
         assert error.value.status_code == 401
+
+
+@pytest.mark.anyio
+async def test_admin_cannot_read_or_change_another_organisations_team(mock_db, monkeypatch):
+    async with await _client(mock_db, monkeypatch) as client:
+        assert [t["team_id"] for t in (await client.get("/teams/")).json()] == ["T-A"]
+        assert (await client.get("/teams/T-B")).status_code == 404
+        assert (await client.get("/teams/T-B/members")).status_code == 404
+        assert (await client.put("/teams/T-B", json={"name": "Taken"})).status_code == 404
+        assert (await client.post("/teams/T-B/assign-lead", json={"employee_id": "ADM-A"})).status_code in (404, 422)
+    assert (await mock_db.teams.find_one({"team_id": "T-B"}))["name"] == "Team B"

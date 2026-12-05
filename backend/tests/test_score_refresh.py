@@ -28,22 +28,45 @@ async def test_refresh_only_scores_engineers(user, called):
         assert evaluate.await_args.args[:2] == ("ORG", "E1")
 
 
+@pytest.fixture
+def queue(mock_db, monkeypatch):
+    from domain.services import score_refresh_queue as q
+    monkeypatch.setattr(q, "col", lambda name: mock_db[name])
+    return q
+
+
 @pytest.mark.anyio
-async def test_completions_during_a_refresh_coalesce_into_one_more_run():
-    import asyncio
-    gate = asyncio.Event()
+async def test_completions_coalesce_and_a_completion_mid_run_runs_once_more(queue):
+    for _ in range(3):
+        await queue.enqueue("E1")
     calls = []
 
-    async def slow(employee_id):
+    async def refresh(employee_id):
         calls.append(employee_id)
         if len(calls) == 1:
-            await gate.wait()
+            await queue.enqueue("E1")  # another task finished while this run was busy
 
-    with patch.object(ps, "_refresh_once", slow):
-        first = asyncio.create_task(ps.refresh_score_after_done("E1"))
-        await asyncio.sleep(0)
-        await ps.refresh_score_after_done("E1")  # three Dones while the first run is busy
-        await ps.refresh_score_after_done("E1")
-        gate.set()
-        await first
+    with patch.object(ps, "refresh_score_after_done", refresh):
+        assert await queue.process_due_jobs() == 2
     assert calls == ["E1", "E1"]
+
+
+@pytest.mark.anyio
+async def test_a_running_job_is_not_claimed_twice_but_an_expired_lease_is_reclaimed(queue):
+    from datetime import datetime, timedelta, timezone
+    await queue.enqueue("E1")
+    first = await queue.claim()
+    assert first and await queue.claim() is None  # a second worker gets nothing
+    later = datetime.now(timezone.utc) + queue.LEASE + timedelta(seconds=1)
+    reclaimed = await queue.claim(later)  # the first worker died without releasing
+    assert reclaimed["employee_id"] == "E1" and reclaimed["claim"] != first["claim"]
+
+
+@pytest.mark.anyio
+async def test_a_failed_refresh_releases_the_job(queue):
+    await queue.enqueue("E1")
+    with patch.object(ps, "refresh_score_after_done", AsyncMock(side_effect=RuntimeError("boom"))):
+        with pytest.raises(RuntimeError):
+            await queue.process_due_jobs()
+    job = await queue._jobs().find_one({"employee_id": "E1"})
+    assert job["claim"] is None and job["lease_until"] is None

@@ -275,12 +275,14 @@ class TestDeveloperDefects:
 @pytest.mark.anyio
 async def test_team_directory_exposes_only_id_and_name(mock_db):
     from api.routes import teams as teams_route
+    user = {**DEV, "org_id": "ORG-A"}
     await mock_db["teams"].insert_many([
-        {"team_id": "TEAM-B", "name": "Payments", "team_lead_id": "LEAD-9", "project_ids": ["PRJ-B"]},
-        {"team_id": "TEAM-Z", "name": "Retired", "is_active": False},
+        {"team_id": "TEAM-B", "name": "Payments", "team_lead_id": "LEAD-9", "project_ids": ["PRJ-B"], "org_id": "ORG-A"},
+        {"team_id": "TEAM-Z", "name": "Retired", "is_active": False, "org_id": "ORG-A"},
+        {"team_id": "TEAM-X", "name": "Other company", "org_id": "ORG-X"},  # another organisation: never listed
     ])
     with patch.object(teams_route, "col", side_effect=lambda name: mock_db[name]):
-        result = await teams_route.team_directory(user=DEV)
+        result = await teams_route.team_directory(user=user)
     assert [entry.model_dump() for entry in result] == [{"team_id": "TEAM-B", "name": "Payments"}]
 
 

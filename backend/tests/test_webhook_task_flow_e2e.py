@@ -28,7 +28,7 @@ async def env(monkeypatch):
     monkeypatch.setattr(database, "_client", client)
     monkeypatch.setattr(settings, "GITHUB_WEBHOOK_SECRET", SECRET)
     from api.routes import webhooks
-    from domain.services import performance_service, workflow_service
+    from domain.services import performance_service, score_refresh_queue
     from domain.services.webhook_event_processor import WebhookEventProcessor
     processor = WebhookEventProcessor()  # built after the patch, so every repository uses the test database
     processor._match_repository_to_project = AsyncMock(return_value="P1")
@@ -54,7 +54,7 @@ async def env(monkeypatch):
                                    headers={"X-GitHub-Event": event, "X-Hub-Signature-256": sig,
                                             "Content-Type": "application/json"})
         await asyncio.gather(*tuple(getattr(processor, "_tasks", ())))
-        await asyncio.gather(*tuple(workflow_service._BACKGROUND))
+        await score_refresh_queue.process_due_jobs()
         return response
 
     async def status(task_id):

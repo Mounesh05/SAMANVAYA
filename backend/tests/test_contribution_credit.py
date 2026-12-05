@@ -100,3 +100,13 @@ def test_no_delivery_evidence_withholds_score_even_with_reviews():
 def test_some_delivery_evidence_is_scored():
     credit = calculate_contribution_credit({"tasks": [{"status": "done"}], "summary": {}})
     assert combine_evidence_and_reviews(credit, human_score=80)["status"] == "scored"
+
+
+def test_withheld_score_survives_storage_and_a_later_review():
+    from domain.models.developer_performance import ContributionCredit
+    credit = combine_evidence_and_reviews(calculate_contribution_credit({"tasks": [], "summary": {}}))
+    stored = ContributionCredit(**credit).model_dump()  # what is saved in developer_performances
+    assert stored["evidence_sufficient"] is False and stored["status"] == "insufficient_evidence"
+    # feedback_assignment_service.apply_to_record re-blends the stored credit when reviews arrive
+    reblended = combine_evidence_and_reviews({**stored, "score": stored["components"]["objective_score"]}, human_score=100)
+    assert reblended["status"] == "insufficient_evidence" and reblended["score"] == 0

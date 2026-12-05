@@ -417,6 +417,10 @@ async def verify_team_access(user: dict, team_id: str) -> None:
     Note: Currently does not verify team exists (no TeamRepository).
           In production, should verify team exists first.
     """
+    # Tenant boundary first: a team of another organisation does not exist for this caller.
+    if not await team_in_organization(user, team_id):
+        raise HTTPException(status_code=404, detail="Team not found")
+
     # CR-013: a PM can open the teams that own the projects they manage.
     if _role(user) == "PM" and managed_project_ids(user):
         owned = await _project_repo.find_all({"id": {"$in": sorted(managed_project_ids(user))}, "team_id": team_id})
@@ -429,6 +433,22 @@ async def verify_team_access(user: dict, team_id: str) -> None:
             status_code=403,
             detail="You don't have access to this team"
         )
+
+
+def user_organization(user: dict) -> str | None:
+    organization = user.get("org_id")
+    return organization if isinstance(organization, str) and organization.strip() else None
+
+
+def team_organization_filter(user: dict) -> dict:
+    """Teams of the caller's organisation; matches nothing when the caller has no tenant."""
+    organization = user_organization(user)
+    return same_organization_filter(organization) if organization else {"_id": {"$exists": False}}
+
+
+async def team_in_organization(user: dict, team_id: str) -> bool:
+    from core.database import col
+    return bool(await col("teams").find_one({"team_id": team_id, **team_organization_filter(user)}, {"_id": 1}))
 
 
 async def verify_can_view_user_tasks(user: dict, target_user_id: str) -> None:
@@ -453,8 +473,8 @@ async def verify_can_view_user_tasks(user: dict, target_user_id: str) -> None:
     if target_user_id == current_user_id:
         return
 
-    # CEO can view anyone's tasks
-    if has_org_access(user):
+    # CEO can view anyone's tasks in their own organisation
+    if has_org_access(user) and target_user_id in await organization_employee_ids(user):
         return
 
     # CR-013: a PM can view the tasks of people on the projects they manage.

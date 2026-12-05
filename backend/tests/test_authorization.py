@@ -9,6 +9,7 @@ import pytest
 from unittest.mock import AsyncMock, patch
 from fastapi import HTTPException
 from core.authorization import (
+
     has_global_access,
     has_org_access,
     has_team_access,
@@ -353,3 +354,33 @@ class TestUserTaskViewing:
 
         # Should not raise
         await verify_can_view_user_tasks(user, "E002")
+
+
+@pytest.mark.asyncio
+async def test_ceo_cannot_view_tasks_or_teams_of_another_organisation(monkeypatch):
+    from unittest.mock import AsyncMock
+    from core.authorization import verify_can_view_user_tasks, verify_team_access
+    monkeypatch.setattr("core.authorization.organization_employee_ids", AsyncMock(return_value={"E-OWN"}))
+    monkeypatch.setattr("core.authorization.team_in_organization", AsyncMock(return_value=False))
+    ceo = create_user(role="CEO", team_id="TEAM-A")
+    await verify_can_view_user_tasks(ceo, "E-OWN")
+    with pytest.raises(HTTPException) as error:
+        await verify_can_view_user_tasks(ceo, "E-OTHER-ORG")
+    assert error.value.status_code == 403
+    with pytest.raises(HTTPException) as error:
+        await verify_team_access(ceo, "TEAM-OTHER-ORG")
+    assert error.value.status_code == 404
+
+
+class _Everyone(set):
+    def __contains__(self, item):
+        return True
+
+
+@pytest.fixture(autouse=True)
+def _same_organisation(monkeypatch):
+    """These tests check role rules; the tenant boundary has its own tests (test_admin_org_scope, the leak sweep)."""
+    from unittest.mock import AsyncMock
+    monkeypatch.setattr("core.authorization.team_in_organization", AsyncMock(return_value=True))
+    monkeypatch.setattr("core.authorization.organization_employee_ids", AsyncMock(return_value=_Everyone()))
+    monkeypatch.setattr("api.routes.employees.organization_employee_ids", AsyncMock(return_value=_Everyone()))

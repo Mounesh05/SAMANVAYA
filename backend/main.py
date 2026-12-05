@@ -92,7 +92,11 @@ async def lifespan(app: FastAPI):
     from contextlib import suppress
     from domain.services.algorithm_approval_recovery import run_recovery
     from domain.services.dependency_collection import run_dependency_collection
+    from domain.services import score_refresh_queue
+    with suppress(Exception):
+        await score_refresh_queue.ensure_indexes()
     approval_recovery = asyncio.create_task(run_recovery())
+    score_refresh_worker = asyncio.create_task(score_refresh_queue.run_worker())
     dependency_recovery = asyncio.create_task(run_dependency_collection())
     workflow_runtime = PRWorkflowRuntime()
     app.state.pr_workflow_runtime = workflow_runtime
@@ -108,6 +112,9 @@ async def lifespan(app: FastAPI):
     finally:
         approval_recovery.cancel()
         dependency_recovery.cancel()
+        score_refresh_worker.cancel()
+        with suppress(asyncio.CancelledError):
+            await score_refresh_worker
         with suppress(asyncio.CancelledError):
             await approval_recovery
         with suppress(asyncio.CancelledError):

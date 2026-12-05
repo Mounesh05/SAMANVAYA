@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock, patch
 from domain.schemas.hr_views import EmployeeHRView
 
 
+
 class TestEmployeeHRFiltering:
     """Test employee data filtering for HR users."""
     
@@ -499,3 +500,17 @@ class TestEmployeeFieldExclusions:
 
 if __name__ == '__main__':
     pytest.main([__file__, '-v'])
+
+
+class _Everyone(set):
+    def __contains__(self, item):
+        return True
+
+
+@pytest.fixture(autouse=True)
+def _same_organisation(monkeypatch):
+    """These tests check role rules; the tenant boundary has its own tests (test_admin_org_scope, the leak sweep)."""
+    from unittest.mock import AsyncMock
+    monkeypatch.setattr("core.authorization.team_in_organization", AsyncMock(return_value=True))
+    monkeypatch.setattr("core.authorization.organization_employee_ids", AsyncMock(return_value=_Everyone()))
+    monkeypatch.setattr("api.routes.employees.organization_employee_ids", AsyncMock(return_value=_Everyone()))
