@@ -28,7 +28,7 @@ from repositories.project_repository import ProjectRepository
 from repositories.user_repository import UserRepository
 from domain.services.github_sync_service import GitHubSyncService
 from domain.services.ai_evidence_service import _repository
-from domain.services.task_progress_service import apply_task_progress, start_tasks_from_push
+from domain.services.task_progress_service import apply_task_progress, apply_verification, start_tasks_from_push
 from domain.services.production_evidence import scoped_production_status
 from domain.services.enhanced_notification_service import EnhancedNotificationService as NotificationService
 from domain.services.traceability_service import TraceabilityService
@@ -390,6 +390,12 @@ class WebhookEventProcessor:
             
             if sync_result.get("ai_analysis"):
                 triggers_executed.append("ai_review")
+                ai = sync_result["ai_analysis"]
+                issues = ai.get("critical_issues") or []
+                # A completed AI review that found critical issues sends the work back with its findings.
+                if ai.get("status") not in ("failed", "unavailable") and issues and await apply_verification(
+                        event.project_id, pr, False, "AI code review", "; ".join(map(str, issues[:3]))):
+                    triggers_executed.append("task_progress")
             
             # Step 2: Extract risk information
             pr_data = sync_result["pr"]
@@ -682,6 +688,13 @@ class WebhookEventProcessor:
         risks_detected = []
         notifications_sent = []
         
+        if state in ("success", "failure", "error") and event.project_id:
+            deployment = payload.get("deployment", {})
+            where = deployment.get("environment") or deployment_status.get("environment") or "deployment"
+            feedback = f"Deployment to {where} {state}: {deployment_status.get('description') or ''}".strip()
+            await apply_verification(event.project_id, deployment.get("ref") or "", state == "success",
+                                     f"Deployment to {where}", feedback, raise_defect=True)
+
         if state in ("failure", "error") and event.project_id:
             # Deployment failed - critical risk
             risks_detected.append(f"deployment-failure-{uuid.uuid4().hex[:8]}")
@@ -722,11 +735,18 @@ class WebhookEventProcessor:
         
         risks_detected = []
         
+        triggers = ["ci_tracking"]
         if conclusion == "failure":
             risks_detected.append(f"ci-failure-{uuid.uuid4().hex[:8]}")
+        if conclusion in ("success", "failure") and event.project_id:
+            name = workflow_run.get("name") or "CI"
+            feedback = f"Workflow '{name}' concluded {conclusion}. Logs: {workflow_run.get('html_url') or 'n/a'}"
+            if await apply_verification(event.project_id, workflow_run.get("head_branch") or "",
+                                        conclusion == "success", f"CI '{name}'", feedback, raise_defect=True):
+                triggers.append("task_progress")
         
         return {
-            "triggers_executed": ["ci_tracking"],
+            "triggers_executed": triggers,
             "risks_detected": risks_detected,
             "notifications_sent": [],
             "recommendations_created": []

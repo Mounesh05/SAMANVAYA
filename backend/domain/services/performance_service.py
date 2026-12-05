@@ -11,6 +11,7 @@ Orchestrates the complete performance evaluation process:
 from typing import Dict, Any, Optional, List
 from datetime import datetime
 import logging
+from fastapi import HTTPException
 from intelligence.developer_data_aggregator import DeveloperDataAggregator
 from agents.performance_agent import PerformanceEvaluationAgent
 from domain.models.developer_performance import (
@@ -289,3 +290,57 @@ class PerformanceService:
         team_data.sort(key=lambda x: x['final_score'], reverse=True)
         
         return team_data
+
+
+EVALUATED_ROLES = {"DEVELOPER", "LEAD", "QA", "DEVOPS"}
+
+
+def quarter_bounds(period: str):
+    try:
+        year, quarter = (int(part) for part in period.split("-Q"))
+        if not 1 <= quarter <= 4:
+            raise ValueError
+    except ValueError:
+        raise HTTPException(422, "Period must look like 2026-Q3")
+    start = datetime(year, quarter * 3 - 2, 1)
+    end = datetime(year + quarter // 4, quarter * 3 % 12 + 1, 1)
+    return start, end
+
+
+def current_quarter(now: Optional[datetime] = None) -> str:
+    now = now or datetime.utcnow()
+    return f"{now.year}-Q{(now.month - 1) // 3 + 1}"
+
+
+async def evaluate_for_period(org_id: str, developer_id: str, period: str, period_type: str, evaluated_by: str):
+    """Evaluate one engineer in an organisation against a real project they belong to."""
+    from core.database import col
+    from domain.models.developer_performance import DeveloperPerformanceCreate
+    from domain.services.performance_human_service import _assigned
+    target = await col("users").find_one({"employee_id": developer_id, "org_id": org_id}, {"_id": 0})
+    if not target or target.get("is_active") is False:
+        raise HTTPException(404, "Employee not found in your organisation")
+    if str(target.get("role", "")).upper() not in EVALUATED_ROLES:
+        raise HTTPException(400, f"Cannot evaluate {developer_id}: performance evaluations only apply to engineering contributors.")
+    projects = await col("projects").find({"org_id": org_id}, {"_id": 0, "id": 1, "team_id": 1}).to_list(1000)
+    project = next((p for p in projects if _assigned(target, p)), None)
+    if not project:
+        raise HTTPException(409, f"{developer_id} is not assigned to any project, so there is no evidence to evaluate.")
+    period_start, period_end = quarter_bounds(period)
+    return await PerformanceService().evaluate_developer(
+        request=DeveloperPerformanceCreate(developer_id=developer_id, project_id=project["id"], period_type=period_type,
+                                           period_start=period_start, period_end=period_end, period_label=period),
+        developer_name=target.get("name") or developer_id, developer_email=target.get("email") or "",
+        evaluated_by=evaluated_by, org_id=org_id)
+
+
+async def refresh_score_after_done(employee_id: Optional[str]) -> None:
+    """A task reached Done: recompute the assignee's current-quarter credit. Best effort, never raises."""
+    from core.database import col
+    try:
+        user = await col("users").find_one({"employee_id": employee_id}, {"_id": 0, "org_id": 1, "role": 1})
+        if not user or not user.get("org_id") or str(user.get("role", "")).upper() not in EVALUATED_ROLES:
+            return
+        await evaluate_for_period(user["org_id"], employee_id, current_quarter(), "quarter", "system:task-done")
+    except Exception:
+        logger.exception("Score refresh after task completion failed for %s", employee_id)

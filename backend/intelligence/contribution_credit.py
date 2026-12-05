@@ -7,12 +7,6 @@ evidence into a bounded score and reports which evidence was unavailable.
 from typing import Any, Dict
 
 
-METHODOLOGY_VERSION = "contribution-v2-hybrid"
-OBJECTIVE_WEIGHT = 0.60
-AI_WEIGHT = 0.30
-HUMAN_WEIGHT = 0.10
-
-
 def _completed(status: Any) -> bool:
     return str(status or "").lower() in {"done", "completed", "closed", "resolved", "merged"}
 
@@ -119,51 +113,6 @@ def calculate_contribution_credit(evidence: Dict[str, Any]) -> Dict[str, Any]:
         },
         "is_advisory_only": True,
     }
-
-
-def combine_hybrid_credit(
-    objective_credit: Dict[str, Any],
-    ai_score: float,
-    human_score: float | None = None,
-    ai_available: bool = True,
-) -> Dict[str, Any]:
-    """Combine objective evidence, AI interpretation, and optional human input.
-
-    Missing optional sources are excluded from the denominator and the
-    remaining weights are normalized. This avoids penalizing a developer just
-    because a review or AI service was unavailable.
-    """
-    objective_score = max(0.0, min(100.0, float(objective_credit.get("score", 0))))
-    normalized_ai = max(0.0, min(100.0, float(ai_score))) / 90.0 * 100.0
-    human_available = human_score is not None
-
-    weighted = [(objective_score, OBJECTIVE_WEIGHT, True)]
-    if ai_available:
-        weighted.append((normalized_ai, AI_WEIGHT, True))
-    if human_available:
-        weighted.append((max(0.0, min(100.0, float(human_score))), HUMAN_WEIGHT, True))
-
-    denominator = sum(weight for _, weight, _ in weighted)
-    final_score = round(sum(score * weight for score, weight, _ in weighted) / denominator, 2)
-
-    components = dict(objective_credit.get("components", {}))
-    components.update({
-        "objective_score": round(objective_score, 2),
-        "ai_score": round(normalized_ai, 2),
-        "human_score": round(float(human_score), 2) if human_available else None,
-        "objective_weight": OBJECTIVE_WEIGHT / denominator,
-        "ai_weight": AI_WEIGHT / denominator if ai_available else 0,
-        "human_weight": HUMAN_WEIGHT / denominator if human_available else 0,
-    })
-
-    result = dict(objective_credit)
-    result.update({
-        "methodology_version": METHODOLOGY_VERSION,
-        "score": final_score,
-        "components": components,
-        "is_advisory_only": True,
-    })
-    return result
 
 
 EVIDENCE_POINTS = 90.0

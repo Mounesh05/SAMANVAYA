@@ -278,7 +278,7 @@ def _permissions(user: dict):
 # CR-002: QA sign-off. Work waiting in Review can be passed (done) or failed
 # (back to in_progress) by SIGN_OFF_WORK holders in their projects.
 SIGN_OFF_FROM = "review"
-SIGN_OFF_TO = frozenset({"done", "in_progress"})
+SIGN_OFF_TO = frozenset({"done", "in_progress", "changes_requested"})
 
 
 def _is_sign_off(user: dict, current_status: str | None, new_status: str | None) -> bool:

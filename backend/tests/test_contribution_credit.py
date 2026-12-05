@@ -1,4 +1,4 @@
-from intelligence.contribution_credit import calculate_contribution_credit, combine_evidence_and_reviews, combine_hybrid_credit
+from intelligence.contribution_credit import calculate_contribution_credit, combine_evidence_and_reviews
 
 
 def test_credit_is_deterministic_and_uses_observable_evidence():
@@ -59,27 +59,6 @@ def test_introduced_bugs_reduce_reliability_points():
     )
 
     assert result["components"]["reliability"] == 0
-
-
-def test_hybrid_credit_uses_ai_and_normalizes_missing_human_feedback():
-    objective = {"score": 50, "components": {}, "missing_evidence": []}
-
-    result = combine_hybrid_credit(objective, ai_score=72)
-
-    assert result["score"] == 60.0
-    assert result["components"]["objective_score"] == 50
-    assert result["components"]["ai_score"] == 80
-    assert result["components"]["human_score"] is None
-    assert result["components"]["human_weight"] == 0
-
-
-def test_hybrid_credit_includes_human_feedback_when_available():
-    objective = {"score": 50, "components": {}, "missing_evidence": []}
-
-    result = combine_hybrid_credit(objective, ai_score=72, human_score=100)
-
-    assert result["score"] == 64.0
-    assert result["components"]["human_score"] == 100
 
 
 def test_evidence_is_90_points_and_reviewers_10():

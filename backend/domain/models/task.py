@@ -30,5 +30,5 @@ class Task(TaskCreate):
     """Complete task model with status."""
     
     id: str
-    status: str = "todo"  # todo|in_progress|review|done|blocked
+    status: str = "todo"  # todo|in_progress|review|changes_requested|done|blocked
     created_at: str = ""

@@ -3,7 +3,7 @@ import { hasPermission, PERMISSIONS } from '../auth/permissions';
 // CR-002: QA sign-off. Work waiting in Review can be passed (done) or failed
 // (back to in_progress). Mirrors core/authorization.py on the backend.
 export const SIGN_OFF_FROM = 'review';
-export const SIGN_OFF_TARGETS = Object.freeze(['done', 'in_progress']);
+export const SIGN_OFF_TARGETS = Object.freeze(['done', 'in_progress', 'changes_requested']);
 
 // Same rule as verify_task_status_update_access on the backend:
 // MOVE_TASK (PM, Lead) moves any task; TRANSITION_TASK moves your own tasks.

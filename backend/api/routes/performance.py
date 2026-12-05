@@ -178,42 +178,12 @@ async def propose_human_policy(body: HumanPolicyDraftRequest, user: dict = Depen
     return await HumanFeedbackService().propose_policy(body, user)
 
 
-EVALUATED_ROLES = {"DEVELOPER", "LEAD", "QA", "DEVOPS"}
-
-
-def _quarter_bounds(period: str):
-    from datetime import datetime
-    try:
-        year, quarter = (int(part) for part in period.split("-Q"))
-        if not 1 <= quarter <= 4:
-            raise ValueError
-    except ValueError:
-        raise HTTPException(422, "Period must look like 2026-Q3")
-    start = datetime(year, quarter * 3 - 2, 1)
-    end = datetime(year + quarter // 4, quarter * 3 % 12 + 1, 1)
-    return start, end
-
-
 async def _evaluate_one(actor, developer_id: str, period: str, period_type: str, evaluated_by: str):
     """Evaluate one engineer in the actor's organisation against a real project they belong to."""
-    from core.database import col
-    from domain.services.performance_human_service import _assigned, _current
+    from domain.services.performance_human_service import _current
+    from domain.services.performance_service import evaluate_for_period
     current = await _current(actor)
-    target = await col("users").find_one({"employee_id": developer_id, "org_id": current["org_id"]}, {"_id": 0})
-    if not target or target.get("is_active") is False:
-        raise HTTPException(404, "Employee not found in your organisation")
-    if str(target.get("role", "")).upper() not in EVALUATED_ROLES:
-        raise HTTPException(400, f"Cannot evaluate {developer_id}: performance evaluations only apply to engineering contributors.")
-    projects = await col("projects").find({"org_id": current["org_id"]}, {"_id": 0, "id": 1, "team_id": 1}).to_list(1000)
-    project = next((p for p in projects if _assigned(target, p)), None)
-    if not project:
-        raise HTTPException(409, f"{developer_id} is not assigned to any project, so there is no evidence to evaluate.")
-    period_start, period_end = _quarter_bounds(period)
-    return await PerformanceService().evaluate_developer(
-        request=DeveloperPerformanceCreate(developer_id=developer_id, project_id=project["id"], period_type=period_type,
-                                           period_start=period_start, period_end=period_end, period_label=period),
-        developer_name=target.get("name") or developer_id, developer_email=target.get("email") or "",
-        evaluated_by=evaluated_by, org_id=current["org_id"])
+    return await evaluate_for_period(current["org_id"], developer_id, period, period_type, evaluated_by)
 
 
 @router.post("/feedback-assignments", status_code=201)

@@ -85,7 +85,7 @@ def test_task_ids_come_from_title_branch_and_description_once_each():
 @pytest.mark.parametrize("kwargs,reviews,expected", [
     ({}, [], "review"),
     ({"draft": True}, [], "in_progress"),
-    ({}, [{"state": "CHANGES_REQUESTED", "submitted_at": "2026-11-15T10:00:00Z"}], "in_progress"),
+    ({}, [{"state": "CHANGES_REQUESTED", "submitted_at": "2026-11-15T10:00:00Z"}], "changes_requested"),
     ({}, [{"state": "CHANGES_REQUESTED", "submitted_at": "2026-11-15T10:00:00Z"},
           {"state": "APPROVED", "submitted_at": "2026-11-15T12:00:00Z"}], "review"),
     ({}, [{"state": "APPROVED", "submitted_at": "2026-11-15T10:00:00Z"},
@@ -130,10 +130,21 @@ async def test_merge_finishes_the_task_and_repeating_changes_nothing():
 
 
 @pytest.mark.anyio
-async def test_changes_requested_sends_the_task_back_to_in_progress():
-    s = service(task(status="review"))
-    reviews = [{"state": "CHANGES_REQUESTED", "submitted_at": "2026-11-15T10:00:00Z"}]
-    assert (await s.apply(PROJECT, pr(title="TSK-533075F3"), reviews))[0]["to"] == "in_progress"
+@pytest.mark.parametrize("reviewer,has_access,expected", [
+    ("lead-gh", True, "changes_requested"),   # a project member's review counts
+    ("lead-gh", False, "review"),             # known user without project access: ignored
+    ("stranger", True, "review"),             # GitHub user unknown to Samanvaya: ignored
+    ("Mallikarjuna902", True, "review"),      # the author's own review: ignored
+])
+async def test_only_trusted_reviewers_send_work_back(reviewer, has_access, expected):
+    from fastapi import HTTPException
+    lead = {"employee_id": "L1", "github_username": "lead-gh", "is_active": True}
+    s = service(task(status="review"), users=(E5, lead))
+    reviews = [{"state": "CHANGES_REQUESTED", "submitted_at": "2026-11-15T10:00:00Z", "user": {"login": reviewer}}]
+    access = AsyncMock(side_effect=None if has_access else HTTPException(403))
+    with patch("core.authorization.verify_project_access", access):
+        await s.apply(PROJECT, pr(title="TSK-533075F3"), reviews)
+    assert s.task_repo.docs["TSK-533075F3"]["status"] == expected
 
 
 @pytest.mark.anyio
@@ -240,3 +251,49 @@ async def test_push_by_someone_else_does_not_start_the_task():
     with patch.object(tps, "TaskProgressService", return_value=s):
         await tps.start_tasks_from_push(PROJECT, "main-fix", [{"message": "TSK-533075F3"}], "stranger")
     assert s.task_repo.docs["TSK-533075F3"]["status"] == "todo"
+
+
+
+# ── CI, deployment and AI review evidence ───────────────────────────────────
+
+QA_USER = {"employee_id": "Q1", "role": "QA", "is_active": True}
+
+
+async def verify(the_task, passed, assignee_role="DEVELOPER", **kwargs):
+    s = service(the_task, users=())
+    s.user_repo.find_one = AsyncMock(return_value={"employee_id": the_task["assignee_id"], "role": assignee_role})
+    send_back = AsyncMock()
+    with patch.object(tps, "TaskProgressService", return_value=s), patch.object(tps, "_send_back", send_back):
+        results = await tps.apply_verification(PROJECT, "feature/TSK-533075F3", passed, "CI 'tests'", "2 failed", **kwargs)
+    return s.task_repo.docs[the_task["id"]]["status"], send_back, results
+
+
+@pytest.mark.anyio
+async def test_ci_failure_sends_review_work_back_with_a_defect():
+    status, send_back, _ = await verify(task(status="review"), False, raise_defect=True)
+    assert status == "changes_requested"
+    send_back.assert_awaited_once()
+    assert send_back.await_args.args[1:] == ("CI 'tests'", "2 failed", True)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("role,expected", [("QA", "done"), ("DEVOPS", "done"), ("DEVELOPER", "review")])
+async def test_ci_pass_verifies_qa_and_devops_work_only(role, expected):
+    status, send_back, _ = await verify(task(status="review"), True, assignee_role=role)
+    assert status == expected
+    send_back.assert_not_awaited()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("current", ["todo", "in_progress", "done"])
+async def test_verification_only_touches_work_in_review(current):
+    status, send_back, results = await verify(task(status=current), False)
+    assert status == current and results == []
+
+
+@pytest.mark.anyio
+async def test_push_resumes_work_sent_back():
+    s = service(task(status="changes_requested"))
+    with patch.object(tps, "TaskProgressService", return_value=s):
+        await tps.start_tasks_from_push(PROJECT, "feature/TSK-533075F3", [{"message": "fix"}], "Mallikarjuna902")
+    assert s.task_repo.docs["TSK-533075F3"]["status"] == "in_progress"

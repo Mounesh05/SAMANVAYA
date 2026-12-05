@@ -3,6 +3,7 @@ Workflow Service — enforces status transitions for tasks and stories.
 Records transition history for audit trail.
 """
 
+import asyncio
 import uuid
 from datetime import datetime, timezone
 from typing import Optional
@@ -15,6 +16,8 @@ from repositories.story_repository import StoryRepository
 from repositories.activity_repository import ActivityRepository
 from core.database import col
 
+
+_BACKGROUND: set = set()  # keeps fire-and-forget jobs alive until they finish
 
 class WorkflowService:
     """Enforces valid status transitions and records history."""
@@ -166,6 +169,13 @@ class WorkflowService:
             logger.error(f"Failed to record activity for task {task_id}: {str(e)}")
             # Status and transition already recorded - inconsistent state
             raise
+
+        if new_status == "done" and task.get("assignee_id"):
+            # shortcut: in-process background task, lost on restart; move to the worker queue if scoring gets slow.
+            from domain.services.performance_service import refresh_score_after_done
+            job = asyncio.create_task(refresh_score_after_done(task["assignee_id"]))
+            _BACKGROUND.add(job)
+            job.add_done_callback(_BACKGROUND.discard)
         
         return {**task, **state}
     

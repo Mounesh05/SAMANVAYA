@@ -20,6 +20,7 @@ Checks are by **permission, never by role name**. Data scope is enforced separat
 ## Separation-of-duty rules
 
 - **Four-eyes on completion:** an assignee can't move their own task to Done. QA sign-off (another person) or a Lead/PM (MOVE_TASK) completes it. A merged PR also completes it (the merge is reviewed on GitHub).
+- **Automation acts as "github", only on evidence:** a push by the assignee naming a TSK-ID starts or resumes the task. Reviews move a task only if the reviewer is a Samanvaya user with access to the project and isn't the PR author. A CI, deployment or AI-review failure sends work in Review to *Changes Requested* with the feedback, notifies the assignee and (CI/deploy) opens a defect. A pass completes QA/DevOps tasks; developer tasks complete on merge. Reaching Done recomputes the assignee's quarter score.
 - **Scoring 90+10:** evidence gives up to 90 points and reviewer feedback up to 10. With no delivery evidence (no completed task, merged PR or commit), the score is withheld (`status: insufficient_evidence`, grade `N/A`). Reviewers alone can't produce a score.
 - Submitted reviewer feedback can be corrected for 24 hours, then it is final.
 

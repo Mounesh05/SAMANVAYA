@@ -68,7 +68,7 @@ class EvidenceScope(EvidenceWindow):
 
 class EvidenceFacts(FrozenContract):
     """Allowlisted observations only. No prose, source code, credentials or point totals."""
-    status: Literal["todo", "in_progress", "review", "done", "completed", "closed", "resolved", "blocked",
+    status: Literal["todo", "in_progress", "review", "changes_requested", "done", "completed", "closed", "resolved", "blocked",
                     "open", "merged", "passed", "failed", "error", "cancelled", "skipped", "unknown",
                     "assigned", "fixed", "ready_for_retest", "reopened"] = "unknown"
     head_sha: Revision | None = None

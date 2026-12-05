@@ -13,7 +13,9 @@ from typing import Optional
 TASK_WORKFLOW = {
     "todo": ["in_progress"],
     "in_progress": ["review", "blocked", "todo"],
-    "review": ["done", "in_progress"],
+    "review": ["done", "in_progress", "changes_requested"],
+    # Reviewer, QA, CI or the AI review sent the work back; the assignee fixes and resubmits.
+    "changes_requested": ["in_progress", "review"],
     "blocked": ["in_progress", "todo"],
     "done": ["in_progress"],  # reopen
 }

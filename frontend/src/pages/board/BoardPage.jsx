@@ -269,6 +269,7 @@ export function BoardPage() {
     { id: 'todo', title: 'To Do', count: 0, items: [] },
     { id: 'in_progress', title: 'In Progress', count: 0, items: [] },
     { id: 'review', title: 'Review', count: 0, items: [] },
+    { id: 'changes_requested', title: 'Changes Requested', count: 0, items: [] },
     { id: 'done', title: 'Done', count: 0, items: [] },
     { id: 'blocked', title: 'Blocked', count: 0, items: [] },
   ];

@@ -63,7 +63,7 @@ def target_status(pr: dict, reviews: Optional[list] = None) -> Optional[str]:
     decisive = [r for r in (reviews or []) if str(r.get("state", "")).upper() in DECISIVE_REVIEWS]
     decisive.sort(key=lambda r: r.get("submitted_at") or "")
     if decisive and str(decisive[-1].get("state")).upper() == "CHANGES_REQUESTED":
-        return "in_progress"
+        return "changes_requested"
     return "review"
 
 
@@ -94,25 +94,47 @@ class TaskProgressService:
         self.user_repo = UserRepository()
         self.workflow = WorkflowService()
 
-    async def _author_employee_id(self, login: str) -> Optional[str]:
+    async def _user_by_login(self, login: str) -> Optional[dict]:
         if not login:
             return None
-        user = await self.user_repo.find_one({
+        return await self.user_repo.find_one({
             "github_username": {"$regex": f"^{re.escape(login)}$", "$options": "i"},
             "is_active": {"$ne": False},
         })
+
+    async def _author_employee_id(self, login: str) -> Optional[str]:
+        user = await self._user_by_login(login)
         return user.get("employee_id") if user else None
 
+    async def _trusted_reviews(self, project_id: str, reviews: Optional[list], author_login: str) -> list:
+        """Only reviews by a known Samanvaya user with access to the project, other than the author, move tasks."""
+        from fastapi import HTTPException
+        from core.authorization import verify_project_access
+        trusted = []
+        for review in reviews or []:
+            login = (review.get("user") or {}).get("login") or ""
+            reviewer = None if login.lower() == author_login.lower() else await self._user_by_login(login)
+            if not reviewer:
+                continue
+            try:
+                await verify_project_access(reviewer, project_id)
+            except HTTPException:
+                continue
+            trusted.append(review)
+        return trusted
+
     async def apply(self, project_id: Optional[str], pr: dict, reviews: Optional[list] = None,
-                    only_from: Optional[str] = None, source: Optional[str] = None) -> list[dict[str, Any]]:
+                    only_from: Optional[set] = None, source: Optional[str] = None) -> list[dict[str, Any]]:
         """Move the tasks this pull request names. Returns one entry per task:
         {task_id, from, to, steps} when moved, or {task_id, skipped} with the reason."""
         task_ids = task_ids_in(pr)
         if not task_ids or not project_id:
             return []
-        target = target_status(pr, reviews)
         number = pr.get("number")
         login = (pr.get("user") or {}).get("login", "")
+        if reviews:
+            reviews = await self._trusted_reviews(project_id, reviews, login)
+        target = target_status(pr, reviews)
         author_id = await self._author_employee_id(login)
 
         results = []
@@ -128,8 +150,8 @@ class TaskProgressService:
                 results.append({"task_id": task_id, "skipped": f"Pull request author {login or 'unknown'} is not the task's assignee"})
                 continue
             current = task.get("status") or "todo"
-            if only_from and current != only_from:
-                results.append({"task_id": task_id, "skipped": f"Task is {current}, not {only_from}"})
+            if only_from and current not in only_from:
+                results.append({"task_id": task_id, "skipped": f"Task is {current}"})
                 continue
             if current == "blocked":
                 results.append({"task_id": task_id, "skipped": "Task is blocked; move it manually"})
@@ -181,12 +203,76 @@ async def apply_task_progress(project_id: Optional[str], pr: dict, reviews: Opti
 
 
 async def start_tasks_from_push(project_id: Optional[str], branch: str, commits: list, login: str) -> list[dict]:
-    """A push naming a TSK-ID (branch or commit message) by the assignee starts a To Do task.
-    Only todo -> in_progress: later pushes never pull a task back out of review."""
+    """A push naming a TSK-ID (branch or commit message) by the assignee starts a To Do task, or resumes one
+    sent back with changes requested. Later pushes never pull a task back out of review."""
     pseudo_pr = {"title": " ".join(c.get("message") or "" for c in commits), "head": {"ref": branch},
                  "draft": True, "user": {"login": login}}
     try:
-        return await TaskProgressService().apply(project_id, pseudo_pr, only_from="todo", source=f"push to {branch}")
+        return await TaskProgressService().apply(project_id, pseudo_pr, only_from={"todo", "changes_requested"},
+                                                 source=f"push to {branch}")
     except Exception:  # pragma: no cover - logged, never raised to the webhook
         logger.exception("Task auto-start failed for push to %s", branch)
         return []
+
+
+VERIFIED_BY_PIPELINE_ROLES = frozenset({"QA", "DEVOPS"})
+
+
+async def apply_verification(project_id: Optional[str], ref: str | dict, passed: bool, source: str, feedback: str = "",
+                             *, raise_defect: bool = False, complete_on_pass: bool = True) -> list[dict]:
+    """Automated evidence (CI run, deployment, AI review) for the tasks named in a branch or ref.
+
+    Only work waiting in Review is touched. A failure sends it to changes_requested with the feedback,
+    notifies the assignee and (for CI/deployments) opens a defect for them. A pass verifies QA/DevOps
+    work, whose evidence is the pipeline; developer work is still completed by the merge.
+    """
+    task_ids = task_ids_in(ref if isinstance(ref, dict) else {"head": {"ref": ref}})  # a branch, or a whole PR
+    if not project_id or not task_ids:
+        return []
+    service = TaskProgressService()
+    results = []
+    for task_id in task_ids:
+        try:
+            task = await service.task_repo.find_one({"id": task_id})
+            if not task or task.get("project_id") != project_id or task.get("status") != "review":
+                continue
+            assignee = await service.user_repo.find_one({"employee_id": task.get("assignee_id")}) or {}
+            if passed:
+                if not complete_on_pass or str(assignee.get("role", "")).upper() not in VERIFIED_BY_PIPELINE_ROLES:
+                    continue
+                target, reason = "done", f"Verified: {source} passed"
+            else:
+                target, reason = "changes_requested", f"{source} failed: {feedback}"[:500]
+            await service.workflow.transition_task(task_id, target, user_id=GITHUB_ACTOR_ID,
+                                                   user_name=f"Samanvaya ({source})", reason=reason)
+            if not passed:
+                await _send_back(task, source, feedback, raise_defect)
+            results.append({"task_id": task_id, "from": "review", "to": target})
+        except Exception:  # pragma: no cover - logged, never raised to the webhook
+            logger.exception("Verification of task %s from %s failed", task_id, source)
+    return results
+
+
+async def _send_back(task: dict, source: str, feedback: str, raise_defect: bool) -> None:
+    import uuid
+    from datetime import datetime, timezone
+    from domain.services.enhanced_notification_service import EnhancedNotificationService
+    from repositories.qa_repository import QARepository
+    assignee = task.get("assignee_id")
+    if raise_defect:
+        now = datetime.now(timezone.utc).isoformat()
+        repo = QARepository()
+        await repo.insert(repo.defects, {
+            "id": f"QAB-{uuid.uuid4().hex[:8].upper()}", "project_id": task["project_id"], "task_id": task["id"],
+            "story_id": task.get("story_id"), "test_case_id": None, "execution_id": None,
+            "title": f"{source} failed for {task['id']}"[:200], "description": (feedback or f"{source} failed")[:8000],
+            "steps_to_reproduce": "", "expected_result": f"{source} passes", "actual_result": (feedback or "")[:4000],
+            "severity": "high", "priority": "high", "status": "OPEN",
+            "reporter_id": GITHUB_ACTOR_ID, "reporter_name": f"Samanvaya ({source})", "assignee_id": assignee,
+            "history": [{"status": "OPEN", "actor_id": GITHUB_ACTOR_ID, "at": now}], "created_at": now, "updated_at": now,
+        })
+    if assignee:
+        await EnhancedNotificationService().notify(
+            user_id=assignee, notification_type="task_changes_requested",
+            title=f"{task['id']}: changes requested by {source}", body=(feedback or f"{source} failed")[:500],
+            link=f"/tasks?task={task['id']}")

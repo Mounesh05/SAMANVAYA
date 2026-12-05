@@ -9,7 +9,7 @@ export function StatusBadge({ status, size = 'sm' }) {
   if (['done', 'completed', 'success', 'passed'].includes(normalized)) variant = 'success';
   else if (['in_progress', 'running'].includes(normalized)) variant = 'primary';
   else if (['review', 'pending'].includes(normalized)) variant = 'warning';
-  else if (['blocked', 'failed'].includes(normalized)) variant = 'danger';
+  else if (['changes_requested', 'blocked', 'failed'].includes(normalized)) variant = 'danger';
 
   const label = STATUS_LABELS[normalized] || normalized.replace('_', ' ');
 

@@ -24,7 +24,7 @@ sprint_repo = SprintRepository()
 workflow_service = WorkflowService()
 
 # Column order for boards
-TASK_COLUMNS = ["todo", "in_progress", "review", "done", "blocked"]
+TASK_COLUMNS = ["todo", "in_progress", "review", "changes_requested", "done", "blocked"]
 STORY_COLUMNS = ["todo", "in_progress", "review", "done", "blocked"]
 
 

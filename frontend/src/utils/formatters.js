@@ -55,6 +55,7 @@ export function getStatusColor(status) {
     case 'review':
     case 'pending':
       return '#a855f7';
+    case 'changes_requested':
     case 'blocked':
     case 'failed':
       return '#ef4444';

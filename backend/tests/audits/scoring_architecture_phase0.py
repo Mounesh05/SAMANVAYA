@@ -34,7 +34,7 @@ from domain.models.hr_performance import HRAssessmentCreate, HRAssessmentDimensi
 from domain.services.hr_performance_service import HRPerformanceService
 from domain.services.performance_service import PerformanceService
 from domain.services.period_evidence import period_manifest
-from intelligence.contribution_credit import calculate_contribution_credit, combine_hybrid_credit
+from intelligence.contribution_credit import calculate_contribution_credit
 from intelligence.developer_data_aggregator import DeveloperDataAggregator
 from repositories.hr_performance_repository import DEFAULT_HUMAN_EVALUATION_POLICY
 from repositories.performance_repository import PerformanceRepository
@@ -83,30 +83,6 @@ async def store(mock_db, monkeypatch):
     await mock_db.users.insert_one({"employee_id": "AUDIT-HR", "role": "HR", "designation": "HR_MANAGER", "org_id": "ORG-A", "is_active": True})
     await mock_db.projects.insert_one({"id": "AUDIT-PROJECT", "org_id": "ORG-B"})
     return mock_db
-
-
-def test_f1_formula_and_missing_human_denominator():
-    objective = {"score": 86, "confidence": "low", "components": {}, "evidence_counts": {}}
-    combined = combine_hybrid_credit(objective, ai_score=77.4, human_score=80)
-    partial = combine_hybrid_credit(objective, ai_score=77.4)
-    offline = combine_hybrid_credit(objective, ai_score=0, ai_available=False)
-    assert combined["score"] == 85.4  # Equal E/normalized-AI can mask the conflict.
-    other = combine_hybrid_credit({**objective, "score": 50}, ai_score=77.4, human_score=80)
-    assert other["score"] == 63.8
-    assert partial["components"]["human_weight"] == 0
-    assert partial["components"]["objective_weight"] == pytest.approx(2 / 3)
-    assert offline["score"] == 86
-    observe("F1", masked_case=combined["score"], differing_objective=other["score"],
-            missing_human=partial["score"], effective_weights=partial["components"], offline=offline["score"])
-
-
-def test_f2_model_numeric_input_changes_aggregate():
-    objective = {"score": 50, "components": {}}
-    low = combine_hybrid_credit(objective, ai_score=18, human_score=80)["score"]
-    high = combine_hybrid_credit(objective, ai_score=81, human_score=80)["score"]
-    assert (low, high) == (44, 65)
-    observe("F2", same_evidence_and_human=True, low_model_number=low, high_model_number=high,
-            scope="aggregate contract; real parser separately blocked by F3")
 
 
 def model_response(name, citation):

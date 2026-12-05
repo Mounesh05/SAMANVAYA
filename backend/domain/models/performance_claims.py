@@ -31,7 +31,7 @@ class ClaimProposal(FrozenContract):
     claim_type: ClaimType
     dimension_id: DimensionId
     citations: Annotated[tuple[Citation, ...], Field(min_length=1, max_length=8)]
-    expected_status: Literal["todo", "in_progress", "review", "done", "completed", "closed", "resolved", "blocked",
+    expected_status: Literal["todo", "in_progress", "review", "changes_requested", "done", "completed", "closed", "resolved", "blocked",
         "open", "merged", "passed", "failed", "error", "cancelled", "skipped", "unknown", "assigned", "fixed",
         "ready_for_retest", "reopened"] | None = None
     test_outcome: Literal["PASSED", "FAILED", "NO_EXECUTED_TESTS"] | None = None
