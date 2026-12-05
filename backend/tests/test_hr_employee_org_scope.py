@@ -49,3 +49,18 @@ async def test_hr_designation_without_manage_employees_cannot_edit(mock_db, monk
     actor = {"employee_id": "HR-A", "role": "HR", "org_id": "ORG-A", "designation": "RECRUITER"}
     async with await _client(mock_db, monkeypatch, actor) as client:
         assert (await client.put("/DEV-A", json={"dept": "Sales"})).status_code == 403
+
+
+def test_employee_role_must_be_a_known_role():
+    """A blank role (once set on the demo admin by an HR edit) leaves a person with no menu and no rights."""
+    import pytest
+    from pydantic import ValidationError
+    from api.routes.employees import EmployeeCreate, EmployeeUpdate
+
+    assert EmployeeUpdate(role="qa").role == "QA"
+    assert EmployeeUpdate().role is None
+    for bad in ("", "  ", "BOSS"):
+        with pytest.raises(ValidationError):
+            EmployeeUpdate(role=bad)
+        with pytest.raises(ValidationError):
+            EmployeeCreate(employee_id="E1", name="N", email="n@x.io", role=bad, dept="D")

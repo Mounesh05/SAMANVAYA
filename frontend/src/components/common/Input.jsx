@@ -65,6 +65,7 @@ export const Input = forwardRef(function Input(
           ref={ref}
           id={inputId}
           type={inputType}
+          required={required}
           style={{
             width: '100%',
             minHeight: 40,

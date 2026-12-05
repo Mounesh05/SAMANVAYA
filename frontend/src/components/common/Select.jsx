@@ -36,6 +36,7 @@ export const Select = forwardRef(function Select(
       <select
         ref={ref}
         id={selectId}
+        required={required}
         style={{
           width: '100%',
           minHeight: 40,

@@ -7,11 +7,11 @@ from fastapi import APIRouter, HTTPException, Depends, Body, Query
 from fastapi.responses import JSONResponse
 from typing import List, Optional, Union
 from datetime import datetime, timezone
-from pydantic import BaseModel, EmailStr, model_validator
+from pydantic import BaseModel, EmailStr, field_validator, model_validator
 from repositories.user_repository import UserRepository
 from core.config import settings
 from core.dependencies import get_current_user, require_admin
-from core.permissions import HR_DESIGNATIONS, Permission, get_user_permissions
+from core.permissions import HR_DESIGNATIONS, OrganizationalRole, Permission, get_user_permissions
 from core.security import hash_password, validate_password_strength, verify_password
 from core.audit import log_audit, AuditAction
 from core.authorization import organization_employee_ids, team_member_ids
@@ -41,6 +41,15 @@ def _hidden_from_hr(user: dict, employee: dict) -> bool:
         return False
     return any(employee.get(key) != value for key, value in _hr_scope(user).items())
 
+
+def _known_role(role: Optional[str]) -> Optional[str]:
+    """A blank or unknown role leaves the person with no menu and no permissions, so refuse it."""
+    if role is None:
+        return None
+    if role.strip().upper() not in {r.value for r in OrganizationalRole}:
+        raise ValueError(f"Unknown role '{role}'")
+    return role.strip().upper()
+
 router = APIRouter()
 
 
@@ -49,7 +58,12 @@ class EmployeeCreate(BaseModel):
     employee_id: str
     name: str
     email: EmailStr
-    role: str  # CEO|HR|PM|LEAD|DEVELOPER|DEVOPS|QA
+    role: str  # CEO|HR|PM|LEAD|DEVELOPER|DEVOPS|QA|ADMIN
+    @field_validator("role")
+    @classmethod
+    def _role_is_known(cls, value):
+        return _known_role(value)
+
     dept: str
     # `password` remains accepted for older API clients. New clients should
     # provide separate credentials so the two authentication factors differ.
@@ -91,6 +105,11 @@ class EmployeeUpdate(BaseModel):
     name: Optional[str] = None
     email: Optional[EmailStr] = None
     role: Optional[str] = None
+    @field_validator("role")
+    @classmethod
+    def _role_is_known(cls, value):
+        return _known_role(value)
+
     dept: Optional[str] = None
     github_username: Optional[str] = None
     team_id: Optional[str] = None
