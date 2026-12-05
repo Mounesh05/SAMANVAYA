@@ -224,3 +224,14 @@ async def test_qa_workflow_provisioning_requires_https_public_url(monkeypatch):
         await qa_workflow_provisioning_service.QAWorkflowProvisioningService(
             object()
         ).provision("example", "repo", "PRJ-1")
+
+
+def test_outdated_qa_workflows_are_flagged_for_update():
+    from domain.services.qa_workflow_provisioning_service import template_version, update_available
+    current = template_version()
+    assert len(current) == 12 and current == template_version()
+    assert update_available({"enabled": True, "branch": "main"})  # provisioned before versions existed
+    assert update_available({"enabled": True, "branch": "main", "template_version": "000000000000"})
+    assert not update_available({"enabled": True, "branch": "main", "template_version": current})
+    assert not update_available({"enabled": False, "branch": "main"})
+    assert not update_available({"enabled": True, "branch": None})  # import registration: nothing installed

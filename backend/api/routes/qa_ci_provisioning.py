@@ -11,7 +11,7 @@ from core.database import col
 from core.dependencies import get_current_user, require_permission
 from core.permissions import Permission
 from domain.models.qa_ci_config import CIProvisionRequest
-from domain.services.qa_workflow_provisioning_service import QAWorkflowProvisioningService
+from domain.services.qa_workflow_provisioning_service import QAWorkflowProvisioningService, update_available
 from domain.services.qa_service import QAService
 from repositories.qa_repository import QARepository
 
@@ -110,6 +110,7 @@ async def enable_ci_integration(
         "enabled": True,
         "provisioned_at": now.isoformat(),
         "workflow_url": result.get("workflow_url"),
+        "template_version": result.get("template_version"),
     }
     await qa_repo.save_ci_config(ci_config)
     
@@ -149,13 +150,14 @@ async def get_ci_configs(
                 "enabled": False,
                 "repository": None
             }
-        return config
+        return {**config, "update_available": update_available(config)}
     else:
         # Get all branch configs
         configs = await qa_repo.get_all_ci_configs(project_id)
         return {
             "project_id": project_id,
-            "configs": configs
+            # Repos provisioned with an older template keep its bugs until CI is enabled again.
+            "configs": [{**c, "update_available": update_available(c)} for c in configs]
         }
 
 

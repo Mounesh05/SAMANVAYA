@@ -230,6 +230,17 @@ export function QADashboardPage() {
                           View workflow
                         </a>
                       )}
+                      {canManageCi && config.update_available && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          title="This repository runs an older Samanvaya QA workflow. Updating installs the current one."
+                          onClick={() => provisionMutation.mutate({ projectId, repository: config.repository, branch: config.branch })}
+                          disabled={provisionMutation.isPending}
+                        >
+                          Update workflow
+                        </Button>
+                      )}
                       {/* Disabling works per branch; an import registration has none to disable. */}
                       {canManageCi && config.branch && (
                         <Button variant="danger" size="sm" onClick={() => handleDisable(config.branch)} disabled={disableMutation.isPending}>

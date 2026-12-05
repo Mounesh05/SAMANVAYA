@@ -101,3 +101,19 @@ describe('CI configuration keys', () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 });
+
+describe('Outdated QA workflow', () => {
+  it('offers an update that re-provisions the same repository and branch', async () => {
+    const { fireEvent } = await import('@testing-library/react');
+    qaApi.enableCIIntegration.mockResolvedValue({ status: 'provisioned' });
+    renderDashboard([
+      { project_id: 'P1', repository: 'o/r', branch: 'main', enabled: true, update_available: true },
+      { project_id: 'P1', repository: 'o/r', branch: 'dev', enabled: true, update_available: false },
+    ]);
+    await ciList();
+    const buttons = await screen.findAllByRole('button', { name: 'Update workflow' });
+    expect(buttons).toHaveLength(1);
+    fireEvent.click(buttons[0]);
+    await vi.waitFor(() => expect(qaApi.enableCIIntegration).toHaveBeenCalledWith('P1', 'o/r', 'main'));
+  });
+});

@@ -1,5 +1,6 @@
 """Install the managed QA scripts, workflow and Actions secrets in a linked repository."""
 
+import hashlib
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +13,20 @@ TEMPLATE_DIR = Path(__file__).resolve().parents[2] / "integrations/github/qa_tem
 RUN_TESTS_SCRIPT_PATH = "ci/run_tests.sh"
 UPLOAD_SCRIPT_PATH = "ci/upload_junit_results.py"
 WORKFLOW_PATH = ".github/workflows/samanvaya-qa.yml"
+TEMPLATE_FILES = ("run_tests.sh", "upload_junit_results.py", "samanvaya-qa.yml")
+
+
+def template_version() -> str:
+    """Fingerprint of the managed files; a repo provisioned with another one has an outdated workflow."""
+    digest = hashlib.sha256()
+    for name in TEMPLATE_FILES:
+        # Line endings are normalised so Windows and Linux checkouts give the same version.
+        digest.update((TEMPLATE_DIR / name).read_bytes().replace(b"\r\n", b"\n"))
+    return digest.hexdigest()[:12]
+
+
+def update_available(config: dict) -> bool:
+    return bool(config.get("enabled") and config.get("branch")) and config.get("template_version") != template_version()
 
 
 class QAWorkflowProvisioningService:
@@ -62,5 +77,6 @@ class QAWorkflowProvisioningService:
             "branch": target_branch,
             "workflow_path": WORKFLOW_PATH,
             "workflow_url": workflow_url,
+            "template_version": template_version(),
             "status": "provisioned",
         }
