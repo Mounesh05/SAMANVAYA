@@ -28,30 +28,22 @@
 
 .signin-brand .signin-logo { color: var(--navy-text); }
 
-.signin-mark {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  flex: none;
-  border-radius: 9px;
-  background: var(--indigo-800);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
-}
 
-.signin-wordmark { display: flex; flex-direction: column; gap: 4px; line-height: 1; }
+
+.signin-wordmark { display: flex; flex-direction: column; gap: 5px; line-height: 1; }
 
 .signin-name {
-  font-size: 1.05rem;
-  font-weight: 650;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 
 .signin-tagline {
   color: var(--text-secondary);
-  font-size: 0.75rem;
-  font-weight: 450;
+  font-size: 0.5625rem;
+  font-weight: 600;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
 }
 
 .signin-brand .signin-tagline { color: var(--rail-muted); }

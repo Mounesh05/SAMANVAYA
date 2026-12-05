@@ -38,7 +38,7 @@ const FEATURES = [
 function BrandMark() {
   return (
     <>
-      <span className="signin-mark"><LogoMark size={24} /></span>
+      <LogoMark size={44} />
       <span className="signin-wordmark">
         <span className="signin-name">Samanvaya</span>
         <span className="signin-tagline">Engineering intelligence</span>

@@ -131,7 +131,7 @@ export function Sidebar() {
         aria-label="Main menu"
       >
         <NavLink to={navItems[0]?.to || '/'} className="sb-brand" title="Samanvaya" onClick={closeOnPhone}>
-          <span className="sb-mark" aria-hidden="true"><LogoMark size={22} /></span>
+          <span className="sb-mark" aria-hidden="true"><LogoMark size={30} /></span>
           {!sidebarCollapsed && (
             <span className="sb-name">
               Samanvaya

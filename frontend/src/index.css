@@ -812,9 +812,6 @@ a.ai-cite:hover { border-color: var(--primary); color: var(--primary-hover); }
 
 .crash-mark {
   display: inline-flex;
-  padding: 7px;
-  border-radius: 8px;
-  background: var(--indigo-800);
   margin-bottom: 18px;
 }
 

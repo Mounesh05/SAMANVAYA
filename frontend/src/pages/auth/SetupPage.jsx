@@ -75,7 +75,7 @@ export function SetupPage() {
   return (
     <main className="setup-page">
       <div className="signin-logo">
-        <span className="signin-mark" aria-hidden="true"><LogoMark size={24} /></span>
+        <LogoMark size={36} />
         Samanvaya
       </div>
       <h1>First-run setup</h1>
