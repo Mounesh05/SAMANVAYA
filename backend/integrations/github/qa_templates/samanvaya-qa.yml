@@ -24,8 +24,11 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
-          if [ -f backend/requirements.txt ]; then pip install -r backend/requirements.txt; fi
+          for f in requirements.txt requirements-dev.txt backend/requirements.txt backend/requirements-dev.txt; do
+            if [ -f "$f" ]; then pip install -r "$f"; fi
+          done
+          # Samanvaya runs pytest itself, so it must exist even when the project lists it nowhere.
+          python -m pip show pytest >/dev/null 2>&1 || python -m pip install pytest
 
           if [ -f package.json ]; then
             npm ci || npm install
@@ -50,7 +53,9 @@ jobs:
         run: |
           if [ -n "$TEST_RESULTS_FILE" ] && [ -f "$TEST_RESULTS_FILE" ]; then
             echo "✅ Uploading test results: $TEST_RESULTS_FILE"
-            SAMANVAYA_TEST_SUITE="${SAMANVAYA_TEST_SUITE}" python ci/upload_junit_results.py --junit "$TEST_RESULTS_FILE"
+            # A reporting failure is not a test failure: warn, so the job (and the developer's task) reflects the tests only.
+            SAMANVAYA_TEST_SUITE="${SAMANVAYA_TEST_SUITE}" python ci/upload_junit_results.py --junit "$TEST_RESULTS_FILE" \
+              || echo "::warning::Could not upload test results to Samanvaya; the test outcome above is unaffected"
           else
             echo "⚠️  No test results file found - creating failure report for Samanvaya"
             cat > workflow-failure.xml << 'EOF'

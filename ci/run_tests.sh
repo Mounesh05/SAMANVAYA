@@ -102,11 +102,15 @@ run_python_tests() {
     fi
     
     log_info "Test directory: $test_dir"
-    log_info "Executing: pytest $test_dir -q --junitxml=test-results-python.xml"
-    
-    # Run pytest (allow non-zero exit)
+    # Run from the project folder (backend/ or the root) so its own imports and pytest config apply.
+    local project_dir
+    project_dir="$(dirname "$test_dir")"
+    log_info "Executing: (cd $project_dir && python -m pytest tests -q --junitxml=...)"
+
+    # Run pytest (allow non-zero exit); python -m works even when the pytest script is not on PATH
     set +e
-    pytest "$test_dir" -q --junitxml=test-results-python.xml
+    local junit="$PWD/test-results-python.xml"
+    (cd "$project_dir" && python -m pytest tests -q --junitxml="$junit")
     local exit_code=$?
     set -e
     
