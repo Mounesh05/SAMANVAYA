@@ -392,9 +392,12 @@ class WebhookEventProcessor:
                 triggers_executed.append("ai_review")
                 ai = sync_result["ai_analysis"]
                 issues = ai.get("critical_issues") or []
-                # A completed AI review that found critical issues sends the work back with its findings.
-                if ai.get("status") not in ("failed", "unavailable") and issues and await apply_verification(
-                        event.project_id, pr, False, "AI code review", "; ".join(map(str, issues[:3]))):
+                # Sends work back only when the review completed, every critical issue cites a real analyzer
+                # finding (the adapter drops uncited ones) and the AI rates the change high risk or worse.
+                if (ai.get("status") == "completed" and issues
+                        and str(ai.get("risk_level") or "").lower() in ("high", "critical")
+                        and await apply_verification(
+                        event.project_id, pr, False, "AI code review", "; ".join(map(str, issues[:3])))):
                     triggers_executed.append("task_progress")
             
             # Step 2: Extract risk information
@@ -738,7 +741,8 @@ class WebhookEventProcessor:
         triggers = ["ci_tracking"]
         if conclusion == "failure":
             risks_detected.append(f"ci-failure-{uuid.uuid4().hex[:8]}")
-        if conclusion in ("success", "failure") and event.project_id:
+        if conclusion in ("success", "failure") and event.project_id and (
+                conclusion == "failure" or await self._all_runs_passed(payload, workflow_run.get("head_sha"))):
             name = workflow_run.get("name") or "CI"
             feedback = f"Workflow '{name}' concluded {conclusion}. Logs: {workflow_run.get('html_url') or 'n/a'}"
             if await apply_verification(event.project_id, workflow_run.get("head_branch") or "",
@@ -773,6 +777,18 @@ class WebhookEventProcessor:
         }
     
     # Helper methods
+
+    async def _all_runs_passed(self, payload: Dict[str, Any], sha: Optional[str]) -> bool:
+        """One green workflow (say, lint) is not verification: every Actions run on the commit must have
+        passed. Pending, failed or unreadable runs mean no automatic completion."""
+        from integrations.github.ci_evidence import collect_actions_ci
+        owner, _, repo = str((payload.get("repository") or {}).get("full_name") or "").partition("/")
+        try:
+            evidence = await collect_actions_ci(self.github_service.api_service.client, owner, repo, sha or "")
+        except Exception:
+            logger.exception("Could not read the Actions runs for %s/%s@%s", owner, repo, sha)
+            return False
+        return evidence.get("reported_outcome") == "success"
     
     async def _match_repository_to_project(
         self, repository: str

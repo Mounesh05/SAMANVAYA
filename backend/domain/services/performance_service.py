@@ -117,10 +117,12 @@ class PerformanceService:
         repo_name: Optional[str] = None,
         evaluated_by: str = "system",
         org_id: Optional[str] = None,
+        explain: bool = True,
     ) -> DeveloperPerformance:
         """Deterministic contribution credit for the period, saved per developer and period.
 
         The AI only explains the credit in words; no model output enters the score.
+        explain=False skips that model call (automatic refreshes).
         """
         from domain.models.developer_performance import AIEvaluation, PerformanceBreakdown
         from intelligence.contribution_credit import calculate_contribution_credit, combine_evidence_and_reviews
@@ -131,15 +133,17 @@ class PerformanceService:
         from domain.services.feedback_assignment_service import human_score
         reviewed, _ = await human_score(org_id, request.developer_id, request.period_label)
         credit = combine_evidence_and_reviews(calculate_contribution_credit(data), human_score=reviewed)
-        explanation = await self.evaluation_agent.explain_credit(credit)
+        explanation = await self.evaluation_agent.explain_credit(credit) if explain else None
         ai_evaluation = AIEvaluation(
             score=0, breakdown=PerformanceBreakdown(code_quality=0, delivery=0, collaboration=0, reliability=0,
                                                     engineering_impact=0, engineering_judgment=0),
             strengths=(explanation or {}).get("strengths", []), weaknesses=(explanation or {}).get("weaknesses", []),
             recommendations=(explanation or {}).get("recommendations", []),
-            reasoning=(explanation or {}).get("summary") or "AI explanation unavailable; credit is evidence-only.",
+            reasoning=(explanation or {}).get("summary") or (
+                "AI explanation unavailable; credit is evidence-only." if explain
+                else "Recalculated automatically when a task was completed; run an evaluation for a written explanation."),
             confidence=credit["confidence"],
-            data_quality={"ai_evaluation_failed": explanation is None, "advisory_text_only": True})
+            data_quality={"ai_evaluation_failed": explain and explanation is None, "advisory_text_only": True})
         days = (request.period_end - request.period_start).days
         confidence_level, confidence_reason = self.evaluation_agent.calculate_confidence_level(data, days)
         score = credit["score"]
@@ -312,7 +316,8 @@ def current_quarter(now: Optional[datetime] = None) -> str:
     return f"{now.year}-Q{(now.month - 1) // 3 + 1}"
 
 
-async def evaluate_for_period(org_id: str, developer_id: str, period: str, period_type: str, evaluated_by: str):
+async def evaluate_for_period(org_id: str, developer_id: str, period: str, period_type: str, evaluated_by: str,
+                              explain: bool = True):
     """Evaluate one engineer in an organisation against a real project they belong to."""
     from core.database import col
     from domain.models.developer_performance import DeveloperPerformanceCreate
@@ -331,16 +336,39 @@ async def evaluate_for_period(org_id: str, developer_id: str, period: str, perio
         request=DeveloperPerformanceCreate(developer_id=developer_id, project_id=project["id"], period_type=period_type,
                                            period_start=period_start, period_end=period_end, period_label=period),
         developer_name=target.get("name") or developer_id, developer_email=target.get("email") or "",
-        evaluated_by=evaluated_by, org_id=org_id)
+        evaluated_by=evaluated_by, org_id=org_id, explain=explain)
+
+
+_REFRESHING: set = set()  # employees being recomputed now
+_STALE: set = set()       # employees whose evidence changed during that run
 
 
 async def refresh_score_after_done(employee_id: Optional[str]) -> None:
-    """A task reached Done: recompute the assignee's current-quarter credit. Best effort, never raises."""
+    """A task reached Done: recompute the assignee's current-quarter credit, without the AI explanation call.
+    Completions arriving mid-run coalesce into one more run. Best effort, never raises.
+    shortcut: per-process and lost on restart (the next Done or a manual evaluation recomputes);
+    use a durable job queue when running several API workers."""
+    if employee_id in _REFRESHING:
+        _STALE.add(employee_id)
+        return
+    _REFRESHING.add(employee_id)
+    try:
+        while True:
+            _STALE.discard(employee_id)
+            await _refresh_once(employee_id)
+            if employee_id not in _STALE:
+                return
+    finally:
+        _REFRESHING.discard(employee_id)
+
+
+async def _refresh_once(employee_id: Optional[str]) -> None:
     from core.database import col
     try:
         user = await col("users").find_one({"employee_id": employee_id}, {"_id": 0, "org_id": 1, "role": 1})
         if not user or not user.get("org_id") or str(user.get("role", "")).upper() not in EVALUATED_ROLES:
             return
-        await evaluate_for_period(user["org_id"], employee_id, current_quarter(), "quarter", "system:task-done")
+        await evaluate_for_period(user["org_id"], employee_id, current_quarter(), "quarter", "system:task-done",
+                                  explain=False)
     except Exception:
         logger.exception("Score refresh after task completion failed for %s", employee_id)

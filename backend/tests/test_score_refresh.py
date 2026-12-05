@@ -26,3 +26,24 @@ async def test_refresh_only_scores_engineers(user, called):
     assert evaluate.await_count == int(called)
     if called:
         assert evaluate.await_args.args[:2] == ("ORG", "E1")
+
+
+@pytest.mark.anyio
+async def test_completions_during_a_refresh_coalesce_into_one_more_run():
+    import asyncio
+    gate = asyncio.Event()
+    calls = []
+
+    async def slow(employee_id):
+        calls.append(employee_id)
+        if len(calls) == 1:
+            await gate.wait()
+
+    with patch.object(ps, "_refresh_once", slow):
+        first = asyncio.create_task(ps.refresh_score_after_done("E1"))
+        await asyncio.sleep(0)
+        await ps.refresh_score_after_done("E1")  # three Dones while the first run is busy
+        await ps.refresh_score_after_done("E1")
+        gate.set()
+        await first
+    assert calls == ["E1", "E1"]
