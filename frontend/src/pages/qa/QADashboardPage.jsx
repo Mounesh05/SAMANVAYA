@@ -159,6 +159,67 @@ export function QADashboardPage() {
             <MetricCard title="Awaiting retest" value={data.awaiting_retest ?? 0} subtitle="Ready to verify" />
           </div>
 
+          {ciConfigs.length > 0 && (
+            <Card
+              title="Automated test runs"
+              action={
+                <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                  <div role="group" aria-label="Run source" style={{ display: 'flex', gap: '0.25rem', padding: '0.2rem', background: 'var(--bg-tertiary)', borderRadius: 'var(--radius-md)' }}>
+                    {['github_actions', 'all'].map((filter) => (
+                      <button
+                        key={filter}
+                        type="button"
+                        aria-pressed={testRunsFilter === filter}
+                        onClick={() => setTestRunsFilter(filter)}
+                        style={{
+                          padding: '0.3rem 0.7rem',
+                          fontSize: '0.8125rem',
+                          fontWeight: 500,
+                          border: 'none',
+                          borderRadius: 'var(--radius-sm)',
+                          cursor: 'pointer',
+                          background: testRunsFilter === filter ? 'var(--primary)' : 'transparent',
+                          color: testRunsFilter === filter ? '#fff' : 'var(--text-secondary)',
+                        }}
+                      >
+                        {filter === 'all' ? 'All' : 'GitHub Actions'}
+                      </button>
+                    ))}
+                  </div>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    aria-label="Refresh test runs"
+                    onClick={() => testRunsQuery.refetch()}
+                    disabled={testRunsQuery.isFetching}
+                  >
+                    <RefreshCw size={14} className={testRunsQuery.isFetching ? 'animate-spin' : ''} />
+                  </Button>
+                </div>
+              }
+            >
+              <AutomatedTestRunsTable runs={testRuns} isLoading={testRunsQuery.isLoading} />
+            </Card>
+          )}
+
+          <Card title="Recent manual executions">
+            {data.recent_executions?.length ? (
+              <ul className="dash-list">
+                {data.recent_executions.map((execution) => (
+                  <li key={execution.id}>
+                    <div className="dash-list-main">
+                      <div className="dash-list-title">{execution.test_case_id}</div>
+                      <div className="dash-list-meta">{when(execution.executed_at)} · {execution.executed_by}</div>
+                    </div>
+                    <StatusBadge status={String(execution.status || '').toLowerCase()} />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem' }}>No executions yet.</p>
+            )}
+          </Card>
+
           <div className="dash-row dash-row--wide">
             <Card title="Executions per day" subtitle="Daily, by result">
               <StackedColumns
@@ -274,66 +335,6 @@ export function QADashboardPage() {
             )}
           </Card>
 
-          {ciConfigs.length > 0 && (
-            <Card
-              title="Automated test runs"
-              action={
-                <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                  <div role="group" aria-label="Run source" style={{ display: 'flex', gap: '0.25rem', padding: '0.2rem', background: 'var(--bg-tertiary)', borderRadius: 'var(--radius-md)' }}>
-                    {['github_actions', 'all'].map((filter) => (
-                      <button
-                        key={filter}
-                        type="button"
-                        aria-pressed={testRunsFilter === filter}
-                        onClick={() => setTestRunsFilter(filter)}
-                        style={{
-                          padding: '0.3rem 0.7rem',
-                          fontSize: '0.8125rem',
-                          fontWeight: 500,
-                          border: 'none',
-                          borderRadius: 'var(--radius-sm)',
-                          cursor: 'pointer',
-                          background: testRunsFilter === filter ? 'var(--primary)' : 'transparent',
-                          color: testRunsFilter === filter ? '#fff' : 'var(--text-secondary)',
-                        }}
-                      >
-                        {filter === 'all' ? 'All' : 'GitHub Actions'}
-                      </button>
-                    ))}
-                  </div>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    aria-label="Refresh test runs"
-                    onClick={() => testRunsQuery.refetch()}
-                    disabled={testRunsQuery.isFetching}
-                  >
-                    <RefreshCw size={14} className={testRunsQuery.isFetching ? 'animate-spin' : ''} />
-                  </Button>
-                </div>
-              }
-            >
-              <AutomatedTestRunsTable runs={testRuns} isLoading={testRunsQuery.isLoading} />
-            </Card>
-          )}
-
-          <Card title="Recent manual executions">
-            {data.recent_executions?.length ? (
-              <ul className="dash-list">
-                {data.recent_executions.map((execution) => (
-                  <li key={execution.id}>
-                    <div className="dash-list-main">
-                      <div className="dash-list-title">{execution.test_case_id}</div>
-                      <div className="dash-list-meta">{when(execution.executed_at)} · {execution.executed_by}</div>
-                    </div>
-                    <StatusBadge status={String(execution.status || '').toLowerCase()} />
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem' }}>No executions yet.</p>
-            )}
-          </Card>
         </>
       )}
 

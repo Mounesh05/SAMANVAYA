@@ -43,16 +43,6 @@ export function DevOpsDashboardPage() {
         <MetricCard title="Deployments today" value={summary.deployments_today} subtitle="Created since midnight UTC" onClick={() => navigate('/deployments?today=true')} />
         <MetricCard title="Open incidents" value={summary.active_incidents} subtitle="Open or investigating" onClick={() => navigate('/incidents?status=unresolved')} />
       </div>
-      <div className="dash-row dash-row--wide">
-        <Card title="Workflow attempts by day" subtitle="By latest GitHub update · UTC">
-          <StackedColumns label="Workflow attempts by day" emptyText="No reported workflow attempts in this window." data={daily} series={SERIES}
-            onSelect={(point) => navigate(`/pipelines?day=${point.key}`)} />
-        </Card>
-        <Card title="Workflow results">
-          <BarList label="Workflow results" emptyText="No reported results." items={SERIES.map((s) => ({ ...s, value: data.outcomes?.[s.key] || 0 }))}
-            onSelect={(row) => navigate(`/pipelines?outcome=${row.key}`)} />
-        </Card>
-      </div>
       <div className="dash-row">
         <Card title="Latest attempts" action={<Link to="/pipelines">All attempts</Link>}>
           {data.pipelines?.length ? <ul className="dash-list">{data.pipelines.map((run) => (
@@ -63,6 +53,16 @@ export function DevOpsDashboardPage() {
           {data.deployments?.length ? <ul className="dash-list">{data.deployments.map((d) => (
             <li key={`${d.repository}/${d.id}`}><DeploymentLink row={d}>{d.repository} #{d.id} · {d.environment || 'Environment unreported'}</DeploymentLink><span>{d.status}</span></li>
           ))}</ul> : <p>No deployments reported.</p>}
+        </Card>
+      </div>
+      <div className="dash-row dash-row--wide">
+        <Card title="Workflow attempts by day" subtitle="By latest GitHub update · UTC">
+          <StackedColumns label="Workflow attempts by day" emptyText="No reported workflow attempts in this window." data={daily} series={SERIES}
+            onSelect={(point) => navigate(`/pipelines?day=${point.key}`)} />
+        </Card>
+        <Card title="Workflow results">
+          <BarList label="Workflow results" emptyText="No reported results." items={SERIES.map((s) => ({ ...s, value: data.outcomes?.[s.key] || 0 }))}
+            onSelect={(row) => navigate(`/pipelines?outcome=${row.key}`)} />
         </Card>
       </div>
       <div className="dash-row">

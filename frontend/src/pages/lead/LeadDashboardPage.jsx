@@ -54,13 +54,13 @@ export function LeadDashboardPage() {
     : undefined;
 
   const memberColumns = [
-    { key: 'name', header: 'Member', render: (m) => <span style={{ fontWeight: '600' }}>{m.name}</span> },
+    { key: 'name', header: 'Member', render: (m) => <span style={{ fontWeight: '500' }}>{m.name}</span> },
     { key: 'role', header: 'Role', render: (m) => ROLE_LABELS[m.role] || m.role },
     { key: 'email', header: 'Email', render: (m) => <span style={{ color: 'var(--text-muted)' }}>{m.email}</span> },
   ];
 
   const prColumns = [
-    { key: 'title', header: 'Pull request', render: (pr) => <span style={{ fontWeight: '600' }}>{pr.title || `PR #${pr.pr_number || pr.id}`}</span> },
+    { key: 'title', header: 'Pull request', render: (pr) => <span style={{ fontWeight: '500' }}>{pr.title || `PR #${pr.pr_number || pr.id}`}</span> },
     { key: 'author_id', header: 'Author', render: (pr) => pr.author_name || nameOf[pr.author_id] || pr.author_id || 'Unknown' },
     { key: 'risk_level', header: 'Risk', render: (pr) => <RiskBadge level={pr.risk_level || 'LOW'} score={pr.risk_score} /> },
   ];
@@ -110,26 +110,18 @@ export function LeadDashboardPage() {
         />
       </div>
 
-      <div className="dash-row">
-        <Card title="Review queue by risk" subtitle={queueNote}>
-          <SegmentedBar
-            label="Review queue by risk"
-            emptyText="The review queue is empty."
-            parts={RISK_LEVELS.map((level) => ({ label: level.label, value: riskCounts[level.key] || 0, tone: level.tone }))}
-          />
-        </Card>
-        <Card title="Pull requests by author" subtitle={queueNote}>
-          <BarList
-            label="Open pull requests"
-            emptyText="No open pull requests."
-            items={Object.entries(prsByAuthor).map(([author, count]) => ({
-              key: author,
-              label: nameOf[author] || author,
-              value: count,
-            }))}
-          />
-        </Card>
-      </div>
+      {/* The work queue comes first; the charts below explain it. */}
+      <Card
+        title="Review queue"
+        subtitle={queueNote}
+        action={
+          <Button variant="ghost" size="sm" onClick={() => navigate('/pull-requests')}>
+            All pull requests
+          </Button>
+        }
+      >
+        <Table columns={prColumns} data={reviewQueue} emptyMessage="Queue is empty." />
+      </Card>
 
       {blockers.length > 0 && (
         <Card title="Blocked work">
@@ -155,28 +147,37 @@ export function LeadDashboardPage() {
       )}
 
       <div className="dash-row">
-        <Card
-          title="Team members"
-          action={
-            <Button variant="ghost" size="sm" onClick={() => navigate('/teams')}>
-              Manage team
-            </Button>
-          }
-        >
-          <Table columns={memberColumns} data={teamMembers} emptyMessage="No team members assigned yet." />
+        <Card title="Review queue by risk" subtitle={queueNote}>
+          <SegmentedBar
+            label="Review queue by risk"
+            emptyText="The review queue is empty."
+            parts={RISK_LEVELS.map((level) => ({ label: level.label, value: riskCounts[level.key] || 0, tone: level.tone }))}
+          />
         </Card>
-
-        <Card
-          title="Review queue"
-          action={
-            <Button variant="ghost" size="sm" onClick={() => navigate('/pull-requests')}>
-              All pull requests
-            </Button>
-          }
-        >
-          <Table columns={prColumns} data={reviewQueue} emptyMessage="Queue is empty." />
+        <Card title="Pull requests by author" subtitle={queueNote}>
+          <BarList
+            label="Open pull requests"
+            emptyText="No open pull requests."
+            items={Object.entries(prsByAuthor).map(([author, count]) => ({
+              key: author,
+              label: nameOf[author] || author,
+              value: count,
+            }))}
+          />
         </Card>
       </div>
+
+
+      <Card
+        title="Team members"
+        action={
+          <Button variant="ghost" size="sm" onClick={() => navigate('/teams')}>
+            Manage team
+          </Button>
+        }
+      >
+        <Table columns={memberColumns} data={teamMembers} emptyMessage="No team members assigned yet." />
+      </Card>
     </div>
   );
 }

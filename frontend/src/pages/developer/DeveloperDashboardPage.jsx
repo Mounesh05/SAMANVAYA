@@ -66,14 +66,14 @@ export function DeveloperDashboardPage() {
   const recommendations = currPerf?.ai_evaluation?.recommendations || [];
 
   const taskColumns = [
-    { key: 'title', header: 'Task', render: (t) => <span style={{ fontWeight: '600' }}>{t.title}</span> },
+    { key: 'title', header: 'Task', render: (t) => <span style={{ fontWeight: '500' }}>{t.title}</span> },
     { key: 'priority', header: 'Priority', render: (t) => <span style={{ textTransform: 'capitalize' }}>{t.priority || '—'}</span> },
     { key: 'status', header: 'Status', render: (t) => <StatusBadge status={t.status} /> },
     { key: 'due_date', header: 'Due', render: (t) => t.due_date || '—' },
   ];
 
   const prColumns = [
-    { key: 'title', header: 'Pull request', render: (pr) => <span style={{ fontWeight: '600' }}>{pr.title || `PR #${pr.pr_number || pr.id}`}</span> },
+    { key: 'title', header: 'Pull request', render: (pr) => <span style={{ fontWeight: '500' }}>{pr.title || `PR #${pr.pr_number || pr.id}`}</span> },
     { key: 'risk_level', header: 'Risk', render: (pr) => <RiskBadge level={pr.risk_level || 'LOW'} score={pr.risk_score} /> },
     { key: 'repo', header: 'Repository', render: (pr) => pr.repo || pr.project_id || '—' },
   ];
@@ -113,6 +113,33 @@ export function DeveloperDashboardPage() {
           subtitle="In review"
           onClick={() => navigate('/pull-requests')}
         />
+      </div>
+
+      {/* The work queue comes first; the charts below explain it. */}
+      <div className="dash-row">
+        <Card
+          title="My active tasks"
+          action={<Button variant="ghost" size="sm" onClick={() => navigate('/tasks')}>View all</Button>}
+        >
+          <Table
+            columns={taskColumns}
+            data={myTasks.slice(0, 5)}
+            emptyMessage="No tasks yet."
+            onRowClick={() => navigate('/tasks')}
+          />
+        </Card>
+
+        <Card
+          title="My open pull requests"
+          action={<Button variant="ghost" size="sm" onClick={() => navigate('/pull-requests')}>View all</Button>}
+        >
+          <Table
+            columns={prColumns}
+            data={myPrs.slice(0, 5)}
+            emptyMessage="No open pull requests."
+            onRowClick={() => navigate('/pull-requests')}
+          />
+        </Card>
       </div>
 
       <div className="dash-row dash-row--wide">
@@ -166,32 +193,6 @@ export function DeveloperDashboardPage() {
           </div>
         </div>
       </Card>
-
-      <div className="dash-row">
-        <Card
-          title="My active tasks"
-          action={<Button variant="ghost" size="sm" onClick={() => navigate('/tasks')}>View all</Button>}
-        >
-          <Table
-            columns={taskColumns}
-            data={myTasks.slice(0, 5)}
-            emptyMessage="No tasks yet."
-            onRowClick={() => navigate('/tasks')}
-          />
-        </Card>
-
-        <Card
-          title="My open pull requests"
-          action={<Button variant="ghost" size="sm" onClick={() => navigate('/pull-requests')}>View all</Button>}
-        >
-          <Table
-            columns={prColumns}
-            data={myPrs.slice(0, 5)}
-            emptyMessage="No open pull requests."
-            onRowClick={() => navigate('/pull-requests')}
-          />
-        </Card>
-      </div>
     </div>
   );
 }

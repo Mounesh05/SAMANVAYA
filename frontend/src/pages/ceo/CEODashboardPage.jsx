@@ -45,6 +45,18 @@ export function CEODashboardPage() {
         { label: 'Open incidents', value: data?.active_incidents ?? 0, onClick: () => navigate('/risk') },
       ]} />
 
+      <Card
+        title="Projects needing attention"
+        subtitle="Ranked by critical risks, then open risks and incidents"
+        action={<Button variant="ghost" size="sm" onClick={() => navigate('/organization')}>All projects</Button>}
+      >
+        <ProjectTable
+          projects={watchlist}
+          onOpen={(row) => navigate(`/projects/${row.project_id}`)}
+          emptyMessage="No project has an open risk or incident."
+        />
+      </Card>
+
       <div className="dash-row dash-row--wide">
         <Card title="New risks and incidents" subtitle="Raised per day, last 30 days">
           <StackedColumns
@@ -82,17 +94,6 @@ export function CEODashboardPage() {
         </Card>
       </div>
 
-      <Card
-        title="Projects needing attention"
-        subtitle="Ranked by critical risks, then open risks and incidents"
-        action={<Button variant="ghost" size="sm" onClick={() => navigate('/organization')}>All projects</Button>}
-      >
-        <ProjectTable
-          projects={watchlist}
-          onOpen={(row) => navigate(`/projects/${row.project_id}`)}
-          emptyMessage="No project has an open risk or incident."
-        />
-      </Card>
 
       <div className="dash-links">
         <Button variant="secondary" leftIcon={<ShieldAlert size={16} />} onClick={() => navigate('/risk')}>Risk register</Button>

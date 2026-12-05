@@ -59,6 +59,7 @@ export function Modal({
         justifyContent: 'center',
         padding: '1rem',
         backgroundColor: 'rgba(17, 20, 31, 0.55)',
+        animation: 'backdrop-in 180ms ease-out',
       }}
       onClick={onClose}
     >
@@ -80,7 +81,7 @@ export function Modal({
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
-          animation: 'fadeIn var(--transition-base)',
+          animation: 'dialog-in var(--transition-base)',
         }}
         onClick={(e) => e.stopPropagation()}
       >

@@ -44,7 +44,7 @@ export function PMDashboardPage() {
   }, {});
 
   const projectColumns = [
-    { key: 'name', header: 'Project', render: (p) => <span style={{ fontWeight: '600' }}>{p.name}</span> },
+    { key: 'name', header: 'Project', render: (p) => <span style={{ fontWeight: '500' }}>{p.name}</span> },
     { key: 'team_id', header: 'Team', render: (p) => p.team_id || 'Unassigned' },
     { key: 'status', header: 'Status', render: (p) => <StatusBadge status={p.status} /> },
     { key: 'start_date', header: 'Start', render: (p) => p.start_date || '—' },

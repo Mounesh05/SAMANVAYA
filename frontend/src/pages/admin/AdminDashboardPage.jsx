@@ -33,9 +33,16 @@ export function AdminDashboardPage() {
 
   const active = employees.filter((e) => e.is_active !== false);
   const admins = active.filter((e) => e.is_admin).length;
-  const pending = pendingData?.approvals?.length || 0;
+  const pendingList = pendingData?.approvals || [];
+  const pending = pendingList.length;
   const recent = auditData?.logs || [];
   const byRole = active.reduce((counts, e) => ({ ...counts, [e.role]: (counts[e.role] || 0) + 1 }), {});
+
+  const approvalColumns = [
+    { key: 'description', header: 'Change', render: (a) => a.description },
+    { key: 'requested_by', header: 'Requested by', render: (a) => a.requested_by || a.agent_name || '—' },
+    { key: 'created_at', header: 'Requested', render: (a) => timeAgo(a.created_at) },
+  ];
 
   const activityColumns = [
     { key: 'timestamp', header: 'When', render: (l) => timeAgo(l.timestamp) },
@@ -62,6 +69,19 @@ export function AdminDashboardPage() {
         <MetricCard title="Admins" value={admins} subtitle="Active accounts with admin rights" onClick={() => navigate('/employees')} />
         <MetricCard title="Waiting for you" value={pending} subtitle="Account changes to approve" onClick={() => navigate('/approvals')} />
       </div>
+
+      {/* The work queue comes first. */}
+      <Card
+        title="Waiting for you"
+        subtitle="Account changes to approve"
+        action={
+          <Button variant="ghost" size="sm" rightIcon={<ArrowRight size={14} />} onClick={() => navigate('/approvals')}>
+            Approvals
+          </Button>
+        }
+      >
+        <Table columns={approvalColumns} data={pendingList.slice(0, 5)} emptyMessage="Nothing to approve." onRowClick={() => navigate('/approvals')} />
+      </Card>
 
       <div className="dash-row">
         <Card title="Accounts by role">

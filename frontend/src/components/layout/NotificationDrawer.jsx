@@ -47,6 +47,7 @@ export function NotificationDrawer({ isOpen, onClose }) {
         inset: 0,
         zIndex: 999,
         backgroundColor: 'rgba(17, 20, 31, 0.45)',
+        animation: 'backdrop-in 180ms ease-out',
         display: 'flex',
         justifyContent: 'flex-end',
       }}
@@ -62,7 +63,7 @@ export function NotificationDrawer({ isOpen, onClose }) {
           boxShadow: 'var(--shadow-xl)',
           display: 'flex',
           flexDirection: 'column',
-          animation: 'fadeIn 0.2s ease-out',
+          animation: 'drawer-in 260ms var(--ease-out)',
         }}
         onClick={(e) => e.stopPropagation()}
       >

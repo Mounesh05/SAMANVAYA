@@ -12,6 +12,7 @@ import { LoadingState } from '../../components/common/LoadingState';
 import { ErrorState } from '../../components/common/ErrorState';
 import { BarList, SegmentedBar } from '../../components/charts/Charts';
 import { ROLE_LABELS } from '../../utils/constants';
+import { formatDate } from '../../utils/dates';
 import '../../components/dashboard/Dashboard.css';
 import { UserPlus, ArrowRight } from 'lucide-react';
 
@@ -37,9 +38,15 @@ export function HRDashboardPage() {
   const summary = data?.summary || {};
   const employees = data?.employees || [];
   const roleDistribution = summary.role_distribution || {};
-  const pendingTransfers = Array.isArray(transfersData)
-    ? transfersData.length
-    : (transfersData?.transfers?.length || 0);
+  const transferList = Array.isArray(transfersData) ? transfersData : (transfersData?.transfers || []);
+  const pendingTransfers = transferList.length;
+  const nameOf = Object.fromEntries(employees.map((e) => [e.employee_id, e.name]));
+
+  const transferColumns = [
+    { key: 'employee_id', header: 'Employee', render: (t) => nameOf[t.employee_id] || t.employee_id },
+    { key: 'move', header: 'Move', render: (t) => `${t.current_team_id || 'No team'} → ${t.requested_team_id || '—'}` },
+    { key: 'created_at', header: 'Requested', render: (t) => formatDate(t.created_at) },
+  ];
 
   const departments = employees.reduce((counts, e) => {
     const dept = e.dept || 'No department';
@@ -51,7 +58,7 @@ export function HRDashboardPage() {
   const withoutTeam = teamRoles.length - inTeam;
 
   const employeeColumns = [
-    { key: 'name', header: 'Name', render: (e) => <span style={{ fontWeight: '600' }}>{e.name}</span> },
+    { key: 'name', header: 'Name', render: (e) => <span style={{ fontWeight: '500' }}>{e.name}</span> },
     { key: 'employee_id', header: 'Employee ID', render: (e) => <span className="font-mono" style={{ fontSize: '0.8125rem' }}>{e.employee_id}</span> },
     { key: 'role', header: 'Role', render: (e) => ROLE_LABELS[e.role] || e.role },
     { key: 'dept', header: 'Department', render: (e) => e.dept || '—' },
@@ -104,6 +111,23 @@ export function HRDashboardPage() {
           subtitle="No team assigned"
         />
       </div>
+
+      {/* The work queue comes first; the charts below explain it. */}
+      <Card
+        title="Transfers awaiting decision"
+        action={
+          <Button variant="ghost" size="sm" rightIcon={<ArrowRight size={14} />} onClick={() => navigate('/transfers')}>
+            All transfers
+          </Button>
+        }
+      >
+        <Table
+          columns={transferColumns}
+          data={transferList.slice(0, 5)}
+          emptyMessage="No transfers are waiting."
+          onRowClick={(t) => navigate(`/transfers/${t.id}`)}
+        />
+      </Card>
 
       <div className="dash-row">
         <Card title="Workforce by role">

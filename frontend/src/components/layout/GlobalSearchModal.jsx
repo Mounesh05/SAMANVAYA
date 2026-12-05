@@ -67,6 +67,7 @@ export function GlobalSearchModal({ isOpen, onClose, onOpen }) {
         justifyContent: 'center',
         paddingTop: '10vh',
         paddingInline: 16,
+        animation: 'backdrop-in 180ms ease-out',
       }}
       onClick={onClose}
     >
@@ -79,6 +80,8 @@ export function GlobalSearchModal({ isOpen, onClose, onOpen }) {
           borderRadius: 'var(--radius-xl)',
           boxShadow: 'var(--shadow-xl)',
           overflow: 'hidden',
+          transformOrigin: 'top center',
+          animation: 'dialog-in var(--transition-fast)',
         }}
         onClick={(e) => e.stopPropagation()}
       >
