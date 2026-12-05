@@ -149,6 +149,7 @@ describe('AIEvaluationPage', () => {
     expect(screen.getByText('completed', { selector: 'strong' })).toBeInTheDocument();
     expect(screen.getByText(/This result evaluates the available evidence from PR #1/)).toBeInTheDocument();
     expect(screen.getByText(/ollama \/ llama3.2/)).toBeInTheDocument();
+    expect(screen.getByText('DEMO-MOUNESH (@Mounesh05) · Mounesh05/campusconnect-demo #1')).toBeInTheDocument();
     expect(screen.getByText(/8 × 25/)).toBeInTheDocument();
     expect(screen.getAllByText('6.92 / 10').length).toBeGreaterThan(0);
     expect(screen.getByText(/assessed weight: 65 \(65% coverage\)/)).toBeInTheDocument();

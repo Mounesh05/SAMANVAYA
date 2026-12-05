@@ -1,0 +1,124 @@
+# Samanvaya RBAC
+
+Source of truth: `backend/core/permissions.py` (`ROLE_PERMISSIONS`), mirrored in `frontend/src/auth/permissions.js`.
+Checks are by **permission, never by role name**. Data scope is enforced separately in `backend/core/authorization.py`
+(organization → project membership → own/team records). The `is_admin` flag and HR designations add permissions on top of the role set.
+
+## Roles and scope
+
+| Role | Sees | Does | Never |
+|---|---|---|---|
+| DEVELOPER | Own tasks, PRs, own score | Moves own tasks (not to Done), opens bugs/incidents, syncs PRs | Marks own work Done, sees others' scores |
+| QA | Assigned projects | Test cases, defect verification, **sign-off** of others' work in Review | Signs off own task |
+| DEVOPS | Assigned projects, pipelines, deployments | Release decisions, risk config, CI analysis | People management |
+| LEAD | Team (Dev/QA/DevOps on their projects) | Sprints, assign/move tasks, AI analysis, lead feedback, PR sync | HR records, PM/HR/Lead scores |
+| PM | Projects they run | Projects, sprints, stories, acceptance, delivery risk | Repositories, CI, code quality |
+| HR | Organization people data | Employees, HR assessments, transfers | Engineering work items |
+| CEO | Organization-wide, read mostly | Evaluation policy, bulk evaluation, management approvals | Day-to-day task moves |
+| ADMIN | Accounts, teams, audit | Users, teams, assignments | Performance data, engineering work |
+
+## Separation-of-duty rules
+
+- **Four-eyes on completion:** an assignee can't move their own task to Done. QA sign-off (another person) or a Lead/PM (MOVE_TASK) completes it. A merged PR also completes it (the merge is reviewed on GitHub).
+- **Scoring 90+10:** evidence gives up to 90 points and reviewer feedback up to 10. With no delivery evidence (no completed task, merged PR or commit), the score is withheld (`status: insufficient_evidence`, grade `N/A`). Reviewers alone can't produce a score.
+- Submitted reviewer feedback can be corrected for 24 hours, then it is final.
+
+## Unassigned permissions (reserved)
+
+`MANAGE_SETTINGS`, `MANAGE_INTEGRATIONS`, `MANAGE_CANDIDATES`, `VIEW_COMPENSATION`, `VIEW_GRIEVANCES`, `VIEW_OWN_SUBMITTED_FEEDBACK` are defined but used by no route. `MANAGE_GLOBAL_RISK_CONFIG`, `MANAGE_HR_DESIGNATIONS` and `UPDATE_EMPLOYMENT_RECORDS` come only from the admin flag or an HR designation.
+
+## Matrix
+
+Generated from `ROLE_PERMISSIONS`. After changing permissions, regenerate it (run in `backend/`):
+`python -c "from core.permissions import ROLE_PERMISSIONS as R, Permission as P; [print('|',p.value,'|',' | '.join('✓' if p in R[r] else '' for r in R),'|') for p in dict.fromkeys(P)]"`
+
+| Permission | DEVELOPER | LEAD | PM | QA | DEVOPS | HR | CEO | ADMIN |
+|---|---|---|---|---|---|---|---|---|
+| VIEW_OWN_DATA | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| VIEW_TEAM_DATA |  | ✓ |  |  |  |  |  |  |
+| VIEW_PROJECT_DATA |  |  | ✓ | ✓ | ✓ |  |  |  |
+| VIEW_ORGANIZATION_DATA |  |  |  |  |  |  | ✓ |  |
+| VIEW_ALL_DATA |  |  |  |  |  |  | ✓ |  |
+| VIEW_EMPLOYEE_DIRECTORY |  |  |  |  |  | ✓ |  | ✓ |
+| VIEW_EMPLOYEE_PROFILE |  |  |  |  |  | ✓ |  |  |
+| VIEW_ORG_CHART |  |  |  |  |  | ✓ |  |  |
+| VIEW_PERFORMANCE_OUTCOMES |  |  |  |  |  | ✓ |  |  |
+| VIEW_HR_PERFORMANCE_ASSESSMENT |  |  |  |  |  | ✓ | ✓ |  |
+| CREATE_HR_PERFORMANCE_ASSESSMENT |  |  |  |  |  | ✓ |  |  |
+| SUBMIT_HR_PERFORMANCE_ASSESSMENT |  |  |  |  |  | ✓ |  |  |
+| REVIEW_HUMAN_EVALUATION_COMPLETENESS |  |  |  |  |  | ✓ | ✓ |  |
+| MANAGE_EVALUATION_POLICY |  |  |  |  |  |  | ✓ |  |
+| CREATE_EMPLOYEE |  |  |  |  |  | ✓ |  |  |
+| UPDATE_EMPLOYEE_PROFILE |  |  |  |  |  | ✓ |  |  |
+| DEACTIVATE_EMPLOYEE |  |  |  |  |  | ✓ |  |  |
+| VIEW_TRANSFER_REQUESTS |  |  |  |  |  | ✓ |  |  |
+| REVIEW_TRANSFER_REQUEST |  |  |  |  |  | ✓ |  |  |
+| UPDATE_EMPLOYMENT_RECORDS |  |  |  |  |  |  |  |  |
+| MANAGE_CANDIDATES |  |  |  |  |  |  |  |  |
+| VIEW_COMPENSATION |  |  |  |  |  |  |  |  |
+| VIEW_GRIEVANCES |  |  |  |  |  |  |  |  |
+| REQUEST_TRANSFER | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |
+| APPROVE_TRANSFER_AS_MANAGER |  | ✓ | ✓ |  |  |  | ✓ |  |
+| APPROVE_TRANSFER_AS_MANAGEMENT |  |  |  |  |  |  | ✓ |  |
+| REVIEW_TRANSFER_HR |  |  |  |  |  | ✓ |  |  |
+| EXECUTE_TRANSFER |  |  |  |  |  | ✓ |  |  |
+| REQUEST_APPROVAL |  | ✓ | ✓ |  |  |  | ✓ |  |
+| VIEW_OWN_PERFORMANCE | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |
+| VIEW_TEAM_PERFORMANCE |  | ✓ |  |  |  |  |  |  |
+| VIEW_PROJECT_PERFORMANCE |  |  | ✓ |  |  |  |  |  |
+| VIEW_ORGANIZATION_PERFORMANCE |  |  |  |  |  |  | ✓ |  |
+| VIEW_AI_EVALUATION | ✓ | ✓ | ✓ | ✓ | ✓ |  | ✓ |  |
+| TRIGGER_AI_EVALUATION |  | ✓ |  |  |  |  |  |  |
+| TRIGGER_BULK_EVALUATION |  |  |  |  |  |  | ✓ |  |
+| SUBMIT_LEAD_FEEDBACK |  | ✓ |  |  |  |  |  |  |
+| SUBMIT_PM_FEEDBACK |  |  | ✓ |  |  |  |  |  |
+| SUBMIT_QA_FEEDBACK |  |  |  | ✓ |  |  |  |  |
+| SUBMIT_DEVOPS_FEEDBACK |  |  |  |  | ✓ |  |  |  |
+| SUBMIT_HR_FEEDBACK |  |  |  |  |  | ✓ |  |  |
+| SUBMIT_CEO_FEEDBACK |  |  |  |  |  |  | ✓ |  |
+| VIEW_OWN_SUBMITTED_FEEDBACK |  |  |  |  |  |  |  |  |
+| VIEW_ROLE_FEEDBACK | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |  |
+| CREATE_PROJECT |  |  | ✓ |  |  |  |  |  |
+| CREATE_TASK | ✓ | ✓ | ✓ |  |  |  |  |  |
+| CREATE_SPRINT |  | ✓ | ✓ |  |  |  |  |  |
+| CREATE_STORY | ✓ | ✓ | ✓ |  |  |  |  |  |
+| CREATE_TEAM |  |  |  |  |  |  |  | ✓ |
+| CREATE_BUG | ✓ | ✓ |  | ✓ | ✓ |  |  |  |
+| CREATE_INCIDENT | ✓ |  |  | ✓ | ✓ |  | ✓ |  |
+| VIEW_INCIDENTS |  | ✓ | ✓ |  | ✓ |  | ✓ |  |
+| TRIAGE_INCIDENT |  | ✓ | ✓ |  | ✓ |  |  |  |
+| USE_ENGINEERING_INTELLIGENCE | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |
+| APPROVE_ENGINEERING_CONTRACTS |  | ✓ | ✓ |  |  |  |  |  |
+| MOVE_TASK |  | ✓ | ✓ |  |  |  |  |  |
+| TRANSITION_TASK | ✓ | ✓ | ✓ | ✓ | ✓ |  |  |  |
+| ACCEPT_STORY |  | ✓ | ✓ |  |  |  |  |  |
+| SIGN_OFF_WORK |  |  |  | ✓ |  |  |  |  |
+| RECORD_RELEASE_DECISION |  |  |  |  | ✓ |  |  |  |
+| MANAGE_TEST_CASES |  |  |  | ✓ |  |  |  |  |
+| VERIFY_DEFECTS |  |  |  | ✓ |  |  |  |  |
+| VIEW_DEFECTS | ✓ | ✓ | ✓ | ✓ | ✓ |  | ✓ |  |
+| VIEW_CODE_QUALITY | ✓ | ✓ |  | ✓ | ✓ |  |  |  |
+| MANAGE_TEST_AUTOMATION |  | ✓ |  | ✓ | ✓ |  |  |  |
+| MANAGE_REPOSITORY_LINK |  | ✓ |  |  | ✓ |  |  |  |
+| VIEW_PIPELINES |  | ✓ |  | ✓ | ✓ |  |  |  |
+| VIEW_DEPLOYMENTS |  | ✓ |  |  | ✓ |  |  |  |
+| ANALYZE_DEPLOYMENT_RISK |  | ✓ |  |  | ✓ |  |  |  |
+| MANAGE_RISK_CONFIG |  | ✓ | ✓ |  | ✓ |  |  |  |
+| MANAGE_GLOBAL_RISK_CONFIG |  |  |  |  |  |  |  |  |
+| CLEAR_RISK_CACHE |  |  |  |  | ✓ |  |  |  |
+| SYNC_REPOSITORY_PRS |  | ✓ |  |  |  |  |  |  |
+| ANALYZE_SPRINT_RISK |  | ✓ | ✓ |  |  |  |  |  |
+| TRIGGER_CODE_ANALYSIS |  | ✓ |  | ✓ | ✓ |  |  |  |
+| ANALYZE_CICD_LOGS | ✓ | ✓ |  | ✓ | ✓ |  |  |  |
+| ANALYZE_PR_RISK | ✓ | ✓ |  | ✓ | ✓ |  |  |  |
+| SYNC_PR | ✓ |  |  |  |  |  |  |  |
+| MANAGE_USERS |  |  |  |  |  |  |  | ✓ |
+| MANAGE_TEAMS |  |  |  |  |  |  |  | ✓ |
+| MANAGE_EMPLOYEES |  |  |  |  |  | ✓ |  | ✓ |
+| ASSIGN_TEAM_LEAD |  |  |  |  |  |  |  | ✓ |
+| ASSIGN_PROJECT |  |  |  |  |  |  |  | ✓ |
+| VIEW_AUDIT_LOGS |  |  |  |  |  | ✓ | ✓ | ✓ |
+| EXPORT_DATA |  |  | ✓ |  |  | ✓ | ✓ |  |
+| MANAGE_SETTINGS |  |  |  |  |  |  |  |  |
+| MANAGE_HR_DESIGNATIONS |  |  |  |  |  |  |  |  |
+| MANAGE_INTEGRATIONS |  |  |  |  |  |  |  |  |

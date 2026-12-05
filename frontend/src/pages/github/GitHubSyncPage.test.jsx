@@ -142,6 +142,16 @@ describe('GitHubSyncPage report compatibility', () => {
     expect(form.getByLabelText(/GitHub Username/)).toHaveValue('dev');
   });
 
+  it('refuses to save over a configuration it could not load, so mappings are never wiped', async () => {
+    githubApi.getProjectConfig.mockRejectedValue(Object.assign(new Error('Server error'), { status: 500, response: { status: 500 } }));
+    renderWithProviders(<GitHubSyncPage />);
+    const save = screen.getByRole('button', { name: 'Validate & Save Configuration' });
+    fireEvent.change(within(save.closest('form')).getByLabelText('Project ID', { exact: false }), { target: { value: 'P1' } });
+    expect(await screen.findByText(/saving is disabled to protect its developer mappings/)).toBeVisible();
+    expect(save).toBeDisabled();
+    expect(githubApi.saveProjectConfig).not.toHaveBeenCalled();
+  });
+
   it('explains when a project has no connected repository yet', async () => {
     githubApi.getProjectConfig.mockRejectedValue(Object.assign(new Error('Not found'), { response: { status: 404 } }));
     renderWithProviders(<GitHubSyncPage />);

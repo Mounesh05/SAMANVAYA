@@ -98,6 +98,7 @@ describe('Sidebar Navigation Stress & Role Matrix Suite', () => {
       {
         role: ROLES.CEO,
         expectedRoutes: [
+          '/approvals', // REQUEST_APPROVAL: follow the requests they raise
           '/ceo/dashboard',
           '/projects',
           '/employees',
@@ -134,6 +135,7 @@ describe('Sidebar Navigation Stress & Role Matrix Suite', () => {
       {
         role: ROLES.PM,
         expectedRoutes: [
+          '/approvals', // REQUEST_APPROVAL: follow the requests they raise
           '/algorithm-intelligence',
           '/pm/dashboard',
           '/projects',
@@ -170,6 +172,7 @@ describe('Sidebar Navigation Stress & Role Matrix Suite', () => {
       {
         role: ROLES.LEAD,
         expectedRoutes: [
+          '/approvals', // REQUEST_APPROVAL: follow the requests they raise
           '/algorithm-intelligence',
           '/lead/dashboard',
           '/projects',

@@ -14,6 +14,8 @@ def dashboard_db(mock_db, monkeypatch):
     monkeypatch.setattr("repositories.sprint_repository.col", lambda name: mock_db[name])
     monkeypatch.setattr("repositories.risk_repository.col", lambda name: mock_db[name])
     monkeypatch.setattr(ceo, "col", lambda name: mock_db[name])
+    from repositories.project_repository import ProjectRepository
+    monkeypatch.setattr("core.authorization._project_repo", ProjectRepository())
     return mock_db
 
 
@@ -83,7 +85,21 @@ async def test_lead_dashboard_excludes_foreign_team_records_and_secret_fields(da
          "future_sensitive_field": "secret"},
         {"employee_id": "D-B", "name": "Foreign", "is_active": True, "team_id": "T", "org_id": "B"},
     ])
-    result = await lead.lead_dashboard(user={"employee_id": "L", "name": "Lead", "org_id": "A", "team_id": "T"})
+    result = await lead.lead_dashboard(user={"employee_id": "L", "name": "Lead", "role": "LEAD", "org_id": "A", "team_id": "T"})
     assert result["summary"]["team_size"] == 1
     assert result["team_members"][0]["employee_id"] == "D-A"
     assert not {"organisation_password", "employee_password", "future_sensitive_field"}.intersection(result["team_members"][0])
+
+
+@pytest.mark.anyio
+async def test_lead_blockers_and_workload_only_count_team_project_tasks(dashboard_db):
+    await dashboard_db.projects.insert_many([{"id": "P-T", "org_id": "A", "team_id": "T"},
+                                             {"id": "P-X", "org_id": "A", "team_id": "OTHER"}])
+    await dashboard_db.users.insert_one({"employee_id": "D-A", "name": "Dev", "is_active": True, "team_id": "T", "org_id": "A"})
+    await dashboard_db.tasks.insert_many([{"id": "1", "assignee_id": "D-A", "project_id": "P-T", "status": "blocked"},
+                                          {"id": "2", "assignee_id": "D-A", "project_id": "P-X", "status": "blocked"}])
+    actor = {"employee_id": "L", "name": "Lead", "role": "LEAD", "org_id": "A", "team_id": "T"}
+    result = await lead.lead_dashboard(user=actor)
+    team = await lead.team_overview(user=actor)
+    assert [t["id"] for t in result["blockers"]] == ["1"]
+    assert team["team_members"][0]["total_tasks"] == 1

@@ -221,3 +221,22 @@ def test_pull_request_sync_applies_task_progress_with_reviews():
     source = inspect.getsource(github_sync_service.GitHubSyncService.sync_pull_request)
     assert 'apply_task_progress(project_id, github_pr, github_data.get("reviews"))' in source
     assert source.count('"task_progress": task_progress') == 2
+
+
+# ── Pushes start work ───────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status,expected", [("todo", "in_progress"), ("review", "review"), ("done", "done")])
+async def test_push_by_assignee_only_starts_todo_tasks(status, expected):
+    s = service(task(status=status))
+    with patch.object(tps, "TaskProgressService", return_value=s):
+        await tps.start_tasks_from_push(PROJECT, "feature/TSK-533075F3-model", [{"message": "wip"}], "Mallikarjuna902")
+    assert s.task_repo.docs["TSK-533075F3"]["status"] == expected
+
+
+@pytest.mark.asyncio
+async def test_push_by_someone_else_does_not_start_the_task():
+    s = service(task())
+    with patch.object(tps, "TaskProgressService", return_value=s):
+        await tps.start_tasks_from_push(PROJECT, "main-fix", [{"message": "TSK-533075F3"}], "stranger")
+    assert s.task_repo.docs["TSK-533075F3"]["status"] == "todo"

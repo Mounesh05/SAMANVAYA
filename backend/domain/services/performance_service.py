@@ -143,7 +143,11 @@ class PerformanceService:
         confidence_level, confidence_reason = self.evaluation_agent.calculate_confidence_level(data, days)
         score = credit["score"]
         previous = await self.performance_repo.get_previous_performance(request.developer_id, request.period_start)
-        change = score - previous["final_score"] if previous and previous.get("final_score") is not None else None
+        sufficient = credit["status"] == "scored"
+        comparable = sufficient and bool(previous) and previous.get("final_score") is not None and (
+            (previous.get("contribution_credit") or {}).get("methodology_version") == credit["methodology_version"])
+        # A score from an older method is not a baseline: no change or trend against it.
+        change = score - previous["final_score"] if comparable else None
         existing = await self.performance_repo.get_by_developer_and_period(request.developer_id, request.period_label)
         history = list((existing or {}).get("credit_history") or [])
         history.append({"score": score, "methodology_version": credit["methodology_version"],
@@ -155,7 +159,7 @@ class PerformanceService:
             period_label=request.period_label, ai_evaluation=ai_evaluation,
             role_evaluation=RoleEvaluation(average_score=reviewed or 0, contribution=(reviewed or 0) / 10),
             contribution_credit=credit, credit_history=history, final_score=score,
-            grade=self.evaluation_agent.determine_grade(score),
+            grade=self.evaluation_agent.determine_grade(score) if sufficient else "N/A",
             previous_score=previous.get("final_score") if previous else None, score_change=change,
             trend=None if change is None else "improving" if change > 5 else "declining" if change < -5 else "stable",
             confidence_level=confidence_level, confidence_reason=confidence_reason,

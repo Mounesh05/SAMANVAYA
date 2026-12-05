@@ -108,3 +108,16 @@ def test_ai_explanation_lists_follow_the_numbers_not_the_model():
     assert "Reliability (bugs fixed minus bugs introduced): 0 of 15 points, not measured" in prompt
     agent.llm.ainvoke = AsyncMock(side_effect=TimeoutError)
     assert asyncio.run(agent.explain_credit(credit)) is None  # Ollama down -> evidence-only credit
+
+
+def test_no_delivery_evidence_withholds_score_even_with_reviews():
+    credit = calculate_contribution_credit({"tasks": [], "pull_requests": [], "code_reviews": [], "summary": {}})
+    assert credit["evidence_sufficient"] is False
+    result = combine_evidence_and_reviews(credit, human_score=100)
+    assert result["status"] == "insufficient_evidence"
+    assert result["score"] == 0 and result["components"]["reviewer_points"] is None
+
+
+def test_some_delivery_evidence_is_scored():
+    credit = calculate_contribution_credit({"tasks": [{"status": "done"}], "summary": {}})
+    assert combine_evidence_and_reviews(credit, human_score=80)["status"] == "scored"

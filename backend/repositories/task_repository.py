@@ -23,12 +23,16 @@ class TaskRepository(BaseRepository):
         return await self.find_all({"assignee_id": assignee_id})
 
     async def find_by_assignee_and_date(self, assignee_id: str, start_date, end_date) -> list:
-        """Find tasks assigned to a developer that overlap an evaluation period."""
+        """Tasks finished in [start, end), plus still-open tasks created before the end.
+
+        Dates are stored as ISO strings, so compare strings (a datetime never matches a string in Mongo).
+        """
+        start, end = (d.isoformat() if hasattr(d, "isoformat") else d for d in (start_date, end_date))
         return await self.find_all({
             "assignee_id": assignee_id,
             "$or": [
-                {"completed_at": {"$gte": start_date, "$lte": end_date}},
-                {"completed_at": {"$exists": False}, "created_at": {"$lte": end_date}},
+                {"completed_at": {"$gte": start, "$lt": end}},
+                {"completed_at": None, "status": {"$ne": "done"}, "created_at": {"$lt": end}},
             ],
         })
 

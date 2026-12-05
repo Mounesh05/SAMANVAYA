@@ -19,7 +19,7 @@ import { LoadingState } from '../../components/common/LoadingState';
 import { ErrorState } from '../../components/common/ErrorState';
 import { Plus, KanbanSquare } from 'lucide-react';
 import { TASK_STATUS, STATUS_LABELS } from '../../utils/constants';
-import { canUpdateTask, isSignOffOnly, SIGN_OFF_TARGETS } from '../../utils/taskPermissions';
+import { canMoveTaskTo, canUpdateTask } from '../../utils/taskPermissions';
 import { PermissionGuard } from '../../auth/PermissionGuard';
 import { PERMISSIONS, hasPermission } from '../../auth/permissions';
 import { TaskDeliveryPanel } from './TaskDeliveryPanel';
@@ -351,7 +351,7 @@ export function TasksPage() {
                 ) : availableTransitions.length > 0 ? (
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
                     {availableTransitions
-                      .filter((status) => !isSignOffOnly(user, taskDetail) || SIGN_OFF_TARGETS.includes(status))
+                      .filter((status) => canMoveTaskTo(user, taskDetail, status))
                       .map((status) => (
                       <Button
                         key={status}

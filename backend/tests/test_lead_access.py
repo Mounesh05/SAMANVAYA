@@ -38,10 +38,11 @@ async def people(mock_db, monkeypatch):
     monkeypatch.setattr(database, "get_db", lambda: mock_db)
     await mock_db.projects.insert_many([dict(PROJECT_A), dict(PROJECT_B)])
     await mock_db.users.insert_many([
-        {"employee_id": "LEAD-1", "team_id": "TEAM-A", "org_id": "O1"},
-        {"employee_id": "DEV-A", "team_id": "TEAM-A", "org_id": "O1"},
-        {"employee_id": "DEV-B", "team_id": "TEAM-B", "org_id": "O1"},
-        {"employee_id": "DEV-P", "team_id": "TEAM-B", "project_ids": ["PRJ-A"], "org_id": "O1"},
+        {"employee_id": "LEAD-1", "role": "LEAD", "team_id": "TEAM-A", "org_id": "O1"},
+        {"employee_id": "DEV-A", "role": "DEVELOPER", "team_id": "TEAM-A", "org_id": "O1"},
+        {"employee_id": "DEV-B", "role": "DEVELOPER", "team_id": "TEAM-B", "org_id": "O1"},
+        {"employee_id": "DEV-P", "role": "QA", "team_id": "TEAM-B", "project_ids": ["PRJ-A"], "org_id": "O1"},
+        {"employee_id": "PM-P", "role": "PM", "team_id": "TEAM-B", "project_ids": ["PRJ-A"], "org_id": "O1"},
     ])
     from repositories.project_repository import ProjectRepository
     projects = ProjectRepository()
@@ -55,6 +56,7 @@ async def people(mock_db, monkeypatch):
     (Permission.SYNC_REPOSITORY_PRS, {"LEAD"}),  # CR-015: not PM
     (Permission.ANALYZE_SPRINT_RISK, {"LEAD", "PM"}),
     (Permission.CREATE_SPRINT, {"LEAD", "PM"}),  # Lead added (Decision 1)
+    (Permission.TRIGGER_CODE_ANALYSIS, {"LEAD", "QA", "DEVOPS"}),  # Leads run analyses on team projects
 ])
 def test_permission_holders(permission, roles):
     assert holders(permission) == roles
@@ -119,7 +121,7 @@ class TestEvaluationScope:
             await evaluation.get_latest_evaluation(user=CEO)
             # Audit EV-01: organisation-wide means the CEO's own organisation only.
             assert latest.await_args.args[0] == {"$and": [
-                {"employee_id": {"$in": ["DEV-A", "DEV-B", "DEV-P", "LEAD-1"]}}, tenant]}
+                {"employee_id": {"$in": ["DEV-A", "DEV-B", "DEV-P", "LEAD-1", "PM-P"]}}, tenant]}
 
     async def test_employee_evaluation_list_is_scoped(self, people):
         from api.routes import evaluation
@@ -207,3 +209,56 @@ async def test_lead_creates_sprints_in_team_projects_only():
         with pytest.raises(HTTPException) as error:
             await sprints.create_sprint(SprintCreate(**payload), user=LEAD)
     assert error.value.status_code == 403
+
+
+@pytest.mark.anyio
+async def test_employee_list_is_own_team_and_org_and_empty_without_team(mock_db, monkeypatch):
+    from api.routes import employees
+    monkeypatch.setattr("repositories.user_repository.col", lambda name: mock_db[name])
+    await mock_db.users.insert_many([
+        {"employee_id": "DEV-A", "name": "A", "team_id": "TEAM-A", "org_id": "O1"},
+        {"employee_id": "DEV-X", "name": "X", "team_id": "TEAM-A", "org_id": "O2"},
+        {"employee_id": "CEO-1", "name": "C", "org_id": "O1"},  # no team
+    ])
+    args = dict(role=None, dept=None, team_id=None, is_active=None, limit=100)
+    listed = await employees.list_employees(**args, user=LEAD)
+    assert [e.employee_id for e in listed] == ["DEV-A"]
+    assert await employees.list_employees(**args, user=make_user(team_id=None)) == []
+
+
+@pytest.mark.anyio
+async def test_lead_opens_profiles_of_people_they_manage_only(people, monkeypatch):
+    from api.routes import employees
+    monkeypatch.setattr("repositories.user_repository.col", lambda name: people[name])
+    assert (await employees.get_employee("DEV-A", user=LEAD)).employee_id == "DEV-A"
+    assert (await employees.get_employee("DEV-P", user=LEAD)).employee_id == "DEV-P"  # on a team project
+    with pytest.raises(HTTPException) as error:
+        await employees.get_employee("DEV-B", user=LEAD)
+    assert error.value.status_code == 403
+
+
+@pytest.mark.anyio
+async def test_employee_directory_is_org_scoped_for_every_reader(mock_db, monkeypatch):
+    from api.routes import employees
+    monkeypatch.setattr("repositories.user_repository.col", lambda name: mock_db[name])
+    await mock_db.users.insert_many([{"employee_id": "IN", "name": "In", "org_id": "O1"},
+                                     {"employee_id": "OUT", "name": "Out", "org_id": "O2"}])
+    args = dict(role=None, dept=None, team_id=None, is_active=None, limit=100)
+    for role in ("PM", "QA", "DEVOPS", "CEO"):
+        listed = await employees.list_employees(**args, user=make_user("X", role, team_id=None))
+        assert [e.employee_id for e in listed] == ["IN"], role
+
+
+@pytest.mark.anyio
+async def test_comments_on_pr_without_project_are_refused(monkeypatch):
+    from api.routes import comments
+    monkeypatch.setattr(comments.pr_repo, "find_by_id", AsyncMock(return_value={"id": "PR-1"}))
+    with pytest.raises(HTTPException) as error:
+        await comments.list_comments("pr", "PR-1", user=LEAD)
+    assert error.value.status_code == 403
+
+
+@pytest.mark.anyio
+async def test_lead_manages_engineers_not_pms_on_shared_projects(people):
+    from core.authorization import team_member_ids
+    assert await team_member_ids(LEAD) == {"LEAD-1", "DEV-A", "DEV-P"}

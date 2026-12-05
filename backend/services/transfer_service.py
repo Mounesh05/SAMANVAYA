@@ -2,7 +2,8 @@
 Transfer service - orchestrates organizational transfer workflow.
 
 Workflow types:
-1. Manager-initiated: Current manager → Receiving manager → Management → HR review
+1. Manager-initiated: (Current manager, unless they initiated) → Receiving manager → Management → HR review
+   A manager stage is skipped when that team has no lead.
 2. Employee-initiated: HR validation → Current manager → Receiving manager → Management → HR review
 3. Grievance bypass: HR validation → Receiving manager → Management → HR review (skips current manager)
 """
@@ -78,28 +79,16 @@ class TransferService:
             workflow_type = WorkflowType.EMPLOYEE_INITIATED
             initial_status = TransferStatus.PENDING_HR_VALIDATION
 
-        # Get current manager (team lead)
-        current_manager_id = None
-        current_manager_name = None
-        if employee.get("team_id"):
-            # Find team lead for current team
-            team_members = await self.user_repo.find_by_team(employee["team_id"])
-            for member in team_members:
-                if member.get("role", "").upper() == "LEAD":
-                    current_manager_id = member["employee_id"]
-                    current_manager_name = member["name"]
-                    break
-
-        # Get receiving manager (team lead of requested team)
-        receiving_manager_id = None
-        receiving_manager_name = None
-        if transfer_data.requested_team_id:
-            team_members = await self.user_repo.find_by_team(transfer_data.requested_team_id)
-            for member in team_members:
-                if member.get("role", "").upper() == "LEAD":
-                    receiving_manager_id = member["employee_id"]
-                    receiving_manager_name = member["name"]
-                    break
+        # Team leads approve for everyone on their team (developers, QA, DevOps);
+        # an employee who is themselves a lead is never their own approver.
+        current_manager_id, _ = await self._team_lead(employee.get("team_id"), employee["employee_id"])
+        receiving_manager_id, _ = await self._team_lead(transfer_data.requested_team_id, employee["employee_id"])
+        if (is_manager_initiated and current_manager_id
+                and current_manager_id != initiator.get("employee_id")):
+            # A PM/CEO (or another team's lead) moving someone still needs their own lead's release.
+            initial_status = TransferStatus.PENDING_CURRENT_MANAGER_RELEASE
+        initial_status = self._skip_vacant_stages(
+            {"current_manager_id": current_manager_id, "receiving_manager_id": receiving_manager_id}, initial_status)
 
         now = datetime.now(timezone.utc).isoformat()
         transfer_id = f"TRF-{secrets.token_hex(8).upper()}"
@@ -377,8 +366,30 @@ class TransferService:
 
         return False
 
+    async def _team_lead(self, team_id: Optional[str], exclude_id: str) -> tuple:
+        """First active LEAD of the team other than the employee; (None, None) when there is none."""
+        if not team_id:
+            return None, None
+        for member in await self.user_repo.find_by_team(team_id):
+            if member.get("role", "").upper() == "LEAD" and member.get("employee_id") != exclude_id:
+                return member["employee_id"], member.get("name")
+        return None, None
+
+    @staticmethod
+    def _skip_vacant_stages(transfer: dict, status: TransferStatus) -> TransferStatus:
+        """A manager stage with no manager (team without a lead) would block the request forever: skip it.
+        HR and management stages still apply."""
+        if status == TransferStatus.PENDING_CURRENT_MANAGER_RELEASE and not transfer.get("current_manager_id"):
+            status = TransferStatus.PENDING_RECEIVING_MANAGER_ACCEPTANCE
+        if status == TransferStatus.PENDING_RECEIVING_MANAGER_ACCEPTANCE and not transfer.get("receiving_manager_id"):
+            status = TransferStatus.PENDING_MANAGEMENT_APPROVAL
+        return status
+
     def _get_next_status(self, transfer: dict, current_status: str) -> TransferStatus:
         """Determine next status after approval."""
+        return self._skip_vacant_stages(transfer, self._next_stage(transfer, current_status))
+
+    def _next_stage(self, transfer: dict, current_status: str) -> TransferStatus:
         workflow_type = transfer["workflow_type"]
 
         if current_status == TransferStatus.PENDING_HR_VALIDATION.value:

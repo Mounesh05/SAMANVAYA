@@ -103,7 +103,8 @@ class TaskProgressService:
         })
         return user.get("employee_id") if user else None
 
-    async def apply(self, project_id: Optional[str], pr: dict, reviews: Optional[list] = None) -> list[dict[str, Any]]:
+    async def apply(self, project_id: Optional[str], pr: dict, reviews: Optional[list] = None,
+                    only_from: Optional[str] = None, source: Optional[str] = None) -> list[dict[str, Any]]:
         """Move the tasks this pull request names. Returns one entry per task:
         {task_id, from, to, steps} when moved, or {task_id, skipped} with the reason."""
         task_ids = task_ids_in(pr)
@@ -127,6 +128,9 @@ class TaskProgressService:
                 results.append({"task_id": task_id, "skipped": f"Pull request author {login or 'unknown'} is not the task's assignee"})
                 continue
             current = task.get("status") or "todo"
+            if only_from and current != only_from:
+                results.append({"task_id": task_id, "skipped": f"Task is {current}, not {only_from}"})
+                continue
             if current == "blocked":
                 results.append({"task_id": task_id, "skipped": "Task is blocked; move it manually"})
                 continue
@@ -144,8 +148,9 @@ class TaskProgressService:
                         task_id,
                         step,
                         user_id=GITHUB_ACTOR_ID,
-                        user_name=f"GitHub (PR #{number})",
-                        reason=f"Pull request #{number} is {self._describe(pr, target)}",
+                        user_name=f"GitHub ({source or f'PR #{number}'})",
+                        reason=f"Work started: {source}" if source
+                        else f"Pull request #{number} is {self._describe(pr, target)}",
                     )
                     moved_to = step
             except ValueError as error:
@@ -172,4 +177,16 @@ async def apply_task_progress(project_id: Optional[str], pr: dict, reviews: Opti
         return await TaskProgressService().apply(project_id, pr, reviews)
     except Exception:  # pragma: no cover - logged, never raised to the caller
         logger.exception("Task auto-progress failed for PR #%s", pr.get("number"))
+        return []
+
+
+async def start_tasks_from_push(project_id: Optional[str], branch: str, commits: list, login: str) -> list[dict]:
+    """A push naming a TSK-ID (branch or commit message) by the assignee starts a To Do task.
+    Only todo -> in_progress: later pushes never pull a task back out of review."""
+    pseudo_pr = {"title": " ".join(c.get("message") or "" for c in commits), "head": {"ref": branch},
+                 "draft": True, "user": {"login": login}}
+    try:
+        return await TaskProgressService().apply(project_id, pseudo_pr, only_from="todo", source=f"push to {branch}")
+    except Exception:  # pragma: no cover - logged, never raised to the webhook
+        logger.exception("Task auto-start failed for push to %s", branch)
         return []

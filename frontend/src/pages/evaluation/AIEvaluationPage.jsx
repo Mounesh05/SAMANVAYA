@@ -207,7 +207,13 @@ export function AIEvaluationPage() {
         </Card>
 
         {/* Results Card */}
-        <Card title="AI Evaluation Outcome" subtitle="Synthesized scores and actionable recommendations">
+        <Card
+          title="AI Evaluation Outcome"
+          subtitle={evalResult?.employee_id
+            // The page opens on the team's latest evaluation: always say whose PR it is.
+            ? `${evalResult.employee_id}${evalResult.github_username ? ` (@${evalResult.github_username})` : ''} · ${evalResult.repo_owner}/${evalResult.repo_name} #${evalResult.pr_number}`
+            : 'Synthesized scores and actionable recommendations'}
+        >
           {evalMutation.isPending ? (
             <LoadingState message="Analyzing commits, PRs, and running LLM evaluation..." />
           ) : evalResult ? (

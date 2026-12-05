@@ -28,3 +28,10 @@ export function isSignOffOnly(user, task) {
 export function canUpdateTask(user, task) {
   return canMoveAnyTask(user) || isAssignedEngineer(user, task) || isSignOffOnly(user, task);
 }
+
+/** Four-eyes: an assignee never marks their own task Done; QA sign-off or a Lead/PM does. */
+export function canMoveTaskTo(user, task, target) {
+  if (target === 'done' && isAssignedEngineer(user, task)) return false;
+  if (isSignOffOnly(user, task)) return SIGN_OFF_TARGETS.includes(target);
+  return canUpdateTask(user, task);
+}

@@ -45,6 +45,9 @@ class Permission(str, Enum):
     REVIEW_TRANSFER_HR = "REVIEW_TRANSFER_HR"
     EXECUTE_TRANSFER = "EXECUTE_TRANSFER"
 
+    # General approval requests (raise one and follow it on the Approvals page)
+    REQUEST_APPROVAL = "REQUEST_APPROVAL"
+
     # Performance
     VIEW_OWN_PERFORMANCE = "VIEW_OWN_PERFORMANCE"
     VIEW_TEAM_PERFORMANCE = "VIEW_TEAM_PERFORMANCE"
@@ -188,6 +191,7 @@ ROLE_PERMISSIONS: dict[OrganizationalRole, Set[Permission]] = {
         Permission.MANAGE_RISK_CONFIG,
         Permission.MANAGE_TEST_AUTOMATION,
         Permission.VIEW_CODE_QUALITY,
+        Permission.TRIGGER_CODE_ANALYSIS,  # run analyses / function discovery on team projects
         Permission.VIEW_DEFECTS,
         Permission.VIEW_INCIDENTS,
         Permission.ANALYZE_CICD_LOGS,
@@ -211,6 +215,7 @@ ROLE_PERMISSIONS: dict[OrganizationalRole, Set[Permission]] = {
         # Transfer
         Permission.REQUEST_TRANSFER,
         Permission.APPROVE_TRANSFER_AS_MANAGER,
+        Permission.REQUEST_APPROVAL,
     },
 
     # CR-015: PMs own delivery, not repositories, CI or PR syncing; the
@@ -243,6 +248,7 @@ ROLE_PERMISSIONS: dict[OrganizationalRole, Set[Permission]] = {
         # Transfer - PM can initiate and approve but NOT execute organizational transfers
         Permission.REQUEST_TRANSFER,
         Permission.APPROVE_TRANSFER_AS_MANAGER,
+        Permission.REQUEST_APPROVAL,
         # Note: EXECUTE_TRANSFER removed - PM manages projects, not permanent team membership
     },
 
@@ -376,6 +382,7 @@ ROLE_PERMISSIONS: dict[OrganizationalRole, Set[Permission]] = {
         # Transfer
         Permission.REQUEST_TRANSFER,
         Permission.APPROVE_TRANSFER_AS_MANAGER,
+        Permission.REQUEST_APPROVAL,
         Permission.APPROVE_TRANSFER_AS_MANAGEMENT,
     },
     # Platform Administrator: runs accounts, teams and the audit trail. Admin-only

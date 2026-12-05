@@ -106,20 +106,16 @@ class DeveloperDataAggregator:
             evidence["summary"]["lines_added"] = commits_data["total_lines_added"]
             evidence["summary"]["lines_deleted"] = commits_data["total_lines_deleted"]
             
-            # Pull requests
-            prs_data = await self._collect_pull_requests(
-                repo_owner, repo_name, developer_email, period_start, period_end
-            )
-            evidence["pull_requests"] = prs_data["prs"]
-            evidence["summary"]["total_prs"] = len(prs_data["prs"])
-            
-            # Code reviews given
-            reviews_data = await self._collect_code_reviews(
-                repo_owner, repo_name, developer_email, period_start, period_end
-            )
-            evidence["code_reviews"] = reviews_data["reviews"]
-            evidence["summary"]["total_reviews_given"] = len(reviews_data["reviews"])
-        
+
+        # Pull requests and reviews come from every project the person works on (overall work),
+        # attributed by author identity, not "every PR in the repo".
+        prs_data = await self._collect_pull_requests(developer_id, period_start, period_end)
+        evidence["pull_requests"] = prs_data["prs"]
+        evidence["summary"]["total_prs"] = len(prs_data["prs"])
+        reviews_data = await self._collect_code_reviews(developer_id, period_start, period_end)
+        evidence["code_reviews"] = reviews_data["reviews"]
+        evidence["summary"]["total_reviews_given"] = len(reviews_data["reviews"])
+
         # Project management data
         tasks_data = await self._collect_tasks(
             developer_id, project_id, period_start, period_end
@@ -180,7 +176,7 @@ class DeveloperDataAggregator:
                     str(commit_author.get("name", "")).lower(),
                     str(github_author.get("login", "")).lower(),
                 }
-                if author_token and author_token not in identities:
+                if not author_token or author_token not in identities:  # no identity, no attribution
                     continue
                 sha = commit["sha"]
                 
@@ -231,135 +227,74 @@ class DeveloperDataAggregator:
                 co_authors.append(line.split(":", 1)[1].strip())
         return co_authors
     
-    async def _collect_pull_requests(
-        self,
-        owner: str,
-        repo: str,
-        author_email: str,
-        start_date: datetime,
-        end_date: datetime
-    ) -> Dict[str, Any]:
-        """
-        Collect PRs with full conversations for AI to read.
-        
-        Returns PRs with:
-        - PR description
-        - All comments and review conversations
-        - Review decisions
-        - Files changed
-        """
+    @staticmethod
+    def _in_period(pr: dict, start: str, end: str) -> bool:
+        """Merged PRs count when merged; others when opened. Half-open [start, end)."""
+        when = pr.get("merged_at") or pr.get("created_at") or ""
+        return isinstance(when, str) and start <= when < end
+
+    async def _collect_pull_requests(self, developer_id: str, start_date: datetime, end_date: datetime) -> Dict[str, Any]:
+        """PRs this person authored in the period, across their projects and organisation."""
+        start, end = start_date.isoformat(), end_date.isoformat()
         try:
-            # Get PRs from database (already synced)
-            repo_id = f"{owner}/{repo}"
-            prs = await self.pr_repo.find_by_date_range(
-                repo_id, start_date, end_date
-            )
-            
-            prs_data = []
-            for pr in prs:
-                # Get PR comments and reviews from GitHub
-                pr_number = pr.get("pr_number")
-                
-                try:
-                    # Get review comments
-                    comments = await self.github_client.get_pr_comments(
-                        owner, repo, pr_number
-                    )
-                    
-                    # Get reviews
-                    reviews = await self.github_client.get_pr_reviews(
-                        owner, repo, pr_number
-                    )
-                    
-                    prs_data.append({
-                        "number": pr_number,
-                        "title": pr.get("title"),
-                        "description": pr.get("description", ""),
-                        "state": pr.get("state"),
-                        "created_at": pr.get("created_at"),
-                        "merged_at": pr.get("merged_at"),
-                        "comments": comments,
-                        "reviews": reviews,
-                        "files_changed": pr.get("files_changed_count", 0),
-                        "lines_added": pr.get("lines_added", 0),
-                        "lines_deleted": pr.get("lines_deleted", 0),
-                    })
-                except Exception:
-                    # If can't fetch details, use basic info
-                    prs_data.append({
-                        "number": pr_number,
-                        "title": pr.get("title"),
-                        "description": pr.get("description", ""),
-                        "state": pr.get("state"),
-                        "files_changed": pr.get("files_changed_count", 0),
-                    })
-            
-            return {"prs": prs_data}
-            
+            prs = await self.pr_repo.find_by_employee(developer_id)
         except Exception as e:
             print(f"Error collecting PRs: {e}")
             return {"prs": []}
-    
-    async def _collect_code_reviews(
-        self,
-        owner: str,
-        repo: str,
-        reviewer_email: str,
-        start_date: datetime,
-        end_date: datetime
-    ) -> Dict[str, Any]:
+        return {"prs": [{
+            "number": pr.get("pr_number"),
+            "repo_id": pr.get("repo_id"),
+            "title": pr.get("title"),
+            "description": pr.get("description", ""),
+            "state": pr.get("status"),
+            "created_at": pr.get("created_at"),
+            "merged_at": pr.get("merged_at"),
+            "files_changed": pr.get("files_changed_count", 0),
+            "lines_added": pr.get("lines_added", 0),
+            "lines_deleted": pr.get("lines_deleted", 0),
+        } for pr in prs if self._in_period(pr, start, end)]}
+
+    async def _collect_code_reviews(self, developer_id: str, start_date: datetime, end_date: datetime,
+                                    max_prs: int = 100) -> Dict[str, Any]:
+        """Reviews this person submitted in the period on teammates' PRs.
+
+        Matched by the person's GitHub login only: an empty or partial identity never matches anyone.
         """
-        Collect code reviews given by the developer.
-        
-        Returns reviews with:
-        - PR reviewed
-        - Review comments
-        - Approval/changes requested
-        """
+        from core.database import col
+        person = await col("users").find_one({"employee_id": developer_id}, {"_id": 0}) or {}
+        login = str(person.get("github_username") or "").strip().lower()
+        if not login:
+            return {"reviews": []}
+        start, end = start_date.isoformat(), end_date.isoformat()
+        reviews = []
         try:
-            prs = await self.pr_repo.find_by_date_range(
-                f"{owner}/{repo}", start_date, end_date
-            )
-            reviewer_tokens = {
-                reviewer_email.lower(),
-                reviewer_email.split("@", 1)[0].lower(),
-            }
-            reviews = []
-
-            for pr in prs:
-                pr_number = pr.get("pr_number")
-                if not pr_number:
-                    continue
-                try:
-                    github_reviews = await self.github_client.get_pr_reviews(
-                        owner, repo, pr_number
-                    )
-                    for review in github_reviews:
-                        author = review.get("user") or {}
-                        identities = {
-                            str(author.get("login", "")).lower(),
-                            str(author.get("name", "")).lower(),
-                            str(author.get("email", "")).lower(),
-                        }
-                        if identities.isdisjoint(reviewer_tokens):
-                            continue
-                        reviews.append({
-                            "pr_number": pr_number,
-                            "review_id": review.get("id"),
-                            "state": review.get("state"),
-                            "submitted_at": review.get("submitted_at"),
-                            "body": review.get("body", ""),
-                            "reviewer": author.get("login") or author.get("name"),
-                        })
-                except Exception as exc:
-                    print(f"Unable to collect reviews for PR {pr_number}: {exc}")
-
-            return {"reviews": reviews}
-            
+            prs = await self.pr_repo.find_for_member(person)
         except Exception as e:
             print(f"Error collecting reviews: {e}")
             return {"reviews": []}
-    
+        # Only PRs open at some point in the period can carry a review submitted in it.
+        candidates = [pr for pr in prs if "/" in str(pr.get("repo_id") or "") and pr.get("pr_number")
+                      and str(pr.get("author_login") or "").lower() != login
+                      and str(pr.get("created_at") or "") < end
+                      and (pr.get("status") == "open" or str(pr.get("merged_at") or pr.get("closed_at") or end) >= start)]
+        # shortcut: GitHub is asked about at most max_prs PRs per evaluation; store reviews at sync time if teams outgrow it.
+        for pr in candidates[:max_prs]:
+            owner, repo = pr["repo_id"].split("/", 1)
+            try:
+                github_reviews = await self.github_client.get_pr_reviews(owner, repo, pr["pr_number"])
+            except Exception as exc:
+                print(f"Unable to collect reviews for PR {pr['pr_number']}: {exc}")
+                continue
+            for review in github_reviews:
+                author = review.get("user") or {}
+                submitted = str(review.get("submitted_at") or "")
+                if str(author.get("login") or "").lower() != login or not (start <= submitted < end):
+                    continue
+                reviews.append({"pr_number": pr["pr_number"], "repo_id": pr["repo_id"], "review_id": review.get("id"),
+                                "state": review.get("state"), "submitted_at": submitted,
+                                "body": review.get("body", ""), "reviewer": author.get("login")})
+        return {"reviews": reviews}
+
     async def _collect_tasks(
         self,
         developer_id: str,

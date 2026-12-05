@@ -45,10 +45,12 @@ beforeEach(() => {
 });
 
 describe('CR-010 page access', () => {
-  it('opens for admins and employee managers only', () => {
+  it('opens for admins, employee managers and approval requesters only', () => {
     expect(canOpenPage(ADMIN, 'approvals')).toBe(true);
-    expect(canOpenPage(roleUser('HR'), 'approvals')).toBe(true);
-    for (const role of ['DEVELOPER', 'LEAD', 'PM', 'QA', 'DEVOPS', 'CEO']) {
+    for (const role of ['HR', 'LEAD', 'PM', 'CEO']) {
+      expect(canOpenPage(roleUser(role), 'approvals')).toBe(true);
+    }
+    for (const role of ['DEVELOPER', 'QA', 'DEVOPS']) {
       expect(canOpenPage(roleUser(role), 'approvals')).toBe(false);
     }
   });

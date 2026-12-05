@@ -1,5 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useAuthStore } from '../../store/useAuthStore';
+import { roleUser } from '../../tests/utils/roleUser';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { StoriesPage } from './StoriesPage';
@@ -49,5 +52,25 @@ describe('StoriesPage', () => {
       expect(storiesApi.listBySprint).toHaveBeenCalledWith('SPR-1');
     });
     expect(await screen.findByRole('option', { name: 'Sprint 1' })).toBeInTheDocument();
+  });
+
+  it('opens story details from the Details button', async () => {
+    storiesApi.listBySprint.mockResolvedValue([{ id: 'STY-1', title: 'Login page', status: 'todo', points: 5,
+      priority: 'high', assignee_id: 'DEV-1', sprint_id: 'SPR-1', description: 'Users sign in with email.' }]);
+    employeesApi.list.mockResolvedValue([{ employee_id: 'DEV-1', name: 'Dana Dev' }]);
+    useAuthStore.setState({ user: roleUser('LEAD') });
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter>
+          <StoriesPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await userEvent.setup().click(await screen.findByRole('button', { name: /Details/ }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('Login page');
+    expect(dialog).toHaveTextContent('Users sign in with email.');
+    expect(dialog).toHaveTextContent('Dana Dev');
+    expect(dialog).toHaveTextContent('Sprint 1');
   });
 });

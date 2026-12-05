@@ -301,7 +301,11 @@ async def verify_task_status_update_access(user: dict, task_id: str, new_status:
     if Permission.MOVE_TASK in permissions:
         return await verify_task_access(user, task_id, require_write=True)
     if Permission.TRANSITION_TASK in permissions:
-        if task.get("assignee_id") != employee_id and not _is_sign_off(user, task.get("status"), new_status):
+        own = task.get("assignee_id") == employee_id
+        # Four-eyes: completing work needs someone else's sign-off (QA) or a MOVE_TASK holder (Lead/PM).
+        if new_status == "done" and (own or not _is_sign_off(user, task.get("status"), new_status)):
+            raise HTTPException(status_code=403, detail="Completing a task needs sign-off from QA or your Lead")
+        if not own and not _is_sign_off(user, task.get("status"), new_status):
             raise HTTPException(
                 status_code=403,
                 detail="You can only update tasks assigned to you",
@@ -488,6 +492,9 @@ async def organization_employee_ids(user: dict) -> set[str]:
     return {row["employee_id"] for row in rows if isinstance(row.get("employee_id"), str)}
 
 
+LEAD_MANAGED_ROLES = ("DEVELOPER", "QA", "DEVOPS")
+
+
 async def team_member_ids(user: dict) -> set[str]:
     """
     CR-004: the people a Lead manages: their team, plus anyone assigned to a
@@ -507,7 +514,9 @@ async def team_member_ids(user: dict) -> set[str]:
         clauses.append({"project_ids": {"$in": project_ids}})
     ids = {own_id} if own_id else set()
     if clauses:
-        rows = await col("users").find({"$and": [{"$or": clauses}, same_organization_filter(organization)]},
+        # A Lead manages engineers (developers, QA, DevOps), not PMs, HR or other Leads on shared projects.
+        rows = await col("users").find({"$and": [{"$or": clauses}, same_organization_filter(organization),
+                                                 {"role": {"$in": list(LEAD_MANAGED_ROLES)}}]},
                                        {"_id": 0, "employee_id": 1}).to_list(5000)
         ids.update(row["employee_id"] for row in rows if row.get("employee_id"))
     return ids

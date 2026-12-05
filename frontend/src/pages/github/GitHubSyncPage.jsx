@@ -57,6 +57,13 @@ export function GitHubSyncPage() {
       setMappings(saved.length ? saved : [blankMapping]);
     }
   }, [projectConfigQuery.data]);
+  const configStatus = projectConfigQuery.error?.status ?? projectConfigQuery.error?.response?.status;
+  const configMissing = projectConfigQuery.isError && configStatus === 404;
+  // Saving replaces every mapping: never save over a configuration we have not loaded.
+  const configUnknown = projectConfigQuery.isFetching || (projectConfigQuery.isError && !configMissing);
+  useEffect(() => {
+    if (configMissing) setMappings([blankMapping]);  // a new project must not inherit another project's mappings
+  }, [configMissing, projectConfigForm.project_id]);
 
   const trimmed = mappings.map((m) => ({ employee_id: m.employee_id.trim(), github_username: m.github_username.trim(), branch: m.branch.trim() }));
   const filled = trimmed.filter((m) => Object.values(m).some(Boolean));
@@ -196,7 +203,7 @@ export function GitHubSyncPage() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (incompleteMapping || duplicateMapping || projectConfigQuery.isLoading) return;
+            if (incompleteMapping || duplicateMapping || configUnknown) return;
             projectConfigMutation.mutate({ ...projectConfigForm, developer_mappings: filled });
           }}
           style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '1rem' }}
@@ -235,7 +242,7 @@ export function GitHubSyncPage() {
             <div><Button type="button" variant="secondary" size="sm" onClick={() => setMappings([...mappings, blankMapping])}>Add developer</Button></div>
           </fieldset>
           <Button type="submit" variant="primary" isLoading={projectConfigMutation.isPending}
-            disabled={incompleteMapping || duplicateMapping || projectConfigQuery.isLoading}>
+            disabled={incompleteMapping || duplicateMapping || configUnknown}>
             Validate & Save Configuration
           </Button>
         </form>
@@ -244,9 +251,9 @@ export function GitHubSyncPage() {
         {projectConfigForm.project_id && <p role="status" style={{ fontSize: '0.875rem', color: 'var(--text-muted)' }}>
           {projectConfigQuery.isFetching ? 'Loading the saved repository configuration…'
             : projectConfigQuery.data?.project_id ? 'Saved repository configuration loaded. Dependency evidence settings are shown below.'
-              : projectConfigQuery.error?.response?.status === 404
+              : configMissing
                 ? 'No repository is connected to this project yet. Save the repository configuration to enable dependency evidence.'
-                : projectConfigQuery.isError ? `Could not load the saved configuration: ${projectConfigQuery.error?.response?.data?.detail || projectConfigQuery.error?.message}`
+                : projectConfigQuery.isError ? `Could not load the saved configuration, so saving is disabled to protect its developer mappings: ${projectConfigQuery.error?.response?.data?.detail || projectConfigQuery.error?.message}`
                   : null}
         </p>}
         {projectConfigMutation.isSuccess && (

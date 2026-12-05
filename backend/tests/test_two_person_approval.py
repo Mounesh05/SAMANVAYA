@@ -168,12 +168,37 @@ class TestGeneralRequests:
     async def test_requester_is_dropped_from_approvers_and_cannot_approve(self, org):
         from api.routes.approvals import CreateApprovalRequest, create_approval
         db, _ = org
+        await db.users.insert_one(person("LEAD-1", "LEAD"))
         request = CreateApprovalRequest(action="merge_pr", description="d", agent_name="a", context={},
                                         impact_level="low", priority="normal", approvers=["PM-1", "LEAD-1"])
-        created = await create_approval(request, {"employee_id": "PM-1", "role": "PM"})
+        created = await create_approval(request, {"employee_id": "PM-1", "role": "PM", "org_id": "ORG001"})
         assert created["approvers"] == ["LEAD-1"] and created["requested_by"] == "PM-1"
         await refused(approve(created["id"], {"employee_id": "PM-1", "role": "PM"}), 400)
         assert (await approve(created["id"], {"employee_id": "LEAD-1", "role": "LEAD"}))["success"] is True
+
+    @pytest.mark.anyio
+    async def test_approvers_must_be_employees_of_the_requesters_org(self, org):
+        from api.routes.approvals import CreateApprovalRequest, create_approval
+        db, _ = org
+        await db.users.insert_one({**person("OUT-1", "CEO"), "org_id": "ORG002"})
+        lead = {"employee_id": "LEAD-1", "role": "LEAD", "org_id": "ORG001"}
+        for approvers in (["OUT-1"], ["GHOST"], ["DEV-1", "OUT-1"]):
+            request = CreateApprovalRequest(action="merge_pr", description="d", agent_name="a", context={},
+                                            impact_level="low", priority="normal", approvers=approvers)
+            await refused(create_approval(request, lead), 422)
+        await refused(create_approval(request, {**lead, "org_id": None}), 422)  # no tenant: fail closed
+
+    @pytest.mark.anyio
+    async def test_only_request_approval_holders_create_requests(self, org):
+        from api.routes.approvals import CreateApprovalRequest, create_approval
+        db, _ = org
+        await db.users.insert_one(person("LEAD-1", "LEAD"))
+        request = CreateApprovalRequest(action="merge_pr", description="d", agent_name="a", context={},
+                                        impact_level="low", priority="normal", approvers=["DEV-1"])
+        for role in ("DEVELOPER", "QA", "DEVOPS", "HR"):
+            await refused(create_approval(request, {"employee_id": "X-1", "role": role, "org_id": "ORG001"}), 403)
+        created = await create_approval(request, {"employee_id": "LEAD-1", "role": "LEAD", "org_id": "ORG001"})
+        assert created["approvers"] == ["DEV-1"] and created["requested_by"] == "LEAD-1"
 
     @pytest.mark.anyio
     async def test_my_requests_lists_what_i_raised(self, org):

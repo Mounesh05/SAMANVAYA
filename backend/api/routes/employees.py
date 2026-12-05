@@ -14,6 +14,7 @@ from core.dependencies import get_current_user, require_admin
 from core.permissions import HR_DESIGNATIONS, Permission, get_user_permissions
 from core.security import hash_password, validate_password_strength, verify_password
 from core.audit import log_audit, AuditAction
+from core.authorization import team_member_ids
 from domain.schemas.hr_views import EmployeeHRView
 from domain.services import employee_change_service as changes
 
@@ -319,9 +320,11 @@ async def list_employees(
 
         # Authorization: LEAD can only see their own team
         if user.get("role", "").upper() == "LEAD":
+            if not user.get("team_id"):
+                return []  # a None filter would match every unassigned account
             filter_query["team_id"] = user["team_id"]
-        if _org_scoped(user):
-            filter_query.update(_hr_scope(user))
+        # Every directory reader stays inside their own organisation.
+        filter_query.update(_hr_scope(user))
 
         # Get employees
         employees = await repo.find_all(filter_query)
@@ -388,6 +391,8 @@ async def get_employee(
             Permission.VIEW_ORGANIZATION_DATA in user_permissions
             or Permission.VIEW_EMPLOYEE_DIRECTORY in user_permissions
             or Permission.MANAGE_EMPLOYEES in user_permissions
+            # Leads open the profiles of the people they manage (same org, fail closed).
+            or (Permission.VIEW_TEAM_DATA in user_permissions and employee_id in await team_member_ids(user))
         ):
             raise HTTPException(
                 status_code=403,

@@ -110,7 +110,7 @@ async def start_analysis(
     """
     Start an async code quality analysis run.
     Returns run_id immediately — poll /runs/{run_id} for results.
-    Requires TRIGGER_CODE_ANALYSIS permission (QA, DEVOPS roles by default).
+    Requires TRIGGER_CODE_ANALYSIS permission (QA, DevOps and Lead roles by default).
     """
     repository_id = body.repository_id.strip()
     changed_files = list(dict.fromkeys(path.strip() for path in body.changed_files if path.strip()))

@@ -177,6 +177,15 @@ class TestTaskSignOff:
             await self._check(make_user("DEV-2", "DEVELOPER", project_ids=["PRJ-A"]), "review", "done")
         assert error.value.status_code == 403
 
+    @pytest.mark.parametrize("role", ["DEVELOPER", "QA"])
+    async def test_assignee_cannot_complete_own_task(self, role):
+        with pytest.raises(HTTPException) as error:
+            await self._check(make_user("DEV-1", role, project_ids=["PRJ-A"]), "review", "done")
+        assert error.value.status_code == 403
+
+    async def test_assignee_can_pull_own_task_back_from_review(self):
+        assert await self._check(make_user("DEV-1", "DEVELOPER", project_ids=["PRJ-A"]), "review", "in_progress") == "PRJ-A"
+
     async def test_sign_off_is_limited_to_assigned_projects(self):
         with pytest.raises(HTTPException) as error:
             await self._check(make_user("QA-9", "QA", project_ids=["PRJ-B"]), "review", "done")

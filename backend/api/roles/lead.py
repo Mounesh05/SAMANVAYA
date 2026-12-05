@@ -10,6 +10,7 @@ from repositories.user_repository import UserRepository
 from repositories.pr_repository import PRRepository
 from repositories.task_repository import TaskRepository
 from domain.schemas.hr_views import EmployeeHRView
+from core.authorization import get_accessible_project_ids
 
 router = APIRouter()
 
@@ -24,6 +25,11 @@ def _team_member_view(member: dict) -> dict:
     # leads legitimately need. Credentials and unknown nested fields never leave.
     return {**EmployeeHRView.from_employee(member).model_dump(mode="json"),
             "github_username": member.get("github_username")}
+
+
+async def _team_tasks(task_repo: TaskRepository, projects: list[str], member_id: str) -> list[dict]:
+    # Only tasks on projects the Lead can reach: a member may also work on other teams' projects.
+    return await task_repo.find_all({"assignee_id": member_id, "project_id": {"$in": projects}})
 
 
 async def _team_pull_requests(user: dict) -> list[dict]:
@@ -65,8 +71,9 @@ async def lead_dashboard(user: dict = Depends(require_roles("LEAD"))):
     
     # Blocked items
     all_tasks = []
+    projects = await get_accessible_project_ids(user)
     for member in team_members:
-        member_tasks = await task_repo.find_by_assignee(member["employee_id"])
+        member_tasks = await _team_tasks(task_repo, projects, member["employee_id"])
         all_tasks.extend(member_tasks)
     
     blocked_tasks = [t for t in all_tasks if t.get("status") == "blocked"]
@@ -104,8 +111,9 @@ async def team_overview(user: dict = Depends(require_roles("LEAD"))):
     
     # Calculate workload for each member
     team_workload = []
+    projects = await get_accessible_project_ids(user)
     for member in team_members:
-        tasks = await task_repo.find_by_assignee(member["employee_id"])
+        tasks = await _team_tasks(task_repo, projects, member["employee_id"])
         workload = {
             "employee_id": member["employee_id"],
             "name": member["name"],

@@ -688,3 +688,51 @@ class TestAuthorizationChecks:
                 sample_employee,
                 "Trying to approve"
             )
+
+
+class TestLeadIsApproverForTheirTeam:
+    """The team lead releases/accepts every member (developer, QA, DevOps); a missing lead never blocks."""
+
+    @staticmethod
+    def _teams(mapping):
+        async def find(team_id):
+            return mapping.get(team_id, [])
+        return find
+
+    async def _create(self, service, employee, initiator, teams):
+        with patch.object(UserRepository, 'find_by_team', side_effect=self._teams(teams)):
+            data = TransferCreate(employee_id=employee["employee_id"], requested_team_id="TEAM-B",
+                                  reason="career_growth", justification="Moving to the platform team")
+            return await service.create_transfer(data, initiator)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("role", ["DEVELOPER", "QA", "DEVOPS"])
+    async def test_pm_initiated_transfer_needs_current_lead_release(
+            self, role, transfer_service, mock_user_repo, mock_transfer_repo,
+            sample_employee, sample_lead, sample_receiving_lead, sample_pm):
+        employee = {**sample_employee, "role": role}
+        mock_user_repo.return_value = employee
+        mock_transfer_repo['find_active'].return_value = []
+        created = await self._create(transfer_service, employee, sample_pm,
+                                     {"TEAM-A": [sample_lead, employee], "TEAM-B": [sample_receiving_lead]})
+        assert created.status == TransferStatus.PENDING_CURRENT_MANAGER_RELEASE
+        assert created.current_manager_id == "LEAD001"
+
+    @pytest.mark.asyncio
+    async def test_team_without_lead_skips_manager_stages(
+            self, transfer_service, mock_user_repo, mock_transfer_repo, sample_employee, sample_pm):
+        mock_user_repo.return_value = sample_employee
+        mock_transfer_repo['find_active'].return_value = []
+        created = await self._create(transfer_service, sample_employee, sample_pm, {"TEAM-A": [sample_employee]})
+        assert created.current_manager_id is None and created.receiving_manager_id is None
+        assert created.status == TransferStatus.PENDING_MANAGEMENT_APPROVAL
+
+    @pytest.mark.asyncio
+    async def test_lead_being_moved_is_not_their_own_approver(
+            self, transfer_service, mock_user_repo, mock_transfer_repo, sample_lead, sample_receiving_lead, sample_pm):
+        mock_user_repo.return_value = sample_lead
+        mock_transfer_repo['find_active'].return_value = []
+        created = await self._create(transfer_service, sample_lead, sample_pm,
+                                     {"TEAM-A": [sample_lead], "TEAM-B": [sample_receiving_lead]})
+        assert created.current_manager_id is None
+        assert created.status == TransferStatus.PENDING_RECEIVING_MANAGER_ACCEPTANCE

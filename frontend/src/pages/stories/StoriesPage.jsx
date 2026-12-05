@@ -43,6 +43,7 @@ export function StoriesPage() {
   const [selectedProjectId, setSelectedProjectId] = useState('');
   const [selectedSprintId, setSelectedSprintId] = useState('');
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [detailStory, setDetailStory] = useState(null);
   const [formData, setFormData] = useState({
     title: '',
     description: '',
@@ -199,7 +200,7 @@ export function StoriesPage() {
               Accept
             </Button>
           )}
-          <Button variant="secondary" size="sm">
+          <Button variant="secondary" size="sm" onClick={() => setDetailStory(story)}>
             Details <ArrowRight size={14} />
           </Button>
         </div>
@@ -351,6 +352,33 @@ export function StoriesPage() {
             />
           </div>
         </form>
+      </Modal>
+
+      {/* Story Details Modal */}
+      <Modal
+        isOpen={Boolean(detailStory)}
+        onClose={() => setDetailStory(null)}
+        title={detailStory?.title || 'Story'}
+        subtitle={detailStory?.id}
+      >
+        {detailStory && (
+          <dl style={{ display: 'grid', gridTemplateColumns: 'max-content 1fr', gap: '0.5rem 1rem', margin: 0 }}>
+            <dt>Status</dt><dd style={{ margin: 0 }}><StatusBadge status={detailStory.status} /></dd>
+            <dt>Points</dt><dd style={{ margin: 0 }}>{detailStory.points ?? '—'}</dd>
+            <dt>Priority</dt><dd style={{ margin: 0, textTransform: 'capitalize' }}>{detailStory.priority || '—'}</dd>
+            <dt>Assignee</dt>
+            <dd style={{ margin: 0 }}>
+              {employees.find((e) => e.employee_id === detailStory.assignee_id)?.name || detailStory.assignee_id || 'Unassigned'}
+            </dd>
+            <dt>Sprint</dt>
+            <dd style={{ margin: 0 }}>
+              {sprints.find((sp) => sp.id === detailStory.sprint_id)?.name || detailStory.sprint_id || '—'}
+            </dd>
+            {detailStory.proposed_by && (<><dt>Proposed by</dt><dd style={{ margin: 0 }}>{detailStory.proposed_by}</dd></>)}
+            <dt>Description</dt>
+            <dd style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{detailStory.description || 'No description.'}</dd>
+          </dl>
+        )}
       </Modal>
     </div>
   );

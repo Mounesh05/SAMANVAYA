@@ -105,6 +105,8 @@ class WorkflowService:
         now = datetime.now(timezone.utc).isoformat()
         transition_id = f"TR-{uuid.uuid4().hex.upper()}"
         state = {"status": new_status, "blocked_since": now if new_status == "blocked" else None,
+                 # Delivery credit is counted in the period a task was finished; reopening clears it.
+                 "completed_at": now if new_status == "done" else None,
                  "last_transition_id": transition_id}
         try:
             changed = await self.task_repo.update({

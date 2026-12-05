@@ -27,7 +27,7 @@ import { LoadingState } from '../../components/common/LoadingState';
 import { ErrorState } from '../../components/common/ErrorState';
 import { GripVertical, AlertCircle, User } from 'lucide-react';
 import { useSessionScope } from '../../store/useSessionScope';
-import { canUpdateTask, isSignOffOnly, SIGN_OFF_TARGETS } from '../../utils/taskPermissions';
+import { canMoveTaskTo, canUpdateTask, isSignOffOnly } from '../../utils/taskPermissions';
 
 // Sortable Task Card Component
 function SortableCard({ item, onClick, canDrag }) {
@@ -246,12 +246,11 @@ export function BoardPage() {
       }
     }
 
-    if (
-      targetStatus
-      && isSignOffOnly(user, active.data.current?.item)
-      && !SIGN_OFF_TARGETS.includes(targetStatus)
-    ) {
-      setErrorMessage('QA sign-off can only pass a task (Done) or fail it (In Progress).');
+    const dragged = active.data.current?.item;
+    if (targetStatus && targetStatus !== dragged?.status && !canMoveTaskTo(user, dragged, targetStatus)) {
+      setErrorMessage(isSignOffOnly(user, dragged)
+        ? 'QA sign-off can only pass a task (Done) or fail it (In Progress).'
+        : 'Moving your own task to Done needs sign-off from QA or your Lead.');
       return;
     }
 

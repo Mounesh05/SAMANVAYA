@@ -112,6 +112,8 @@ def calculate_contribution_credit(evidence: Dict[str, Any]) -> Dict[str, Any]:
             "commits": int(summary.get("total_commits", 0) or 0),
         },
         "missing_evidence": missing_evidence,
+        # Gate: no completed task, merged PR or commit means there is nothing to judge.
+        "evidence_sufficient": bool(completed_tasks or merged_prs or commit_count),
         "evidence_availability": {
             "bug_tracking": bool(bugs.get("bug_tracking_available", False)),
         },
@@ -166,7 +168,9 @@ def combine_hybrid_credit(
 
 EVIDENCE_POINTS = 90.0
 REVIEWER_POINTS = 10.0
-SPLIT_METHODOLOGY_VERSION = "contribution-v3-evidence90-reviewer10"
+# v4: same 90/10 formula, but PRs/reviews/tasks are now attributed to the person and period
+# (v3 scores counted no PRs and no tasks); never compare scores across versions.
+SPLIT_METHODOLOGY_VERSION = "contribution-v4-evidence90-reviewer10"
 
 
 def combine_evidence_and_reviews(objective_credit: Dict[str, Any], human_score: float | None = None) -> Dict[str, Any]:
@@ -174,10 +178,12 @@ def combine_evidence_and_reviews(objective_credit: Dict[str, Any], human_score: 
 
     With no submitted reviews the reviewer part is pending and adds nothing; it is never
     estimated and the evidence part is never scaled up to fill the gap. The AI adds no points.
+    Without sufficient evidence no score is given: reviewers alone cannot produce one.
     """
+    sufficient = objective_credit.get("evidence_sufficient", True)  # records stored before the gate count as sufficient
     objective_score = max(0.0, min(100.0, float(objective_credit.get("score", 0))))
     evidence_points = round(objective_score / 100.0 * EVIDENCE_POINTS, 2)
-    reviewed = human_score is not None
+    reviewed = human_score is not None and sufficient
     human = max(0.0, min(100.0, float(human_score))) if reviewed else None
     reviewer_points = round(human / 100.0 * REVIEWER_POINTS, 2) if reviewed else None
 
@@ -192,6 +198,7 @@ def combine_evidence_and_reviews(objective_credit: Dict[str, Any], human_score: 
     result.update({
         "methodology_version": SPLIT_METHODOLOGY_VERSION,
         "score": round(evidence_points + (reviewer_points or 0.0), 2),
+        "status": "scored" if sufficient else "insufficient_evidence",
         "components": components,
         "is_advisory_only": True,
     })

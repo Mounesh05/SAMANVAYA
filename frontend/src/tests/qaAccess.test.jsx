@@ -8,7 +8,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { canOpenPage, showInMenu } from '../routes/access';
-import { canUpdateTask, isSignOffOnly } from '../utils/taskPermissions';
+import { canMoveTaskTo, canUpdateTask, isSignOffOnly } from '../utils/taskPermissions';
 import { useAuthStore } from '../store/useAuthStore';
 import { StoriesPage } from '../pages/stories/StoriesPage';
 import { PullRequestsPage } from '../pages/pull-requests/PullRequestsPage';
@@ -76,6 +76,14 @@ describe('CR-002 sign-off rule (tasks and board)', () => {
     expect(canUpdateTask(QA, inReview)).toBe(true);
     expect(isSignOffOnly(QA, inReview)).toBe(true);
     expect(canUpdateTask(QA, { ...inReview, status: 'in_progress' })).toBe(false);
+  });
+
+  it('never lets an assignee mark their own task Done', () => {
+    const dev = roleUser('DEVELOPER', { employee_id: 'DEV-1' });
+    expect(canMoveTaskTo(dev, inReview, 'done')).toBe(false);
+    expect(canMoveTaskTo(dev, inReview, 'in_progress')).toBe(true);
+    expect(canMoveTaskTo(QA, inReview, 'done')).toBe(true);
+    expect(canMoveTaskTo(roleUser('LEAD'), inReview, 'done')).toBe(true);
   });
 
   it('does not give developers sign-off on other people\'s work', () => {

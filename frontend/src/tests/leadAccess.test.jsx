@@ -59,6 +59,13 @@ describe('CR-004 Lead pages', () => {
     expect(canOpenPage(LEAD, 'reports')).toBe(false);
   });
 
+  it('lets Leads, PMs and the CEO follow their approval requests, not Developers', () => {
+    expect(showInMenu(LEAD, 'approvals')).toBe(true);
+    expect(canOpenPage(roleUser('PM'), 'approvals')).toBe(true);
+    expect(canOpenPage(roleUser('CEO'), 'approvals')).toBe(true);
+    expect(canOpenPage(roleUser('DEVELOPER'), 'approvals')).toBe(false);
+  });
+
   it('lets Leads create sprints and use the converted Lead permissions', () => {
     expect(hasPermission(LEAD, PERMISSIONS.CREATE_SPRINT)).toBe(true);
     expect(hasPermission(LEAD, PERMISSIONS.SYNC_REPOSITORY_PRS)).toBe(true);

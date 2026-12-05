@@ -100,7 +100,8 @@ async def apply_to_record(org_id, employee_id, period):
         "reason": "reviewer_feedback"}]
     await col("developer_performances").update_one({"_id": record["_id"]}, {"$set": {
         "contribution_credit": updated, "final_score": updated["score"], "credit_history": history,
-        "grade": PerformanceEvaluationAgent.determine_grade(updated["score"]),
+        "grade": PerformanceEvaluationAgent.determine_grade(updated["score"])
+        if updated["status"] == "scored" else "N/A",
         "role_evaluation.average_score": score or 0, "role_evaluation.contribution": (score or 0) / 10,
         "human_review_count": count, "updated_at": datetime.now(timezone.utc)}})
 

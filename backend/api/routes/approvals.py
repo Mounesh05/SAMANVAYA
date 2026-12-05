@@ -11,6 +11,7 @@ from typing import Optional, List
 from domain.services.hitl_workflow_service import hitl_service, ApprovalPriority
 from core.dependencies import get_current_user, require_admin
 from core.authorization import has_org_access
+from core.permissions import Permission, get_user_permissions
 from core.audit import AuditAction, log_audit
 from domain.services import employee_change_service as changes
 from domain.services import pr_report_release_attachment as attachments
@@ -80,14 +81,18 @@ async def create_approval(
     request: CreateApprovalRequest,
     current_user: dict = Depends(get_current_user),
 ):
-    """Create new approval request. Only PM/LEAD/CEO can create approval requests."""
-    # Authorization: only PM/LEAD/CEO can request approvals
-    user_role = current_user.get('role', '').upper()
-    if user_role not in ('PM', 'LEAD', 'CEO') and not has_org_access(current_user):
-        raise HTTPException(
-            status_code=403,
-            detail="Only PM, LEAD, or CEO can create approval requests"
-        )
+    """Create a new approval request. Needs REQUEST_APPROVAL (PM, Lead, CEO)."""
+    permissions = get_user_permissions(current_user.get("role", "").upper(), current_user.get("is_admin", False),
+                                       current_user.get("designation"))
+    if Permission.REQUEST_APPROVAL not in permissions:
+        raise HTTPException(status_code=403, detail="You do not have permission to create approval requests")
+
+    # Approvers must be real people in the requester's organisation (fail closed without one).
+    approvers = set(request.approvers) - {current_user["employee_id"]}
+    found = await UserRepository().find_all({"employee_id": {"$in": list(approvers)},
+                                             "org_id": current_user.get("org_id") or "__none__"})
+    if {u["employee_id"] for u in found} != approvers:
+        raise HTTPException(status_code=422, detail="Approvers must be employees of your organisation")
 
     try:
         approval = await hitl_service.request_approval(

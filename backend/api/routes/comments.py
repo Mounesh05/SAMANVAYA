@@ -40,9 +40,9 @@ async def add_comment(
         pr = await pr_repo.find_by_id(body.parent_id)
         if not pr:
             raise HTTPException(status_code=404, detail="PR not found")
-        project_id = pr.get("project_id")
-        if project_id:
-            await verify_project_access(user, project_id)
+        if not pr.get("project_id"):  # same rule as the activity feed: no project, no access
+            raise HTTPException(status_code=403, detail="Cannot access PR without project association")
+        await verify_project_access(user, pr["project_id"])
     else:
         raise HTTPException(
             status_code=400,
@@ -104,9 +104,9 @@ async def list_comments(
         pr = await pr_repo.find_by_id(parent_id)
         if not pr:
             raise HTTPException(status_code=404, detail="PR not found")
-        project_id = pr.get("project_id")
-        if project_id:
-            await verify_project_access(user, project_id)
+        if not pr.get("project_id"):  # same rule as the activity feed: no project, no access
+            raise HTTPException(status_code=403, detail="Cannot access PR without project association")
+        await verify_project_access(user, pr["project_id"])
     
     return await comment_repo.find_by_parent(parent_type, parent_id)
 
@@ -140,9 +140,9 @@ async def edit_comment(
         pr = await pr_repo.find_by_id(comment["parent_id"])
         if not pr:
             raise HTTPException(status_code=404, detail="PR not found")
-        project_id = pr.get("project_id")
-        if project_id:
-            await verify_project_access(user, project_id)
+        if not pr.get("project_id"):  # same rule as the activity feed: no project, no access
+            raise HTTPException(status_code=403, detail="Cannot access PR without project association")
+        await verify_project_access(user, pr["project_id"])
 
     now = datetime.now(timezone.utc).isoformat()
     await comment_repo.update(
@@ -180,8 +180,8 @@ async def delete_comment(
         pr = await pr_repo.find_by_id(comment["parent_id"])
         if not pr:
             raise HTTPException(status_code=404, detail="PR not found")
-        project_id = pr.get("project_id")
-        if project_id:
-            await verify_project_access(user, project_id)
+        if not pr.get("project_id"):  # same rule as the activity feed: no project, no access
+            raise HTTPException(status_code=403, detail="Cannot access PR without project association")
+        await verify_project_access(user, pr["project_id"])
 
     await comment_repo.delete({"id": comment_id})

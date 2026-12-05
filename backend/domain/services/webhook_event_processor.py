@@ -28,7 +28,7 @@ from repositories.project_repository import ProjectRepository
 from repositories.user_repository import UserRepository
 from domain.services.github_sync_service import GitHubSyncService
 from domain.services.ai_evidence_service import _repository
-from domain.services.task_progress_service import apply_task_progress
+from domain.services.task_progress_service import apply_task_progress, start_tasks_from_push
 from domain.services.production_evidence import scoped_production_status
 from domain.services.enhanced_notification_service import EnhancedNotificationService as NotificationService
 from domain.services.traceability_service import TraceabilityService
@@ -557,6 +557,10 @@ class WebhookEventProcessor:
                     link=f"/activity/{event.repository}"
                 )
                 notifications_sent.append(notification_id["id"])
+        elif event.project_id and commits:
+            login = (payload.get("sender") or {}).get("login") or pusher
+            if any("to" in r for r in await start_tasks_from_push(event.project_id, branch, commits, login)):
+                triggers_executed.append("task_progress")
         
         return {
             "triggers_executed": triggers_executed,
