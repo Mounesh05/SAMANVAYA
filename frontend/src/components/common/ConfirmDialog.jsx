@@ -43,7 +43,7 @@ export function ConfirmDialog({
               width: '40px',
               height: '40px',
               borderRadius: '50%',
-              backgroundColor: 'rgba(239, 68, 68, 0.15)',
+              backgroundColor: 'var(--danger-light)',
               color: 'var(--danger)',
               display: 'flex',
               alignItems: 'center',

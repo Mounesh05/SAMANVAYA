@@ -1,13 +1,14 @@
 import React from 'react';
+import { LogoMark } from './LogoMark';
 
 export class ErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
-    this.state = { hasError: false, error: null };
+    this.state = { hasError: false, error: null, at: null };
   }
 
   static getDerivedStateFromError(error) {
-    return { hasError: true, error };
+    return { hasError: true, error, at: new Date() };
   }
 
   componentDidCatch(error, errorInfo) {
@@ -15,41 +16,27 @@ export class ErrorBoundary extends React.Component {
   }
 
   render() {
-    if (this.state.hasError) {
-      return (
-        <div style={{
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          minHeight: '100vh',
-          padding: '2rem',
-          textAlign: 'center',
-          background: 'var(--bg-primary)',
-          color: 'var(--text-primary)',
-        }}>
-          <h1 style={{ fontSize: '1.5rem', marginBottom: '1rem' }}>Something went wrong</h1>
-          <p style={{ color: 'var(--text-muted)', marginBottom: '1.5rem' }}>
-            An unexpected error occurred. Please try refreshing the page.
-          </p>
-          <button
-            onClick={() => window.location.reload()}
-            style={{
-              padding: '0.5rem 1.5rem',
-              borderRadius: 'var(--radius-md)',
-              background: 'var(--primary)',
-              color: 'white',
-              border: 'none',
-              cursor: 'pointer',
-              fontWeight: '600',
-            }}
-          >
-            Refresh Page
-          </button>
-        </div>
-      );
-    }
+    if (!this.state.hasError) return this.props.children;
 
-    return this.props.children;
+    const time = this.state.at?.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return (
+      <main className="crash-page">
+        <div className="crash-card" role="alert">
+          <span className="crash-mark"><LogoMark size={22} /></span>
+          <h1>This page stopped working</h1>
+          <p>
+            Something in the app failed while showing this page. Anything you already saved is safe on the server;
+            unsaved changes on this page may be lost.
+          </p>
+          <div className="crash-actions">
+            <button type="button" className="button btn-primary crash-btn" onClick={() => window.location.reload()}>
+              Reload page
+            </button>
+            <a className="crash-link" href="/">Go to my dashboard</a>
+          </div>
+          <p className="crash-meta">If it keeps happening, tell your administrator it happened at {time}.</p>
+        </div>
+      </main>
+    );
   }
 }

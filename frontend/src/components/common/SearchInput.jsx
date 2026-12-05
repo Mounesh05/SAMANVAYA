@@ -39,7 +39,7 @@ export function SearchInput({
         placeholder={placeholder}
         style={{
           width: '100%',
-          minHeight: 36,
+          minHeight: 40,
           padding: '8px 32px 8px 36px',
           fontSize: '0.8125rem',
           backgroundColor: 'var(--bg-input)',

@@ -61,7 +61,7 @@ export function GlobalSearchModal({ isOpen, onClose, onOpen }) {
         position: 'fixed',
         inset: 0,
         zIndex: 999,
-        backgroundColor: 'rgba(0, 0, 0, 0.7)',
+        backgroundColor: 'rgba(17, 20, 31, 0.55)',
         display: 'flex',
         alignItems: 'flex-start',
         justifyContent: 'center',

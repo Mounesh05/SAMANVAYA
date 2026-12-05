@@ -1,6 +1,6 @@
 import React from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Card } from '../../components/common/Card';
+import { AIAdvisory } from '../../components/common/AIAdvisory';
 import { Button } from '../../components/common/Button';
 import { PermissionGuard } from '../../auth/PermissionGuard';
 import { PERMISSIONS } from '../../auth/permissions';
@@ -157,7 +157,12 @@ export function AIInterpretation({ ai, runId, attempts, dependencyProvenance }) 
   const legacyPoints = [...(ai.critical_issues || []), ...(ai.recommendations || [])];
   const canRetry = ['failed', 'unavailable'].includes(ai.status) && runId && (attempts || 1) < 3;
   return (
-    <Card title="AI interpretation" style={{ marginBottom: 24 }}>
+    <AIAdvisory
+      title="AI interpretation"
+      state={completed ? 'ready' : 'unavailable'}
+      grounding={completed && advisory ? facts.length + dependencyEvidence.length : undefined}
+      style={{ marginBottom: 24 }}
+    >
       <p style={{ marginTop: 0, color: 'var(--text-muted)', fontSize: '0.8125rem' }}>
         Advisory only. Scores and findings are measured by the analysis tools and are not changed by AI.
       </p>
@@ -209,7 +214,7 @@ export function AIInterpretation({ ai, runId, attempts, dependencyProvenance }) 
         {facts.map((fact, index) => <p key={index}>{fact}</p>)}
         {dependencyEvidence.length > 0 && <DependencyDetails items={dependencyEvidence} provenance={dependencyProvenance} />}
       </details>}
-    </Card>
+    </AIAdvisory>
   );
 }
 

@@ -1,0 +1,151 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-05T00:00:00Z",
+  "title": "Design System: Samanvaya",
+  "extensions": {
+    "colorMeta": {
+      "action": { "role": "primary", "displayName": "Loom Indigo", "canonical": "#3349b8", "tonalRamp": ["#161d45", "#1f2a5c", "#26389a", "#3349b8", "#4a60d0", "#7a8ce8", "#a3b0f2", "#c2cbf7"] },
+      "indigo-800": { "role": "primary", "displayName": "Rail Indigo", "canonical": "#1f2a5c", "tonalRamp": ["#161d45", "#1f2a5c", "#26389a", "#3349b8", "#4a60d0", "#7a8ce8", "#a3b0f2", "#c2cbf7"] },
+      "madder": { "role": "secondary", "displayName": "Madder", "canonical": "#b23a2e", "tonalRamp": ["#6e231c", "#8a2620", "#a8322a", "#b23a2e", "#c46a2b", "#e0746a", "#ef8f84", "#f6c4be"] },
+      "turmeric": { "role": "secondary", "displayName": "Turmeric", "canonical": "#d39b17", "tonalRamp": ["#5a4206", "#82600a", "#a87b10", "#d39b17", "#ddb04a", "#e8b84b", "#f0cf7f", "#f7e6b8"] },
+      "mehndi": { "role": "secondary", "displayName": "Mehndi", "canonical": "#4f7a3a", "tonalRamp": ["#2a4220", "#3f6a2e", "#4f7a3a", "#78b05e", "#93c47a", "#b0d49d", "#cde5c0", "#e6f2de"] },
+      "cotton-ground": { "role": "neutral", "displayName": "Cotton Ground", "canonical": "#eef0ec", "tonalRamp": ["#161a26", "#464c61", "#5c6276", "#868c9c", "#cbd0c7", "#dfe2db", "#e5e8e1", "#f7f8f5"] },
+      "night-ground": { "role": "neutral", "displayName": "Night Indigo Ground", "canonical": "#11141f", "tonalRamp": ["#10131d", "#11141f", "#161a28", "#171b2a", "#1f2436", "#222840", "#6f7798", "#969cb3"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Sign-in pitch only; condensed to 86% width." },
+      "kpi": { "displayName": "KPI figure", "purpose": "Metric card values; condensed to 82% width, tabular numerals." },
+      "headline": { "displayName": "Headline", "purpose": "h1/h2 page titles, condensed to 86% width." },
+      "title": { "displayName": "Title", "purpose": "Card, state and advisory titles at normal width." },
+      "body": { "displayName": "Body", "purpose": "Default running text at normal width." },
+      "label": { "displayName": "Label", "purpose": "Table headers, badges and meta lines." },
+      "mono": { "displayName": "Mono", "purpose": "Citations, IDs and code." }
+    },
+    "shadows": [
+      { "name": "shadow-sm", "value": "0 1px 2px rgba(22, 26, 38, 0.06)", "purpose": "Minimal lift." },
+      { "name": "shadow-md", "value": "0 4px 12px -2px rgba(22, 26, 38, 0.1)", "purpose": "Crash card." },
+      { "name": "shadow-lg", "value": "0 12px 28px -6px rgba(22, 26, 38, 0.16)", "purpose": "Toasts and popovers." },
+      { "name": "shadow-xl", "value": "0 24px 48px -12px rgba(22, 26, 38, 0.24)", "purpose": "Modals." }
+    ],
+    "motion": [
+      { "name": "ease-out", "value": "cubic-bezier(0.23, 1, 0.32, 1)", "purpose": "All state transitions." },
+      { "name": "transition-fast", "value": "140ms var(--ease-out)", "purpose": "Hover, colour and background changes." },
+      { "name": "transition-base", "value": "220ms var(--ease-out)", "purpose": "Rail collapse and larger moves." },
+      { "name": "toast-in", "value": "260ms var(--ease-out)", "purpose": "Toast entrance." },
+      { "name": "thread-draw", "value": "1.6s var(--ease-out) infinite", "purpose": "Loading thread draws across with a travelling knot." }
+    ],
+    "breakpoints": []
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The only place the saturated indigo action colour appears on a form of control.",
+      "html": "<button class=\"ds-btn-primary\">Save changes</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 8px 16px; border: 1px solid transparent; border-radius: 6px; background: #3349b8; color: #fff; font-size: 0.875rem; font-weight: 500; cursor: pointer; transition: background-color 140ms cubic-bezier(0.23,1,0.32,1); } .ds-btn-primary:hover { background: #26389a; } .ds-btn-primary:active { transform: scale(0.97); } .ds-btn-primary:focus-visible { outline: 2px solid #3349b8; outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Neutral action beside a primary.",
+      "html": "<button class=\"ds-btn-secondary\">Cancel</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; min-height: 36px; padding: 8px 16px; border: 1px solid #cbd0c7; border-radius: 6px; background: #fff; color: #161a26; font-size: 0.875rem; font-weight: 500; cursor: pointer; transition: background-color 140ms cubic-bezier(0.23,1,0.32,1); } .ds-btn-secondary:hover { background: #e5e8e1; } .ds-btn-secondary:focus-visible { outline: 2px solid #3349b8; outline-offset: 2px; }"
+    },
+    {
+      "name": "Badge",
+      "kind": "chip",
+      "refersTo": "badge",
+      "description": "Hairline status pill in the dye; never a filled block.",
+      "html": "<span class=\"ds-badge\">Verified</span>",
+      "css": ".ds-badge { display: inline-flex; align-items: center; gap: 5px; padding: 1px 9px; border: 1px solid rgba(63,106,46,0.4); border-radius: 9999px; background: transparent; color: #3f6a2e; font-size: 0.75rem; font-weight: 550; line-height: 1.5; white-space: nowrap; }"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "White flat container with a 1px rule.",
+      "html": "<div class=\"ds-card\"><h3>Sprint health</h3><p>Four of six gates verified.</p></div>",
+      "css": ".ds-card { padding: 20px; border: 1px solid #dfe2db; border-radius: 8px; background: #fff; color: #161a26; } .ds-card h3 { font-size: 1rem; font-weight: 600; margin: 0 0 4px; } .ds-card p { font-size: 0.8125rem; color: #5c6276; margin: 0; }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "description": "Field border is darker than rules so fields stay findable.",
+      "html": "<label class=\"ds-label\" for=\"ds-in\">Repository</label><input id=\"ds-in\" class=\"ds-input\" placeholder=\"org/name\">",
+      "css": ".ds-label { display: block; margin-bottom: 4px; font-size: 0.8125rem; font-weight: 600; color: #464c61; } .ds-input { width: 100%; min-height: 36px; padding: 8px 12px; border: 1px solid #868c9c; border-radius: 6px; background: #fff; color: #161a26; font: inherit; font-size: 0.875rem; caret-color: #3349b8; } .ds-input::placeholder { color: #5c6276; } .ds-input:focus-visible { outline: 2px solid #3349b8; outline-offset: 2px; }"
+    },
+    {
+      "name": "Rail Link",
+      "kind": "nav",
+      "description": "Shell rail item on indigo; active gets a white wash.",
+      "html": "<nav class=\"ds-rail\"><a class=\"ds-rail-link\" href=\"#\">Board</a><a class=\"ds-rail-link ds-active\" href=\"#\">Releases</a></nav>",
+      "css": ".ds-rail { width: 220px; padding: 10px; background: #1f2a5c; display: grid; gap: 1px; } .ds-rail-link { display: flex; align-items: center; height: 34px; padding: 0 10px; border-radius: 6px; color: #d5d9ec; font-size: 0.875rem; font-weight: 450; text-decoration: none; transition: background 140ms cubic-bezier(0.23,1,0.32,1); } .ds-rail-link:hover { background: rgba(255,255,255,0.07); color: #fff; } .ds-rail-link.ds-active { background: rgba(255,255,255,0.13); color: #fff; font-weight: 600; } .ds-rail-link:focus-visible { outline: 2px solid #9aa8f0; outline-offset: 2px; }"
+    },
+    {
+      "name": "Evidence Thread",
+      "kind": "custom",
+      "description": "Signature. Filled verified, hollow pending, madder diamond failed, dotted skipped; solid segment after a verified gate.",
+      "html": "<ol class=\"ds-thread\" aria-label=\"Evidence. Commit: verified, Tests: verified, QA: pending, Deploy: pending\"><li class=\"ds-step ds-verified\"><span class=\"ds-knot\"></span><span class=\"ds-seg\"></span></li><li class=\"ds-step ds-verified\"><span class=\"ds-knot\"></span><span class=\"ds-seg\"></span></li><li class=\"ds-step ds-pending\"><span class=\"ds-knot\"></span><span class=\"ds-seg\"></span></li><li class=\"ds-step ds-failed\"><span class=\"ds-knot\"></span></li></ol>",
+      "css": ".ds-thread { display: flex; align-items: center; list-style: none; margin: 0; padding: 0; min-width: 120px; } .ds-step { display: flex; align-items: center; flex: 1; } .ds-step:last-child { flex: none; } .ds-knot { width: 10px; height: 10px; flex: none; border-radius: 50%; border: 1.5px solid #1f2a5c; background: #1f2a5c; } .ds-seg { flex: 1; min-width: 10px; margin: 0 2px; border-top: 1.5px dashed #9aa0b6; } .ds-verified .ds-seg { border-top-style: solid; border-top-color: #1f2a5c; } .ds-pending .ds-knot { background: #fff; border-color: #9aa0b6; } .ds-failed .ds-knot { border-color: #b23a2e; background: #b23a2e; border-radius: 2px; transform: rotate(45deg) scale(0.9); }"
+    },
+    {
+      "name": "AI Advisory",
+      "kind": "custom",
+      "description": "Frame for every AI response: knot mark, title, grounding, provenance, footnote, actions, mono citation chips.",
+      "html": "<section class=\"ds-ai\"><header class=\"ds-ai-head\"><svg viewBox=\"0 0 20 20\" width=\"18\" height=\"18\" fill=\"none\" aria-hidden=\"true\"><path d=\"M1 10h5.5M13.5 10H19\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\"/><circle cx=\"10\" cy=\"10\" r=\"3.5\" stroke=\"currentColor\" stroke-width=\"1.5\"/><circle cx=\"10\" cy=\"10\" r=\"1.25\" fill=\"currentColor\"/></svg><h3>AI advisory</h3><span class=\"ds-ai-meta\"><span class=\"ds-ok\">Grounded in 3 sources</span><span>Ollama · 09:51</span></span></header><div class=\"ds-ai-body\"><p>Retry logic in <code class=\"ds-cite\">api/client.py:42</code> lacks a timeout.</p></div><footer class=\"ds-ai-foot\"><p>Advice only. Verify before acting.</p></footer></section>",
+      "css": ".ds-ai { border: 1px solid rgba(51,73,184,0.35); border-radius: 8px; background: color-mix(in srgb, #fff 96%, #3349b8); color: #161a26; } .ds-ai-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 12px 16px; border-bottom: 1px solid #dfe2db; color: #2c3f9e; } .ds-ai-head h3 { margin: 0; font-size: 0.9375rem; font-weight: 600; color: #161a26; } .ds-ai-meta { display: inline-flex; gap: 6px 12px; margin-left: auto; font-size: 0.75rem; color: #5c6276; } .ds-ok { color: #3f6a2e; font-weight: 550; } .ds-ai-body { padding: 14px 16px; font-size: 0.9rem; line-height: 1.6; } .ds-ai-body p { margin: 0; } .ds-cite { display: inline-flex; padding: 1px 7px; border: 1px solid rgba(51,73,184,0.35); border-radius: 4px; background: rgba(51,73,184,0.08); color: #2c3f9e; font-family: ui-monospace, Consolas, monospace; font-size: 0.75rem; } .ds-ai-foot { padding: 10px 16px 12px; border-top: 1px solid #dfe2db; } .ds-ai-foot p { margin: 0; font-size: 0.75rem; color: #5c6276; }"
+    },
+    {
+      "name": "Error State",
+      "kind": "custom",
+      "description": "Says what broke, what is kept, and offers a retry.",
+      "html": "<div class=\"ds-err\"><div><h3>Could not load the board</h3><p>The server did not answer in time.</p><p class=\"ds-kept\">Your filters are kept.</p><button class=\"ds-err-btn\">Try again</button></div></div>",
+      "css": ".ds-err { width: min(100%, 560px); padding: 16px 18px; border: 1px solid rgba(178,58,46,0.35); border-radius: 8px; background: rgba(178,58,46,0.09); color: #161a26; } .ds-err h3 { margin: 0; font-size: 1rem; font-weight: 600; } .ds-err p { margin: 4px 0 0; font-size: 0.875rem; color: #464c61; } .ds-err .ds-kept { margin-top: 8px; font-size: 0.8125rem; } .ds-err .ds-kept::before { content: '\\2713 '; color: #3f6a2e; font-weight: 700; } .ds-err-btn { margin-top: 14px; min-height: 36px; padding: 8px 16px; border: 1px solid #cbd0c7; border-radius: 6px; background: #fff; color: #161a26; font: inherit; font-size: 0.875rem; font-weight: 500; cursor: pointer; } .ds-err-btn:focus-visible { outline: 2px solid #3349b8; outline-offset: 2px; }"
+    },
+    {
+      "name": "Toast",
+      "kind": "custom",
+      "description": "Bottom-right; errors use role=alert and stay 8s.",
+      "html": "<div class=\"ds-toast\" role=\"alert\"><span>Could not save. Your changes are kept.</span><button class=\"ds-toast-x\" aria-label=\"Dismiss\">&times;</button></div>",
+      "css": ".ds-toast { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: start; width: min(380px, 100%); padding: 11px 10px 11px 14px; border: 1px solid rgba(178,58,46,0.35); border-radius: 8px; background: #fff; color: #161a26; font-size: 0.875rem; box-shadow: 0 12px 28px -6px rgba(22,26,38,0.16); } .ds-toast-x { border: 0; border-radius: 4px; background: transparent; color: #5c6276; cursor: pointer; font-size: 1rem; line-height: 1; padding: 3px 6px; } .ds-toast-x:hover { background: #e5e8e1; color: #161a26; } .ds-toast-x:focus-visible { outline: 2px solid #3349b8; outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Indigo Loom",
+    "overview": "An indigo-dyed rail stands on the left of an undyed cotton working surface. Everything on the cotton is quiet: white cards, 1px rules, tabular numerals, condensed headings. Colour is spent only where it means something. Madder, turmeric and mehndi are the status dyes (critical, warning or active, verified). The saturated indigo action colour appears only on things you can press. This replaces the earlier dark-navy / Inter look.\n\nThe signature is the evidence thread. Work is shown as one thread knotted at each gate (commit, tests, QA, deploy). A knot is filled when verified, hollow when pending, a madder diamond when failed, dotted when skipped. The segment after a gate turns solid only once that gate is verified. Everything AI-generated wears a matching knot mark inside the advisory frame.\n\nLight \"cotton\" is the default; \"night indigo\" keeps the same dyes, lifted for a dark ground. The rail is indigo in both.",
+    "keyCharacteristics": [
+      "Flat: depth comes from 1px rules and tonal steps, not glows or gradients.",
+      "Anek Latin variable font, self-hosted, width axis: condensed for h1/h2 and KPI figures, normal for everything else.",
+      "Tabular numerals on the whole document.",
+      "Radii 4 / 6 / 8 / 12 only (plus full for pills).",
+      "State is never colour alone: knots, badges and grounding labels always carry words or distinct shapes."
+    ],
+    "rules": [
+      { "name": "The Pressable-Indigo Rule", "body": "Saturated indigo (#3349b8) means \"you can press this\". Never use it for decoration, status or headings.", "section": "colors" },
+      { "name": "The Dye Rule", "body": "Status is madder, turmeric or mehndi, and always accompanied by words or a distinct knot shape. Badges are hairline outlines in the dye, never filled blocks.", "section": "colors" },
+      { "name": "The Two-Text-Tones Rule", "body": "Each dye has a bright form (swatch, viz, knot) and a darker text form for contrast. Use the text form for words.", "section": "colors" },
+      { "name": "The Condensed-Headline Rule", "body": "Only h1/h2 and KPI figures take the condensed cut. Section titles, state titles and advisory titles reset to stretch 100%.", "section": "typography" },
+      { "name": "The Tabular Rule", "body": "font-variant-numeric: tabular-nums is set on the document; do not turn it off for figures.", "section": "typography" },
+      { "name": "The No-Glow Rule", "body": "Shadows are offset, tight and neutral. No coloured glows, no gradients, no blur backdrops.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do use --action indigo only on pressable elements.",
+      "Do show evidence with the thread: filled verified, hollow pending, madder diamond failed, dotted skipped, and a solid segment only after a verified gate.",
+      "Do put every AI response inside AIAdvisory with grounding and provenance.",
+      "Do pair every status colour with words or a distinct shape.",
+      "Do use rules and tonal steps for separation, radii from 4 / 6 / 8 / 12, and tabular numerals.",
+      "Do honour prefers-reduced-motion: motion collapses to near-zero duration, and the loading thread becomes static.",
+      "Do keep native selects, inline status and real (never fabricated) scores on scoring screens, per UX-CONTRACT.md."
+    ],
+    "donts": [
+      "Don't use gradients, glows, coloured shadows or backdrop blur.",
+      "Don't fill status badges with solid colour.",
+      "Don't apply condensed stretch below h2 or to body text.",
+      "Don't use indigo for decoration or status.",
+      "Don't let AI output appear unframed, or imply it is verified when it is not grounded.",
+      "Don't return to the dark-navy / Inter look."
+    ]
+  }
+}

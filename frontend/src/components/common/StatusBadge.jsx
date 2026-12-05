@@ -15,15 +15,7 @@ export function StatusBadge({ status, size = 'sm' }) {
 
   return (
     <Badge variant={variant} size={size}>
-      <span
-        aria-hidden="true"
-        style={{
-          width: '6px',
-          height: '6px',
-          borderRadius: '50%',
-          backgroundColor: 'currentColor',
-        }}
-      />
+      <span aria-hidden="true" className={`status-knot status-knot-${variant}`} />
       {label}
     </Badge>
   );

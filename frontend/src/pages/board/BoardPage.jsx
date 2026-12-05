@@ -148,7 +148,7 @@ function KanbanColumn({ id, title, count, items = [], onItemClick, user }) {
           padding: '0.75rem',
           minHeight: '120px',
           borderRadius: '0 0 var(--radius-lg) var(--radius-lg)',
-          background: isOver ? 'var(--shell-active, rgba(59, 130, 246, 0.08))' : 'transparent',
+          background: isOver ? 'var(--primary-light)' : 'transparent',
           transition: 'background-color var(--transition-fast)',
         }}
       >

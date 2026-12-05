@@ -12,7 +12,7 @@ export function ProfilePage() {
   const navigate = useNavigate();
 
   const role = user?.role?.toUpperCase() || 'DEVELOPER';
-  const roleColor = ROLE_COLORS[role] || '#3b82f6';
+  const roleColor = ROLE_COLORS[role] || 'var(--indigo)';
 
   const handleLogout = () => {
     logout();
@@ -40,7 +40,7 @@ export function ProfilePage() {
                 width: '64px',
                 height: '64px',
                 borderRadius: '50%',
-                backgroundColor: `${roleColor}25`,
+                backgroundColor: `color-mix(in srgb, ${roleColor} 15%, transparent)`,
                 border: `2px solid ${roleColor}`,
                 color: roleColor,
                 display: 'flex',
@@ -61,7 +61,7 @@ export function ProfilePage() {
                   style={{
                     padding: '0.15rem 0.5rem',
                     borderRadius: 'var(--radius-full)',
-                    backgroundColor: `${roleColor}20`,
+                    backgroundColor: `color-mix(in srgb, ${roleColor} 12%, transparent)`,
                     color: roleColor,
                     fontWeight: '600',
                     fontSize: '0.75rem',

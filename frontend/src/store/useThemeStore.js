@@ -1,6 +1,6 @@
-import { create } from 'zustand';
+﻿import { create } from 'zustand';
 
-const initialTheme = localStorage.getItem('samanvaya_theme') || 'dark';
+const initialTheme = localStorage.getItem('samanvaya_theme') || 'light';
 document.documentElement.setAttribute('data-theme', initialTheme);
 
 export const useThemeStore = create((set) => ({

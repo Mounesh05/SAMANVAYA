@@ -148,8 +148,7 @@ apiClient.interceptors.response.use(
 
     // ── Non-401 errors ──────────────────────────────────────────────────
 
-    const message = typeof detail === 'string' ? detail : status === 403
-      ? 'You do not have permission for this action' : error?.message || 'An unexpected error occurred';
+    const message = typeof detail === 'string' ? detail : fallbackMessage(status, error);
     const normalized = new Error(message);
     // Preserve status semantics without attaching Authorization headers, request
     // configuration, submitted private notes or structured validation input.
@@ -157,5 +156,16 @@ apiClient.interceptors.response.use(
     return Promise.reject(withStatus(normalized, status));
   }
 );
+
+/** Plain words for failures the server did not explain, so people never see raw library text. */
+export function fallbackMessage(status, error) {
+  if (status === 403) return 'You do not have permission for this action';
+  if (status === 404) return 'This item was not found. It may have been removed or moved.';
+  if (status === 429) return 'Too many requests. Wait a minute, then try again.';
+  if (status >= 500) return `The server ran into a problem (error ${status}). Try again; if it keeps happening, tell your administrator.`;
+  if (error?.code === 'ECONNABORTED' || /timeout/i.test(error?.message || '')) return 'The server took too long to answer. Try again in a moment.';
+  if (!status) return 'The server could not be reached. Check your connection, then try again.';
+  return error?.message || 'Something went wrong. Try again.';
+}
 
 export default apiClient;

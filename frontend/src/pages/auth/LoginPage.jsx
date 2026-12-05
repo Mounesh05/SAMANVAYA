@@ -6,7 +6,8 @@ import { authApi } from '../../api/auth.api';
 import { useThemeStore } from '../../store/useThemeStore';
 import { Input } from '../../components/common/Input';
 import { Button } from '../../components/common/Button';
-import brandMark from '../../assets/samanvaya-mark.png';
+import { LogoMark } from '../../components/common/LogoMark';
+import { EvidenceThread } from '../../components/common/EvidenceThread';
 import {
   Shield, AlertCircle, KeyRound, UserCheck, Info, Lock, Moon, Sun, ArrowRight,
   CalendarRange, GitPullRequest, ShieldCheck, Users, FileClock,
@@ -37,7 +38,7 @@ const FEATURES = [
 function BrandMark() {
   return (
     <>
-      <img className="signin-mark-img" src={brandMark} alt="" width={44} height={44} />
+      <span className="signin-mark"><LogoMark size={24} /></span>
       <span className="signin-wordmark">
         <span className="signin-name">Samanvaya</span>
         <span className="signin-tagline">Engineering intelligence</span>
@@ -120,12 +121,25 @@ export function LoginPage() {
         </div>
 
         <div className="signin-pitch">
-          <h2>
-            Engineering intelligence for <span style={{ whiteSpace: 'nowrap' }}>high-performing</span> teams
-          </h2>
+          <h2>Every release, tied to its evidence</h2>
           <p className="lead">
             Plan delivery, review code and test results, and record the decisions your teams make from that evidence.
           </p>
+
+          <figure className="signin-thread">
+            <EvidenceThread
+              showLabels
+              label="Release gates"
+              steps={[
+                { label: 'Commit', state: 'verified' },
+                { label: 'Tests', state: 'verified' },
+                { label: 'QA', state: 'verified' },
+                { label: 'DevOps', state: 'pending' },
+                { label: 'Deploy', state: 'pending' },
+              ]}
+            />
+            <figcaption>Each release is checked against its commit, tests, QA sign-off, DevOps decision and deployment.</figcaption>
+          </figure>
 
           <ul className="signin-features">
             {FEATURES.map(([title, text, Icon]) => (

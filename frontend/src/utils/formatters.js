@@ -13,33 +13,33 @@ export function getGradeColor(grade) {
   switch (String(grade).toUpperCase()) {
     case 'A':
     case 'A+':
-      return '#10b981';
+      return 'var(--success)';
     case 'B':
     case 'B+':
-      return '#3b82f6';
+      return 'var(--primary)';
     case 'C':
     case 'C+':
-      return '#f59e0b';
+      return 'var(--warning)';
     case 'D':
     case 'F':
-      return '#ef4444';
+      return 'var(--danger)';
     default:
-      return '#94a3b8';
+      return 'var(--text-muted)';
   }
 }
 
 export function getRiskColor(riskLevel) {
   switch (String(riskLevel).toUpperCase()) {
     case 'CRITICAL':
-      return '#ef4444';
+      return 'var(--danger)';
     case 'HIGH':
-      return '#f97316';
+      return 'var(--viz-serious)';
     case 'MEDIUM':
-      return '#f59e0b';
+      return 'var(--warning)';
     case 'LOW':
-      return '#10b981';
+      return 'var(--success)';
     default:
-      return '#64748b';
+      return 'var(--text-muted)';
   }
 }
 
@@ -48,20 +48,20 @@ export function getStatusColor(status) {
     case 'done':
     case 'completed':
     case 'success':
-      return '#10b981';
+      return 'var(--success)';
     case 'in_progress':
     case 'running':
-      return '#3b82f6';
+      return 'var(--primary)';
     case 'review':
     case 'pending':
-      return '#a855f7';
+      return 'var(--purple)';
     case 'changes_requested':
     case 'blocked':
     case 'failed':
-      return '#ef4444';
+      return 'var(--danger)';
     case 'todo':
     default:
-      return '#64748b';
+      return 'var(--text-muted)';
   }
 }
 

@@ -3,6 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useAuthStore } from '../../store/useAuthStore';
 import { hasPermission, PERMISSIONS } from '../../auth/permissions';
 import { prWorkflowsApi } from '../../api/prWorkflows.api';
+import { AIAdvisory, AICitation } from '../common/AIAdvisory';
 import { Card } from '../common/Card';
 import { Input } from '../common/Input';
 import { Select } from '../common/Select';
@@ -223,9 +224,9 @@ function AdvisoryReport({ report }) {
     return <p role="alert">Unsupported advisory report format.</p>;
   }
   const references = new Map((report.snapshot?.references || []).map((item) => [item.evidence_id, item.source_reference]));
-  return <section aria-label="AI-assisted advisory report" style={{ marginTop: '1rem', overflowWrap: 'anywhere' }}>
-    <h3>{titles[report.status]}</h3>
-    <p>AI-assisted advisory analysis. Publication records the report; it does not approve a change.</p>
+  return <AIAdvisory label="AI-assisted advisory report" title={titles[report.status]} grounding={references.size}
+    style={{ marginTop: '1rem', overflowWrap: 'anywhere' }}
+    footnote="AI-assisted advisory analysis. Publication records the report; it does not approve a change.">
     {report.outcomes?.map((outcome) => <div key={outcome.specialist}>
       <h4>{names[outcome.specialist]} contribution — {label(outcome.status)}</h4>
       {outcome.summary && <p>{outcome.summary}</p>}
@@ -268,9 +269,9 @@ function AdvisoryReport({ report }) {
       {claim.conflicts_with?.length > 0 && <p>Conflicts with: {claim.conflicts_with.join(', ')}</p>}
       {claim.corroborating_claim_ids?.length > 0 && <p>Also supported by {claim.corroborating_specialists?.map((item) => names[item] || item).join(', ')}
         {' '}({claim.corroborating_claim_ids.join(', ')}).</p>}
-      <ul>{claim.draft?.evidence_refs?.map((reference) => <li key={reference}><code>{references.get(reference) || 'Source unavailable'}</code></li>)}</ul>
+      <ul>{claim.draft?.evidence_refs?.map((reference) => <li key={reference}><AICitation>{references.get(reference) || 'Source unavailable'}</AICitation></li>)}</ul>
     </li>)}</ul>
     <h4>Limitations and unavailable evidence</h4>
     <ul>{report.limitations?.map((item) => <li key={item}>{label(item)}</li>)}</ul>
-  </section>;
+  </AIAdvisory>;
 }

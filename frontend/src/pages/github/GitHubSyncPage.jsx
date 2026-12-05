@@ -344,8 +344,8 @@ export function GitHubSyncPage() {
                   style={{
                     padding: '0.85rem 1rem',
                     borderRadius: 'var(--radius-md)',
-                    backgroundColor: 'rgba(59, 130, 246, 0.08)',
-                    border: '1px solid rgba(59, 130, 246, 0.2)',
+                    backgroundColor: 'var(--primary-light)',
+                    border: '1px solid var(--border-accent)',
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: '600', fontSize: '0.8125rem', color: 'var(--cyan)', marginBottom: '0.35rem' }}>

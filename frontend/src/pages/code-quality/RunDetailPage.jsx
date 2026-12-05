@@ -37,7 +37,7 @@ const TABS = [
   { id: 'metrics', label: 'Metrics' },
   { id: 'evidence', label: 'Evidence' },
 ];
-const SEVERITY_COLOR = { critical: 'var(--danger)', high: '#f97316', medium: 'var(--warning)' };
+const SEVERITY_COLOR = { critical: 'var(--danger)', high: 'var(--viz-serious)', medium: 'var(--warning)' };
 
 // CQ-03: findings matched across the PR's base and head revisions. Identity
 // ignores line numbers and follows renamed files.

@@ -58,7 +58,7 @@ export function Modal({
         alignItems: 'center',
         justifyContent: 'center',
         padding: '1rem',
-        backgroundColor: 'rgba(0, 0, 0, 0.7)',
+        backgroundColor: 'rgba(17, 20, 31, 0.55)',
       }}
       onClick={onClose}
     >

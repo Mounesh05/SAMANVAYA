@@ -1,5 +1,9 @@
 import React from 'react';
 
+const isEmptyCell = (value) => value === null || value === undefined || value === false || value === '';
+// Short single-token values (IDs, names like DEMO-MOUNESH, dates) never break at a hyphen.
+const isToken = (value) => typeof value === 'string' && value.length <= 32 && !/\s/.test(value);
+
 export function Table({
   columns = [], // [ { key, header, render, width, align } ]
   data = [],
@@ -8,12 +12,18 @@ export function Table({
   emptyMessage = 'No records available',
   className = '',
 }) {
+  const rows = data.map((item, idx) => columns.map((col) => (col.render ? col.render(item, idx) : item[col.key])));
+  // A column whose every cell is empty for this viewer (e.g. Actions without permission) is not shown.
+  const visible = columns
+    .map((col, i) => ({ col, i }))
+    .filter(({ i }) => rows.length === 0 || rows.some((cells) => !isEmptyCell(cells[i])));
+
   return (
     <div className={`table-container ${className}`}>
       <table className="work-table">
         <thead>
           <tr>
-            {columns.map((col) => (
+            {visible.map(({ col }) => (
               <th
                 key={col.key || col.header}
                 scope="col"
@@ -28,7 +38,7 @@ export function Table({
           {data.length === 0 ? (
             <tr>
               <td
-                colSpan={columns.length}
+                colSpan={visible.length}
                 className="work-table-empty"
               >
                 {emptyMessage}
@@ -49,17 +59,15 @@ export function Table({
                     onRowClick(item);
                   } : undefined}
                 >
-                  {columns.map((col) => {
-                    const content = col.render ? col.render(item, idx) : item[col.key];
-                    return (
-                      <td
-                        key={col.key || col.header}
-                        style={{ textAlign: col.align }}
-                      >
-                        {content}
-                      </td>
-                    );
-                  })}
+                  {visible.map(({ col, i }) => (
+                    <td
+                      key={col.key || col.header}
+                      className={isToken(rows[idx][i]) ? 'work-table-token' : undefined}
+                      style={{ textAlign: col.align }}
+                    >
+                      {rows[idx][i]}
+                    </td>
+                  ))}
                 </tr>
               );
             })

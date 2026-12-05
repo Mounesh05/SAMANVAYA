@@ -300,8 +300,8 @@ export function EmployeesPage() {
                   color: isCEO ? 'var(--text-muted)' : 'var(--primary)',
                   padding: '0.2rem 0.5rem',
                   borderRadius: 'var(--radius-sm)',
-                  backgroundColor: isCEO ? 'var(--bg-tertiary)' : 'rgba(59, 130, 246, 0.08)',
-                  border: isCEO ? '1px solid var(--border-subtle)' : '1px solid rgba(59, 130, 246, 0.25)',
+                  backgroundColor: isCEO ? 'var(--bg-tertiary)' : 'var(--primary-light)',
+                  border: isCEO ? '1px solid var(--border-subtle)' : '1px solid var(--border-accent)',
                   fontWeight: isSelf ? '600' : 'normal',
                   fontStyle: isCEO ? 'italic' : 'normal',
                 }}
@@ -428,7 +428,7 @@ export function EmployeesPage() {
             style={{
               padding: '0.75rem',
               borderRadius: 'var(--radius-md)',
-              background: 'rgba(239, 68, 68, 0.1)',
+              background: 'var(--danger-light)',
               border: '1px solid var(--danger)',
               color: 'var(--danger)',
               fontSize: '0.85rem',

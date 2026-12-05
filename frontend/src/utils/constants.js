@@ -37,14 +37,14 @@ export function designationLabel(designation) {
 }
 
 export const ROLE_COLORS = {
-  [ROLES.DEVELOPER]: '#3b82f6',
-  [ROLES.LEAD]: '#6366f1',
-  [ROLES.PM]: '#06b6d4',
-  [ROLES.QA]: '#10b981',
-  [ROLES.DEVOPS]: '#f59e0b',
-  [ROLES.HR]: '#ec4899',
-  [ROLES.CEO]: '#a855f7',
-  [ROLES.ADMIN]: '#64748b',
+  [ROLES.DEVELOPER]: 'var(--indigo)',
+  [ROLES.LEAD]: 'var(--primary)',
+  [ROLES.PM]: 'var(--cyan)',
+  [ROLES.QA]: 'var(--success)',
+  [ROLES.DEVOPS]: 'var(--warning)',
+  [ROLES.HR]: 'var(--danger)',
+  [ROLES.CEO]: 'var(--purple)',
+  [ROLES.ADMIN]: 'var(--text-muted)',
 };
 
 export const TASK_STATUS = {

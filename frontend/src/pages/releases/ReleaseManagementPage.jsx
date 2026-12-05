@@ -9,6 +9,7 @@ import { Button } from '../../components/common/Button';
 import { Card } from '../../components/common/Card';
 import { ErrorState } from '../../components/common/ErrorState';
 import { Input } from '../../components/common/Input';
+import { EvidenceThread } from '../../components/common/EvidenceThread';
 import { LoadingState } from '../../components/common/LoadingState';
 import { Select } from '../../components/common/Select';
 import { Table } from '../../components/common/Table';
@@ -205,6 +206,21 @@ function CandidateForm({ projectId, baseline, listKey }) {
   </Card>;
 }
 
+/** The release's evidence gates as one thread. Derived only from fields the API returned; anything unknown stays pending. */
+function releaseThread(release) {
+  const qa = release.evidence?.qa;
+  const tests = String(qa?.status || (typeof qa === 'string' ? qa : '')).toLowerCase();
+  const decision = String(release.release_decision?.action || release.release_decision?.decision || '').toLowerCase();
+  const deploy = String(release.deployment?.status || '').toLowerCase();
+  return [
+    { label: 'Commit', state: release.manifest?.target_sha ? 'verified' : 'pending' },
+    { label: 'Tests', state: ['passed', 'success'].includes(tests) ? 'verified' : tests === 'failed' ? 'failed' : 'pending', detail: tests || 'unknown' },
+    { label: 'QA', state: release.qa_verification?.is_current ? 'verified' : 'pending', detail: release.qa_verification ? (release.qa_verification.is_current ? 'current' : 'out of date') : 'not recorded' },
+    { label: 'DevOps', state: ['approve', 'approved'].includes(decision) && release.release_decision?.is_current !== false ? 'verified' : 'pending', detail: decision || 'no decision' },
+    { label: 'Deploy', state: ['success', 'deployed'].includes(deploy) ? 'verified' : ['failure', 'failed', 'deployment_failed'].includes(deploy) ? 'failed' : 'pending', detail: deploy || 'not observed' },
+  ];
+}
+
 function ReleaseDetail({ projectId, releaseId, scope }) {
   const queryKey = ['release', scope, projectId, releaseId];
   const query = useQuery({
@@ -231,6 +247,7 @@ function ReleaseDetail({ projectId, releaseId, scope }) {
         <Field label="Artifact provenance" value={manifest.artifact?.verified === true || manifest.artifact?.workflow_sha256
           ? 'Verified' : stateLabel(manifest.artifact?.provenance || 'unknown')} />
       </dl>
+      <EvidenceThread className="release-thread" showLabels label="Release evidence" steps={releaseThread(release)} />
     </Card>
     <div className="release-grid">
       <Card title="Gate eligibility">

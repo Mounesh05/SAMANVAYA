@@ -1,19 +1,23 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
+import { CheckCircle2, AlertTriangle, Info, X } from 'lucide-react';
 
 const ToastContext = createContext(null);
 
 let toastId = 0;
 
+const ICONS = { success: CheckCircle2, error: AlertTriangle, info: Info };
+
 export function ToastProvider({ children }) {
   const [toasts, setToasts] = useState([]);
+
+  const dismiss = useCallback((id) => setToasts((prev) => prev.filter((t) => t.id !== id)), []);
 
   const addToast = useCallback((message, type = 'info', duration = 4000) => {
     const id = ++toastId;
     setToasts((prev) => [...prev, { id, message, type }]);
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, duration);
-  }, []);
+    // Errors stay longer: people need time to read what went wrong.
+    setTimeout(() => dismiss(id), type === 'error' ? 8000 : duration);
+  }, [dismiss]);
 
   const toast = {
     success: (msg) => addToast(msg, 'success'),
@@ -24,35 +28,19 @@ export function ToastProvider({ children }) {
   return (
     <ToastContext.Provider value={toast}>
       {children}
-      <div aria-live="polite" style={{
-        position: 'fixed',
-        top: '1rem',
-        right: '1rem',
-        zIndex: 9999,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '0.5rem',
-      }}>
-        {toasts.map((t) => (
-          <div
-            key={t.id}
-            style={{
-              padding: '0.75rem 1.25rem',
-              borderRadius: 'var(--radius-md)',
-              background: 'var(--bg-elevated)',
-              border: '1px solid var(--border-default)',
-              borderInlineStart: `3px solid ${t.type === 'success' ? 'var(--success)' : t.type === 'error' ? 'var(--danger)' : 'var(--primary)'}`,
-              color: 'var(--text-primary)',
-              fontWeight: '500',
-              fontSize: '0.875rem',
-              boxShadow: 'var(--shadow-lg)',
-              animation: 'fadeIn var(--transition-base)',
-              maxWidth: 'min(360px, calc(100vw - 32px))',
-            }}
-          >
-            {t.message}
-          </div>
-        ))}
+      <div aria-live="polite" className="toast-stack">
+        {toasts.map((t) => {
+          const Icon = ICONS[t.type] || Info;
+          return (
+            <div key={t.id} className={`toast toast-${t.type}`} role={t.type === 'error' ? 'alert' : 'status'}>
+              <Icon size={16} strokeWidth={2} className="toast-icon" aria-hidden="true" />
+              <span className="toast-text">{t.message}</span>
+              <button type="button" className="toast-close" onClick={() => dismiss(t.id)} aria-label="Dismiss">
+                <X size={14} />
+              </button>
+            </div>
+          );
+        })}
       </div>
     </ToastContext.Provider>
   );

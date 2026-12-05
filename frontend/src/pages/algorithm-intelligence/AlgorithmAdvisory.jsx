@@ -3,6 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 import { algorithmsApi } from '../../api/algorithms.api';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
+import { AIAdvisory, AICitation } from '../../components/common/AIAdvisory';
 import { useAuthStore } from '../../store/useAuthStore';
 import { hasPermission, PERMISSIONS } from '../../auth/permissions';
 
@@ -37,26 +38,35 @@ export function AlgorithmAdvisory({ run, kind, refresh }) {
   const named = text => String(text).replace(/`?\bfunction-\d+\b`?/gi, ref => label(ref.replaceAll('`', '').toLowerCase()));
   const canRun = allowed && terminal && !run.historical_only && status !== 'completed' && (status !== 'running' || expired)
     && (report?.attempt || 0) < 3;
-  return <section className="ai-stack" aria-label="Algorithm AI advisory">
-    <div className="ai-list-row"><div><h4>AI recommendations</h4>
-      <p>{retry.isPending ? 'Generating…' : expired ? 'Interrupted' : statusText[status] || 'Not generated yet'}
-        {report?.model && ' · ' + report.model}{report?.completed_at && ' · ' + new Date(report.completed_at).toLocaleString()}</p></div>
-      {canRun && <Button size="sm" isLoading={retry.isPending} onClick={() => retry.mutate()}>
-        {report ? 'Retry AI recommendations' : 'Generate AI recommendations'}</Button>}</div>
+  const source = [report?.model, report?.completed_at && new Date(report.completed_at).toLocaleString()].filter(Boolean).join(' · ');
+  const failed = status && !['completed', 'running'].includes(status);
+  return <AIAdvisory
+    title="AI recommendations"
+    className="ai-stack"
+    state={failed && !retry.isPending ? 'unavailable' : 'ready'}
+    grounding={status === 'completed' ? (report.evidence || []).length : undefined}
+    source={source || null}
+    actions={canRun && <Button size="sm" isLoading={retry.isPending} onClick={() => retry.mutate()}>
+      {report ? 'Retry AI recommendations' : 'Generate AI recommendations'}</Button>}
+    footnote={status === 'completed' && report.advisory
+      ? 'AI suggestions are hypotheses checked against the recorded evidence. Deterministic results stay authoritative.' : null}
+  >
+    <p style={{ color: 'var(--text-muted)', fontSize: '0.8125rem' }}>
+      {retry.isPending ? 'Generating…' : expired ? 'Interrupted' : statusText[status] || 'Not generated yet'}
+    </p>
     {status === 'completed' && report.advisory && <>
       <p>{named(report.advisory.summary)}</p>
       {(report.advisory.suggestions || []).map((s, i) => <div className="ai-review" key={i}>
         <div><Badge size="sm" variant={s.type === 'OPTIMIZATION_HYPOTHESIS' ? 'warning' : 'info'}>{typeText[s.type] || s.type}</Badge>
-          {' '}<strong>{s.evidence_refs.map(label).join(', ')}</strong></div>
+          {' '}{s.evidence_refs.map((ref) => <AICitation key={ref}>{label(ref)}</AICitation>)}</div>
         <p>{named(s.why)}</p><p><strong>Suggested action:</strong> {named(s.action)}</p>
         {s.observation && <small>Based on {s.observation.field.replaceAll('_', ' ')} = {String(s.observation.value)}</small>}
       </div>)}
       {report.advisory.limitations?.length > 0 && <details className="ai-disclosure"><summary>Limitations</summary>
         <ul>{report.advisory.limitations.map((s, i) => <li key={i}>{named(s)}</li>)}</ul></details>}
-      <small>AI suggestions are hypotheses checked against the recorded evidence. Deterministic results stay authoritative.</small>
     </>}
     {!report && !canRun && <p>{terminal ? 'AI recommendations are not available for this report.' : 'AI recommendations start once analysis finishes.'}</p>}
     {report?.error && status !== 'completed' && <p role="status">{report.error}</p>}
     {retry.isError && <p role="alert">{retry.error.message}</p>}
-  </section>;
+  </AIAdvisory>;
 }

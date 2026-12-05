@@ -160,7 +160,7 @@ export function TasksPage() {
   });
 
   const columns = [
-    { key: 'title', header: 'Task Title', render: (t) => <span style={{ fontWeight: '600' }}>{t.title}</span> },
+    { key: 'title', header: 'Task Title', render: (t) => <span style={{ fontWeight: 500 }}>{t.title}</span> },
     { key: 'id', header: 'Task ID', render: (t) => <span className="font-mono">{t.id}</span> },
     { key: 'assignee_id', header: 'Assignee', render: (t) => t.assignee_id || 'Unassigned' },
     { key: 'type', header: 'Type', render: (t) => <span style={{ textTransform: 'capitalize' }}>{t.type}</span> },

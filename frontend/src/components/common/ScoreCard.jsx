@@ -35,7 +35,7 @@ export function ScoreCard({
               {title}
             </span>
             {period && (
-              <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
+              <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
                 {period}
               </span>
             )}
@@ -56,7 +56,7 @@ export function ScoreCard({
                 justifyContent: 'center',
                 padding: '0.25rem 0.85rem',
                 borderRadius: 'var(--radius-lg)',
-                backgroundColor: `${gradeColor}20`,
+                backgroundColor: `color-mix(in srgb, ${gradeColor} 12%, transparent)`,
                 color: gradeColor,
                 border: `1px solid ${gradeColor}50`,
                 fontWeight: '500',

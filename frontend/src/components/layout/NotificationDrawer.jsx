@@ -46,7 +46,7 @@ export function NotificationDrawer({ isOpen, onClose }) {
         position: 'fixed',
         inset: 0,
         zIndex: 999,
-        backgroundColor: 'rgba(0, 0, 0, 0.6)',
+        backgroundColor: 'rgba(17, 20, 31, 0.45)',
         display: 'flex',
         justifyContent: 'flex-end',
       }}

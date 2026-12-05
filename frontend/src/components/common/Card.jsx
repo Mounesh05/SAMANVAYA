@@ -67,9 +67,7 @@ export function Card({
             justifyContent: 'space-between',
             gap: '1rem',
             flexWrap: 'wrap',
-            marginBottom: '16px',
-            paddingBottom: '0.75rem',
-            borderBottom: '1px solid var(--border-subtle)',
+            marginBottom: '14px',
           }}
         >
           <div>
