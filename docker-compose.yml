@@ -1,4 +1,4 @@
-# Local MongoDB for the Samanvaya backend (MONGO_URI=mongodb://localhost:27017 in backend/.env).
+# Local MongoDB for the Samanvaya backend (MONGO_URI=mongodb://127.0.0.1:27018 in backend/.env).
 # Start:  docker compose up -d mongo
 # Stop:   docker compose stop mongo        (keeps data)
 # Reset:  docker compose down -v           (deletes the mongo_data volume)
@@ -6,10 +6,12 @@ name: samanvaya
 
 services:
   mongo:
-    image: mongo:7
-    container_name: samanvaya-mongo
+    # Prepare the local image with: docker pull mongo:7 && docker tag mongo:7 samanvaya_workbench:7
+    image: samanvaya_workbench:7
+    pull_policy: never
+    container_name: Samanvaya_workbench
     ports:
-      - "27017:27017"
+      - "127.0.0.1:27018:27017"
     volumes:
       - mongo_data:/data/db
     healthcheck:
@@ -22,4 +24,4 @@ services:
 
 volumes:
   mongo_data:
-    name: samanvaya_mongo_data
+    name: samanvaya_workbench_data
