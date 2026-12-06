@@ -94,7 +94,14 @@ _RECOMMENDATION_ACTIONS = {
     "add", "assert", "avoid", "check", "cover", "document", "ensure",
     "handle", "implement", "move", "normalize", "preserve", "refactor",
     "reject", "remove", "replace", "return", "split", "validate", "use",
+    "verify", "test", "pin", "log", "raise", "guard", "catch", "limit", "sanitize", "escape", "extract",
 }
+
+
+def _action_terms(terms):
+    """Action verbs in any common inflection (add, adds, added, adding; validate, validating)."""
+    return {term for term in terms for action in _RECOMMENDATION_ACTIONS
+            if term in (action, action + "s", action + "d", action + "ed", action + "ing", action[:-1] + "ing")}
 _RECOMMENDATION_STOP_WORDS = {
     "a", "an", "and", "for", "from", "in", "into", "it", "more", "of",
     "on", "or", "the", "this", "to", "with", "code", "issue", "better",
@@ -742,8 +749,9 @@ def _supported_recommendations(
         if not recommendation.strip() or _GENERIC_RECOMMENDATION_RE.search(recommendation):
             continue
         recommendation_terms = set(re.findall(r"[a-z0-9]+", recommendation.casefold()))
-        specific_terms = recommendation_terms - _RECOMMENDATION_STOP_WORDS - _RECOMMENDATION_ACTIONS
-        if not recommendation_terms & _RECOMMENDATION_ACTIONS or len(specific_terms) < 2:
+        actions = _action_terms(recommendation_terms)
+        specific_terms = recommendation_terms - _RECOMMENDATION_STOP_WORDS - actions
+        if not actions or len(specific_terms) < 2:
             continue
         linked_references = [
             reference for reference in references
@@ -996,6 +1004,21 @@ def _score_coverage_metadata(
     }
 
 
+PATCH_OMITTED = "\n... (rest of this patch omitted to fit the model context)"
+
+
+def _shorten_longest_patch(manifest: Dict[str, Any]) -> bool:
+    """Halve the longest patch at a line boundary; False when nothing is left to shorten."""
+    patches = [item for item in manifest.get('files', [])
+               if isinstance(item, dict) and isinstance(item.get('patch'), str) and len(item['patch']) > 400]
+    if not patches:
+        return False
+    item = max(patches, key=lambda entry: len(entry['patch']))
+    kept = item['patch'].removesuffix(PATCH_OMITTED)
+    item['patch'] = kept[:len(kept) // 2].rsplit('\n', 1)[0] + PATCH_OMITTED
+    return True
+
+
 def _citation_catalog(manifest: Dict[str, Any]) -> List[Dict[str, Any]]:
     """Small exact-source choices; never synthetic filenames or multiline excerpts."""
     references: List[Dict[str, Any]] = []
@@ -1032,6 +1055,29 @@ def _citation_catalog(manifest: Dict[str, Any]) -> List[Dict[str, Any]]:
              'context': (reference.get('excerpt') or reference.get('file') or
                          _citation_source_text(reference, manifest)[:500])}
             for index, reference in enumerate(references[:128])]
+
+
+def _link_recommendations(ai_data: Dict[str, Any], catalog: List[Dict[str, Any]]) -> None:
+    """Turn {source_id, text} recommendations into text plus a server-made citation link.
+
+    Small models do not reliably repeat a recommendation verbatim inside a citation,
+    so the link is built here; _supported_recommendations still checks it against the source.
+    """
+    recommendations = ai_data.get('recommendations')
+    if not isinstance(recommendations, list):
+        return
+    known = {row['source_id'] for row in catalog}
+    texts = []
+    for item in recommendations:
+        if isinstance(item, str):
+            texts.append(item)  # legacy shape: linked by an evidence citation's "recommendation" field
+        elif (isinstance(item, dict) and item.get('source_id') in known
+              and isinstance(item.get('text'), str) and item['text'].strip()):
+            texts.append(item['text'])
+            if isinstance(ai_data.get('evidence'), list):
+                ai_data['evidence'].append({'source_id': item['source_id'], 'recommendation': item['text'],
+                                            'reason': 'Source of the issue this recommendation addresses'})
+    ai_data['recommendations'] = texts
 
 
 def _resolve_citation_ids(ai_data: Dict[str, Any], catalog: List[Dict[str, Any]]) -> None:
@@ -1082,7 +1128,10 @@ def _evaluation_response_shape(dimensions: List[str], catalog: List[Dict[str, An
     strings = {'type': 'array', 'items': {'type': 'string'}, 'maxItems': 2}
     properties = {'dimensions': {'type': 'object', 'properties': dimension_shapes,
         'required': dimensions, 'additionalProperties': False}, 'analysis': {'type': 'string'},
-        'strengths': strings, 'weaknesses': strings, 'recommendations': strings,
+        'strengths': strings, 'weaknesses': strings,
+        'recommendations': {'type': 'array', 'maxItems': 2, 'items': {'type': 'object', 'properties': {
+            'source_id': citation['properties']['source_id'], 'text': {'type': 'string'}},
+            'required': ['source_id', 'text'], 'additionalProperties': False}},
         'evidence': references, 'confidence': {'type': 'number'}}
     return {'type': 'object', 'properties': properties, 'required': list(properties), 'additionalProperties': False}
 
@@ -1197,16 +1246,18 @@ async def _run_ai_evaluation(
         evidence["pr"].get("number", 0),
         evidence,
     )
-    manifest_json = json.dumps(manifest, default=str, indent=2)
-    if len(manifest_json.encode("utf-8")) > MAX_EVIDENCE_MANIFEST_BYTES:
-        raise EvidenceUnavailableError("Pull request evidence manifest exceeds the supported size")
     citation_catalog = _citation_catalog(manifest)
     if not citation_catalog:
         raise EvidenceUnavailableError('No exact citation sources are available for evaluation')
     example_source_id = citation_catalog[0]['source_id']
     citation_choices = {name: _dimension_citation_choices(name, citation_catalog) for name in assessable_dimensions}
 
-    prompt = f"""
+    # The model sees a copy whose longest patches are shortened until it fits; citations
+    # still resolve and validate against the full manifest.
+    prompt_manifest = json.loads(json.dumps(manifest, default=str))
+    while True:
+        manifest_json = json.dumps(prompt_manifest, default=str, indent=2)
+        prompt = f"""
 Evaluate GitHub user '{github_username}' for the repository contribution below.
 Use only the supplied pull request evidence. Do not invent files, tests, reviews,
 security properties, or outcomes. This is a PR-scoped evaluation focused on
@@ -1223,7 +1274,9 @@ Evidence manifest (the only allowed citation source):
 {manifest_json}
 
 Citation catalog (IDs resolve on the server to exact manifest sources):
-{json.dumps(citation_catalog, ensure_ascii=True)}
+{json.dumps([{'source_id': row['source_id'], 'reference': row['reference'],
+              **({} if row['context'] in row['reference'].values() else {'context': row['context']})}
+             for row in citation_catalog], ensure_ascii=True)}
 
 Assess code correctness, readability, maintainability, API design, validation,
 error handling, security, automated tests, edge cases, and architecture
@@ -1244,7 +1297,7 @@ Scoring contract:
 - Use the following dimension-specific source choices. Each reasoning must
   explicitly name its cited file/function, commit SHA/message, or check name,
   and explain the observed contribution rather than a generic impression:
-{json.dumps(citation_choices, ensure_ascii=True)}
+{json.dumps({name: [row['source_id'] for row in rows] for name, rows in citation_choices.items()})}
 - Do not return any dimension listed as insufficient evidence or not assessed.
 - Please do not invent a score for excluded dimensions.
 - Do not decide or change evidence eligibility; the backend has already determined it.
@@ -1278,8 +1331,10 @@ Recommendation contract:
   specific incompatibility that requires it.
 - Do not give generic advice such as "add more tests", "improve security", or
   "optimize performance" without a specific observed issue.
-- Each recommendation needs one matching evidence citation whose
-  "recommendation" field repeats the recommendation text exactly.
+- Each recommendation is an object: "source_id" is the catalog source that
+  shows the issue, and "text" is the recommendation.
+- For each weakness you list, give one recommendation that fixes it, citing
+  the source where the weakness is visible.
 - Use empty recommendation/weakness arrays when no specific observed issue is
   established. Never invent an issue merely to fill the example response.
 - Keep the response concise: one sentence of reasoning and exactly one best
@@ -1299,13 +1354,19 @@ Return JSON only with this exact shape:
   "analysis": "Evidence-backed overall assessment",
   "strengths": ["Evidence-backed strength"],
   "weaknesses": ["Evidence-backed weakness"],
-  "recommendations": ["Specific action grounded in a cited issue"],
+  "recommendations": [{{"source_id": "{example_source_id}", "text": "Specific action for the issue visible in that source"}}],
   "evidence": [
-    {{"source_id": "{example_source_id}", "reason": "Explain what this actual source establishes", "recommendation": "Exact recommendation text, or omit this field if there is no recommendation"}}
+    {{"source_id": "{example_source_id}", "reason": "Explain what this actual source establishes"}}
   ],
   "confidence": 0.0
 }}
 """
+        fits = (len(manifest_json.encode("utf-8")) <= MAX_EVIDENCE_MANIFEST_BYTES
+                and len(prompt.encode("utf-8")) <= MAX_MODEL_PROMPT_BYTES)
+        if fits or not _shorten_longest_patch(prompt_manifest):
+            break
+    if len(manifest_json.encode("utf-8")) > MAX_EVIDENCE_MANIFEST_BYTES:
+        raise EvidenceUnavailableError("Pull request evidence manifest exceeds the supported size")
     if len(prompt.encode("utf-8")) > MAX_MODEL_PROMPT_BYTES:
         raise EvidenceUnavailableError("Evaluation prompt exceeds the supported size")
     prompt_size = len(prompt.encode("utf-8"))
@@ -1361,6 +1422,7 @@ Return JSON only with this exact shape:
 
     if not isinstance(ai_data, dict):
         raise ModelResponseValidationError("AI response must be a JSON object")
+    _link_recommendations(ai_data, citation_catalog)
     _resolve_citation_ids(ai_data, citation_catalog)
     dimensions = ai_data.get("dimensions")
     if not isinstance(dimensions, dict):

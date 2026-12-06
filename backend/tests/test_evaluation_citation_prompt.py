@@ -23,7 +23,7 @@ async def test_model_selects_real_server_citations_without_placeholder_paths(mon
         shape = kwargs['format']
         assert kwargs['options']['num_predict'] == 2048
         assert kwargs['options']['num_ctx'] == 16384
-        assert shape['properties']['recommendations']['items']['type'] == 'string'
+        assert shape['properties']['recommendations']['items']['required'] == ['source_id', 'text']
         assert shape['properties']['evidence']['items']['properties']['source_id']['enum'] == [row['source_id'] for row in catalog]
         delivery = shape['properties']['dimensions']['properties']['delivery']['properties']['evidence']['items']
         assert delivery['properties']['source_id']['enum'] == [row['source_id'] for row in catalog if 'commit_sha' in row['reference']]
@@ -151,3 +151,41 @@ async def test_evaluation_uses_the_configured_evaluation_model(monkeypatch):
     assert seen['model'] == 'llama3.1:8b'
     monkeypatch.setattr(evaluation.settings, 'OLLAMA_EVALUATION_MODEL', '')
     assert evaluation._evaluation_model() == evaluation.settings.OLLAMA_MODEL
+
+
+def test_recommendation_names_its_source_and_the_server_builds_the_link():
+    catalog = [{'source_id': 'SRC-1', 'reference': {'file': 'a.py', 'line': 3, 'excerpt': 'return eval(text)'}}]
+    data = {'evidence': [], 'dimensions': {}, 'recommendations': [
+        {'source_id': 'SRC-1', 'text': 'Replace eval(text) in a.py with ast.literal_eval.'},
+        {'source_id': 'SRC-9', 'text': 'Unknown source is dropped.'},
+        'Legacy string recommendation.',
+    ]}
+    evaluation._link_recommendations(data, catalog)
+    assert data['recommendations'] == ['Replace eval(text) in a.py with ast.literal_eval.', 'Legacy string recommendation.']
+    evaluation._resolve_citation_ids(data, catalog)
+    assert data['evidence'] == [{'file': 'a.py', 'line': 3, 'excerpt': 'return eval(text)',
+                                 'recommendation': 'Replace eval(text) in a.py with ast.literal_eval.',
+                                 'reason': 'Source of the issue this recommendation addresses'}]
+
+
+@pytest.mark.asyncio
+async def test_large_pull_requests_are_shortened_to_fit_instead_of_refused(monkeypatch):
+    evidence = _evidence()
+    big = ''.join(f'+line_{n} = compute_value({n})\n' for n in range(3000))
+    evidence['files'][0]['patch'] = '@@ -0,0 +1,3000 @@\n' + big
+    prompts = []
+    model = Mock()
+    model.invoke.side_effect = lambda prompt, **kwargs: prompts.append(prompt) or _model_response()
+    monkeypatch.setattr(evaluation, 'check_ollama_connection', lambda: True)
+    monkeypatch.setattr(evaluation, 'get_ollama_llm', lambda **kwargs: model)
+    try:
+        await evaluation._run_ai_evaluation('developer', {'owner': 'owner', 'name': 'repo'}, evidence, 'code_quality')
+    except evaluation.EvaluationProcessingError:
+        pass  # the canned response may not match the edited evidence; only the prompt matters here
+    assert prompts and len(prompts[0].encode('utf-8')) <= evaluation.MAX_MODEL_PROMPT_BYTES
+    assert 'rest of this patch omitted to fit the model context' in prompts[0]
+
+
+def test_action_verbs_are_recognised_in_any_common_form():
+    assert evaluation._action_terms({'adding', 'checks', 'validating', 'verify', 'user', 'tested'}) == {
+        'adding', 'checks', 'validating', 'verify', 'tested'}
