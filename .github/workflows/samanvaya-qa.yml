@@ -124,7 +124,8 @@ jobs:
               echo "Uploading $suite results from $report (exit code: $exit_code)"
               SAMANVAYA_TEST_SUITE="$suite" \
               CI_TEST_EXIT_CODE="$exit_code" \
-              python ci/upload_junit_results.py --junit "$report" || upload_failed=1
+              python ci/upload_junit_results.py --junit "$report" \
+                || echo "::warning::Could not upload $suite results to Samanvaya; the JUnit artifact still holds them and the test outcome is unaffected"
             else
               echo "::error::Report file missing for suite $suite"
               upload_failed=1
