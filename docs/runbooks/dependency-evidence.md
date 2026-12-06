@@ -5,7 +5,7 @@ Connect the GitHub repository to a Samanvaya project and open **Dependency evide
 ## Set up collection
 
 1. Configure the existing backend GitHub read integration with repository Contents, Actions and Pull requests read permissions. Collection needs outbound GitHub API access and outbound HTTPS to GitHub artifact storage.
-2. For automatic setup PR creation, configure `GITHUB_EVIDENCE_SETUP_TOKEN` through the backend secret mechanism. Use a separate repository-scoped credential with Contents, Workflows and Pull requests write permissions.
+2. Automatic setup PR creation uses `GITHUB_TOKEN`, which then needs Contents, Workflows and Pull requests write permissions. To keep the always-on token read-only, set a separate repository-scoped `GITHUB_EVIDENCE_SETUP_TOKEN` with those write permissions instead; it takes precedence.
 3. In **Dependency evidence**, review the YAML and select **Approve reviewed workflow**. For manual installation, copy the YAML, add `.github/workflows/samanvaya-evidence.yml` on a new branch, open a pull request, and register its number in the panel.
 4. Have the repository owner or an authorized repository administrator review and merge the setup PR through the normal GitHub process. Samanvaya checks the PR, the single workflow file it added, its exact fingerprint on the default branch, and the active Actions workflow.
 5. Run the workflow on an approved branch or wait for its next push or scheduled run. Use **Synchronize evidence** to reconcile immediately. Startup and periodic reconciliation also collect eligible completed runs while the artifacts are available.

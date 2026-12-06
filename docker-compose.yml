@@ -1,0 +1,25 @@
+# Local MongoDB for the Samanvaya backend (MONGO_URI=mongodb://localhost:27017 in backend/.env).
+# Start:  docker compose up -d mongo
+# Stop:   docker compose stop mongo        (keeps data)
+# Reset:  docker compose down -v           (deletes the mongo_data volume)
+name: samanvaya
+
+services:
+  mongo:
+    image: mongo:7
+    container_name: samanvaya-mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    restart: unless-stopped
+
+volumes:
+  mongo_data:
+    name: samanvaya_mongo_data

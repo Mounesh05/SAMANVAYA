@@ -427,3 +427,16 @@ def test_cross_project_and_read_only_writes_are_rejected(monkeypatch):
         assert client.post(base + "/sync").status_code == 403
         assert client.post(base + "/approve", json={"revision": REV, "workflow_sha256": "a" * 64}).status_code == 403
     assert access.await_count == 2
+
+
+@pytest.mark.parametrize("setup, read, expected", [
+    ("setup-token", "read-token", "setup-token"),
+    ("", "read-token", "read-token"),
+    ("", "", None),
+])
+def test_setup_pr_writer_uses_dedicated_token_or_falls_back_to_github_token(monkeypatch, setup, read, expected):
+    monkeypatch.setattr(collector.settings, "GITHUB_EVIDENCE_SETUP_TOKEN", setup)
+    monkeypatch.setattr(collector.settings, "GITHUB_TOKEN", read)
+    monkeypatch.setattr(collector, "GitHubClient", lambda token=None: SimpleNamespace(token=token))
+    writer = collector.DependencyCollection(client=object()).writer
+    assert (writer.token if writer else None) == expected

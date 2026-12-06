@@ -112,8 +112,9 @@ def validate_metadata(meta, reports, item, run, scope, component, workflow):
 class DependencyCollection:
     def __init__(self, client=None, writer=None):
         self.client = client or GitHubClient()
-        token = settings.GITHUB_EVIDENCE_SETUP_TOKEN
-        self.writer = writer or (GitHubClient(token) if token and token != settings.GITHUB_TOKEN else None)
+        # A dedicated setup token is optional; one-token installs open the setup PR with GITHUB_TOKEN.
+        token = settings.GITHUB_EVIDENCE_SETUP_TOKEN or settings.GITHUB_TOKEN
+        self.writer = writer or (GitHubClient(token) if token else None)
 
     async def scope(self, project, org):
         linked = await ProjectRepository().find_by_id(project)
