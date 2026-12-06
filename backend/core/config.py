@@ -12,8 +12,6 @@ class Settings(BaseSettings):
     # ── Environment ──────────────────────────────────────────────
     ENVIRONMENT: str = "development"  # development, staging, production
     DEBUG: bool = True
-    UVICORN_HOST: str = "0.0.0.0"
-    UVICORN_PORT: int = Field(default=8000, ge=1, le=65535)
     PR_MULTI_AGENT_INTERNAL_ENABLED: bool = False
     PR_MULTI_AGENT_MANUAL_ENABLED: bool = False  # Manual API/UI worker, development/test only.
     PR_MULTI_AGENT_AUTO_ENABLED: bool = False

@@ -6,7 +6,7 @@ Organizational transfer workflow.
 from fastapi import APIRouter, HTTPException, Depends, Query
 from typing import List, Optional
 from repositories.transfer_repository import TransferRepository
-from services.transfer_service import TransferService
+from domain.services.transfer_service import TransferService
 from core.dependencies import get_current_user, require_permission
 from core.permissions import Permission, get_user_permissions
 from core.audit import log_audit, AuditAction

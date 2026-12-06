@@ -13,7 +13,7 @@ import pytest
 from fastapi import HTTPException
 
 from core.permissions import Permission, ROLE_PERMISSIONS
-from services.transfer_service import TransferService
+from domain.services.transfer_service import TransferService
 from test_performance_access import records, service as performance_service  # noqa: F401  (fixture reuse)
 
 HR_STAGES = ["pending_hr_validation", "pending_hr_review"]

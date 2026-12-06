@@ -14,7 +14,7 @@ Coverage:
 import pytest
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, patch
-from services.transfer_service import TransferService
+from domain.services.transfer_service import TransferService
 from repositories.transfer_repository import TransferRepository
 from repositories.user_repository import UserRepository
 from domain.models.transfer import (

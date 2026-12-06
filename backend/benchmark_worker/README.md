@@ -60,8 +60,8 @@ not need Docker and remain available when these comparisons are disabled.
    is `$env:ALGORITHM_BENCHMARK_ENABLED = "true"`.
 6. For a native Windows benchmark backend, run from `backend` with
    `python -m uvicorn main:app --host 127.0.0.1 --port 8000` using its configured
-   environment. Avoid `--reload`, multiple `--workers`, and the development
-   `start.py` launcher for this process: Windows reload/worker modes can select an
+   environment. Avoid `--reload` and multiple `--workers`
+   for this process: Windows reload/worker modes can select an
    event loop without asyncio subprocess support. Keep the existing frontend/API
    configuration and authentication flow.
 7. Sign in with project access, open **Code Quality**, expand the sorting comparison
