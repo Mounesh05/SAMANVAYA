@@ -267,9 +267,9 @@ def test_existing_qa_workflow_is_parseable_and_preserves_multilanguage_checks():
     assert any(step.get("uses", "").startswith("actions/setup-node@") for step in steps)
     assert any(step.get("run") == "bash ci/run_tests.sh" for step in steps)
     upload = next(step for step in steps if step.get("name") == "Upload results to Samanvaya")
-    assert upload["if"] == "always() && github.event_name != 'pull_request'"
+    assert upload["if"] == "!cancelled() && github.event_name != 'pull_request'"
     final = next(step for step in steps if step.get("name") == "Fail workflow when tests fail")
-    assert final["if"] == "always()" and "TEST_EXIT_CODE" in final["run"]
+    assert final["if"] == "!cancelled()" and "TEST_EXIT_CODE" in final["run"]
 
 
 def test_qa_workflow_bootstraps_existing_static_parser_before_python_tests():
