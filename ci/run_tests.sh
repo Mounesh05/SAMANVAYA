@@ -112,7 +112,6 @@ run_python_tests() {
     local junit="$PWD/test-results-python.xml"
     (cd "$project_dir" && python -m pytest tests -q --junitxml="$junit")
     local exit_code=$?
-    set -e
     
     log_info "Python tests completed with exit code: $exit_code"
     
@@ -160,7 +159,6 @@ run_vitest_tests() {
     set +e
     npx vitest run --reporter=junit --outputFile=test-results-frontend.xml
     local exit_code=$?
-    set -e
     
     # Move results file to root if we're in a subdirectory
     if [ "$frontend_dir" != "." ]; then
@@ -195,7 +193,6 @@ run_jest_tests() {
     set +e
     npm test -- --ci --reporters=jest-junit
     local exit_code=$?
-    set -e
     
     log_info "Jest tests completed with exit code: $exit_code"
     
@@ -215,7 +212,6 @@ run_maven_tests() {
     set +e
     mvn test
     local exit_code=$?
-    set -e
     
     # Locate and copy JUnit XML results
     if [ -d "target/surefire-reports" ]; then
@@ -255,7 +251,6 @@ run_gradle_tests() {
     set +e
     ./gradlew test --no-daemon
     local exit_code=$?
-    set -e
     
     # Locate and copy JUnit XML results
     if [ -d "build/test-results/test" ]; then

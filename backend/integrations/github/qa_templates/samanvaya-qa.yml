@@ -19,7 +19,7 @@ jobs:
       - uses: actions/setup-node@v4
         if: hashFiles('package.json', 'frontend/package.json') != ''
         with:
-          node-version: "20"
+          node-version: "22"
 
       - name: Install dependencies
         run: |
@@ -51,11 +51,14 @@ jobs:
           GITHUB_REF_NAME: ${{ github.ref_name }}
           GITHUB_SHA: ${{ github.sha }}
         run: |
-          if [ -n "$TEST_RESULTS_FILE" ] && [ -f "$TEST_RESULTS_FILE" ]; then
-            echo "✅ Uploading test results: $TEST_RESULTS_FILE"
-            # A reporting failure is not a test failure: warn, so the job (and the developer's task) reflects the tests only.
-            SAMANVAYA_TEST_SUITE="${SAMANVAYA_TEST_SUITE}" python ci/upload_junit_results.py --junit "$TEST_RESULTS_FILE" \
-              || echo "::warning::Could not upload test results to Samanvaya; the test outcome above is unaffected"
+          if [ -s test-results-manifest.tsv ]; then
+            # One row per suite (run_tests.sh), so a python+frontend repo reports both, not only the last.
+            while IFS=$'\t' read -r suite report exit_code; do
+              echo "✅ Uploading $suite test results: $report"
+              # A reporting failure is not a test failure: warn, so the job (and the developer's task) reflects the tests only.
+              SAMANVAYA_TEST_SUITE="$suite" python ci/upload_junit_results.py --junit "$report" \
+                || echo "::warning::Could not upload $suite test results to Samanvaya; the test outcome above is unaffected"
+            done < test-results-manifest.tsv
           else
             echo "⚠️  No test results file found - creating failure report for Samanvaya"
             cat > workflow-failure.xml << 'EOF'
