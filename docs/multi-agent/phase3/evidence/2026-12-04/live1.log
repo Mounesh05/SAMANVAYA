@@ -1,2 +1,0 @@
-{"exit_code": 1, "aborted": "free RAM 20.0% below 25.0% floor", "elapsed_s": 8.2, "peaks": {"min_free_ram_pct": 20.0, "max_cpu_pct": 32.8, "max_ollama_rss_mib": 64, "max_vram_mib": 4}, "within_budget": false, "preflight_free_ram_pct": 27.2}
-exit=1

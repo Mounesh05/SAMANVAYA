@@ -31,7 +31,6 @@ vi.mock('../api/algorithms.api', () => ({
     getPRIntelligence: vi.fn(),
     getAvailability: vi.fn(),
     getCompatibilityRuns: vi.fn(),
-    getRelationships: vi.fn(),
     getRequirementSources: vi.fn(),
     getContracts: vi.fn(),
     getHistory: vi.fn(),
@@ -93,7 +92,6 @@ beforeEach(() => {
   algorithmsApi.getPRIntelligence.mockResolvedValue({ analyses: [] });
   algorithmsApi.getAvailability.mockResolvedValue({ available: false });
   algorithmsApi.getCompatibilityRuns.mockResolvedValue({ runs: [] });
-  algorithmsApi.getRelationships.mockResolvedValue({ relationships: [] });
   algorithmsApi.getRequirementSources.mockResolvedValue({ sources: [] });
   algorithmsApi.getContracts.mockResolvedValue({ contracts: [] });
   algorithmsApi.getHistory.mockResolvedValue({ history: [] });

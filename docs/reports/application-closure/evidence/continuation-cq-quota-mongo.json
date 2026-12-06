@@ -1,6 +1,0 @@
-{
-  "mongodb_clients": 8,
-  "tenant_limit": 2,
-  "admitted": 2,
-  "declined": 6
-}

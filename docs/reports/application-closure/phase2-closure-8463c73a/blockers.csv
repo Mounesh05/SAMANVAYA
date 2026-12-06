@@ -1,4 +1,0 @@
-blocker_id,requirement_id,reason,missing_prerequisite,attempted_actions,owner_action,remaining_work,status
-B-01,SEM-11/I-15,CI JUnit upload needs an authorized GitHub workflow run,gh CLI and authorization to push/run workflows,Produced local JUnit for backend (4806 cases) and frontend (539),Authorize push and run the workflow; verify artifact IDs/downloads,Upload verification,BLOCKED
-B-02,AL2-UI-09/AL2-UI-12,No truncated-source or incomparable-measurement record in E2E data,A live fixture that triggers truncation / metric mismatch,Component tests pass,Optional: seed such a run and recheck in browser,Browser check,NOT_RUN
-B-03,REC-04/SEM-12,Held-out corpus labelled by the implementing agent,An independent labeller,"31-function corpus, labels fixed before running",Have someone else label/extend the corpus,Independent accuracy,PARTIAL
