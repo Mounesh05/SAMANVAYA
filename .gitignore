@@ -143,6 +143,7 @@ npm-audit.json
 *.crt
 secrets/
 credentials/
+/credentials.txt
 DEMO_CREDENTIALS.txt
 
 # ------------------------------------------------------------------------------
