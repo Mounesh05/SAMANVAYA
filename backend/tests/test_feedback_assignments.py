@@ -76,7 +76,7 @@ def hr_ratings(*values):
     return FeedbackReviewSubmit(ratings=[{"dimension": d, "rating": v} for d, v in zip(HR_DIMENSIONS, values)])
 
 
-async def test_hr_rates_any_engineer_and_counts_as_half_of_the_reviewer_part(org):
+async def test_hr_rates_any_engineer_and_roles_follow_the_universal_weights(org):
     from domain.services.feedback_assignment_service import HRReviewStart
     peer = await svc().create(create("D2"), {"employee_id": "L"})  # developers review peers on their project
     await svc().submit(peer["id"], ratings(5, 5, 5, 5), {"employee_id": "D2"})
@@ -88,9 +88,10 @@ async def test_hr_rates_any_engineer_and_counts_as_half_of_the_reviewer_part(org
     assert again["id"] == hr["id"]  # reopening the form never duplicates it
     await svc().submit(hr["id"], hr_ratings(1, 1, 1, 1), {"employee_id": "H"})
     record = await org.developer_performances.find_one({"developer_id": "D"})
-    # Colleagues average 100, HR 20: two equal halves -> 60 -> 6 of 10 points; evidence 54 of 90.
-    assert record["contribution_credit"]["components"]["human_score"] == 60
-    assert record["final_score"] == 60
+    # Peer (0.10) and QA (0.15) rate 100, HR (0.20) rates 1 -> 0: (10 + 15) / 0.45 = 55.56
+    # -> 5.56 of 10 points; evidence 54 of 90.
+    assert record["contribution_credit"]["components"]["human_score"] == 55.56
+    assert record["final_score"] == 59.56
     with pytest.raises(HTTPException):
         await svc().start_hr_review(HRReviewStart(employee_id="D", period="2026-Q3"), {"employee_id": "L"})
 

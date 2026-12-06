@@ -72,7 +72,17 @@ async def test_signed_intake_is_idempotent_and_does_not_write_legacy_scores(stor
     assert await db.ai_runs.count_documents({"agent_type": "performance_human_review"}) == 1
     assert await db.developer_performances.count_documents({}) == 0
     summary = await service().summary(run.run_id, {"employee_id": "D"})
-    assert summary["aggregation"]["status"] == "POLICY_PENDING"
+    aggregation = summary["aggregation"]
+    # The Lead rated one observed dimension (4 -> 75); without the period's evidence score E the blend waits.
+    assert aggregation["policy_id"] == "universal-human-policy" and aggregation["status"] == "INCOMPLETE"
+    assert aggregation["calculation"]["human_score"]["value"] == 75
+    assert aggregation["calculation"]["combined_score"] is None
+    scope = run.evidence.snapshot.scope
+    await db.developer_performances.insert_one({"developer_id": "D", "period_start": scope.period_start,
+        "period_end": scope.period_end, "contribution_credit": {"status": "scored", "components": {"objective_score": 60}}})
+    aggregation = (await service().summary(run.run_id, {"employee_id": "D"}))["aggregation"]
+    # 60 x 0.9 + 75 x 0.1
+    assert aggregation["status"] == "COMPLETE" and aggregation["calculation"]["combined_score"]["value"] == 61.5
     assert "workplace:private-reference" not in str(summary) and "Observed specific" not in str(summary)
 
 

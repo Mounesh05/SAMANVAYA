@@ -106,6 +106,8 @@ class HumanPolicy(FrozenContract):
     roles: Annotated[tuple[HumanRoleRule, ...], Field(min_length=1, max_length=5)]
     ceo_weight: Literal[0] = 0
     nonobserved_rule: Literal["BLOCK_UNTIL_APPROVED_RESOLUTION"] = "BLOCK_UNTIL_APPROVED_RESOLUTION"
+    # SUBMITTED_ROLES renormalises role weights over the roles that reviewed.
+    role_completeness: Literal["ALL_ROLES", "SUBMITTED_ROLES"] = "ALL_ROLES"
     method_version: Literal["human-aggregation-v1"] = HUMAN_METHOD_VERSION
 
     @model_validator(mode="after")

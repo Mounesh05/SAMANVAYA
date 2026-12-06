@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     
     # ── Database ──────────────────────────────────────────────────
     MONGO_URI: str = "mongodb://localhost:27017"
-    DB_NAME: str = "samanvaya"
+    DB_NAME: str = "Samanvaya"
     DEFAULT_ORG_ID: str = "ORG001"
     DB_MAX_POOL_SIZE: int = 10
     DB_MIN_POOL_SIZE: int = 2
@@ -85,9 +85,9 @@ class Settings(BaseSettings):
     PR_WORKFLOW_MAX_ACTIVE_TOTAL: int = Field(default=100, ge=1, le=10000)
 
     # ── Evaluation policy (EV-05) ─────────────────────────────────
-    # Manual 1-10 baseline scores blend into the PR-only advisory score. Off
-    # until the organisation approves a calibrated human-score policy.
-    EVALUATION_HUMAN_BASELINE_ENABLED: bool = False
+    # Manual 1-10 baseline scores blend 10% into the PR-only advisory score.
+    # Set false to hide the field and reject manual scores.
+    EVALUATION_HUMAN_BASELINE_ENABLED: bool = True
 
     # ── GitHub ────────────────────────────────────────────────────
     GITHUB_TOKEN: str = ""

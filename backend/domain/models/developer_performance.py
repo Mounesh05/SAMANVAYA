@@ -142,6 +142,7 @@ class DeveloperPerformance(BaseModel):
     # Final Score
     final_score: float = Field(..., ge=0, le=100, description="Total performance score (0-100)")
     contribution_credit: Optional[ContributionCredit] = None
+    human_review_count: int = 0  # submitted feedback reviews counted in the reviewer part
     credit_history: List[Dict[str, Any]] = Field(default_factory=list)
     credit_status: str = Field(default="advisory", description="advisory, appealed, reviewed")
     appeal: Optional[Dict[str, Any]] = None

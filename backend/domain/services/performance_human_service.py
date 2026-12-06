@@ -6,6 +6,7 @@ sources and approved anchors are independently validated. No LLM is invoked.
 """
 
 from datetime import datetime, timezone
+from decimal import Decimal
 
 from fastapi import HTTPException
 
@@ -17,7 +18,8 @@ from domain.models.performance_human import (
     EligibleHumanReview, HumanPolicyDraftRequest, HumanReviewerAssignmentRequest, HumanReviewRequest, HumanReviewRevisionRequest,
 )
 from domain.services.performance_artifact_store import _context, _read, _verify, _write
-from intelligence.performance_human import aggregate_human_reviews
+from domain.models.performance_scoring import ScoreValue
+from intelligence.performance_human import aggregate_human_reviews, universal_human_policy
 
 
 class HumanScoringPending(ValueError):
@@ -84,6 +86,17 @@ async def human_review_history(assignment_id):
                 or (index and record["payload"].get("predecessor_digest") != canonical_digest(records[index - 1]))):
             raise HTTPException(409, "Human review history integrity failed")
     return records
+
+
+async def _engineering_score(scope):
+    """E for the exact assessed window: the server-computed evidence score, never a client value."""
+    record = await col("developer_performances").find_one({"developer_id": scope.employee_id,
+        "period_start": scope.period_start, "period_end": scope.period_end}, {"_id": 0, "contribution_credit": 1})
+    credit = (record or {}).get("contribution_credit") or {}
+    objective = (credit.get("components") or {}).get("objective_score")
+    if objective is None or credit.get("status") == "insufficient_evidence":
+        return None
+    return ScoreValue(unit="PERIOD_0_100", value=Decimal(str(objective)))
 
 
 class HumanFeedbackService:
@@ -278,12 +291,15 @@ class HumanFeedbackService:
                     raise HTTPException(409, "Human review scope integrity failed")
                 inputs.append(EligibleHumanReview(assignment_id=record["id"], reviewer_id=request.reviewer_id,
                     role=request.role, eligibility="ELIGIBLE" if eligible else "REVOKED",
-                    observations=review["payload"]["observations"], validated_dimensions=()))
+                    observations=review["payload"]["observations"],
+                    # OBSERVED already requires direct observation and versioned evidence references.
+                    validated_dimensions=tuple(o["dimension"] for o in review["payload"]["observations"]
+                                               if o["state"] == "OBSERVED")))
                 state = "RECORDED_UNVERIFIED" if eligible else "REVOKED"
             states.append({"role": request.role, "state": state})
-        # No production approved-policy or validated E adapter exists yet. Never
-        # infer approval from legacy is_active fields or accept authority from a client.
-        result = aggregate_human_reviews(None, tuple(inputs), None)
+        # The universal policy is server-defined; clients never supply policy authority.
+        result = aggregate_human_reviews(universal_human_policy(scope.role_at_period), tuple(inputs),
+                                         await _engineering_score(scope))
         return {"run_id": run_id, "reviews": states, "aggregation": result.model_dump(mode="json")}
 
     async def propose_policy(self, body, actor):

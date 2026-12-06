@@ -173,3 +173,47 @@ def test_weights_do_not_pass_by_decimal_context_rounding():
     data["roles"][0]["weight"] = Decimal("0.50000000000000000000000000000000001")
     with pytest.raises(ValidationError):
         m.HumanPolicy(**data)
+
+
+def full_review(role, rating):
+    from intelligence.performance_human import universal_human_policy
+    rule = next(r for r in universal_human_policy().roles if r.role == role)
+    dims = [d.dimension for d in rule.dimensions]
+    return review(role, observations=[dict(dimension=d, state="OBSERVED", rating=rating, reason="Observed this period",
+        direct_observation=True, evidence=[dict(source_reference="task:t", source_revision="v1",
+        observed_at="2026-08-01T00:00:00Z")]) for d in dims], validated_dimensions=dims)
+
+
+def test_universal_policy_scores_whoever_reviewed_with_renormalised_weights():
+    from intelligence.performance_human import universal_human_policy
+    p = universal_human_policy()
+    assert p.status == "APPROVED" and p.ceo_weight == 0
+    lead_only = aggregate(p, [full_review("LEAD", 3)])
+    assert lead_only.calculation.human_score.value == 50 and lead_only.status == "COMPLETE"
+    assert lead_only.calculation.combined_score.value == Decimal("82.40")
+    both = aggregate(p, [full_review("LEAD", 4), full_review("HR", 5)])
+    # (0.35 x 75 + 0.20 x 100) / 0.55
+    assert round(both.calculation.human_score.value, 4) == Decimal("84.0909")
+    assert aggregate(p, []).status == "INCOMPLETE"
+
+
+def test_universal_policy_scores_partial_reviews_and_waits_for_engineering():
+    from intelligence.performance_human import universal_human_policy
+    partial = aggregate(universal_human_policy(), [review()])  # LEAD rated 1 of 4 dimensions: 4 -> 75
+    assert partial.calculation.human_score.value == 75 and partial.status == "COMPLETE"
+    no_e = aggregate(universal_human_policy(), [full_review("LEAD", 5)], engineering=None)
+    assert no_e.calculation.human_score.value == 100 and no_e.calculation.combined_score is None
+
+
+def test_universal_policy_scores_only_observed_dimensions_and_disputes_still_block():
+    from intelligence.performance_human import universal_human_policy
+    evidence = [dict(source_reference="task:t", source_revision="v1", observed_at="2026-08-01T00:00:00Z")]
+    observed = dict(dimension="communication", state="OBSERVED", rating=5, reason="Seen", direct_observation=True,
+                    evidence=evidence)
+    unseen = dict(dimension="mentoring", state="NOT_OBSERVED", reason="No mentoring this period")
+    lead = review(observations=[observed, unseen], validated_dimensions=["communication"])
+    assert aggregate(universal_human_policy(), [lead]).calculation.human_score.value == 100
+    disputed = review(observations=[observed, dict(unseen, state="UNDER_REVIEW")], validated_dimensions=["communication"])
+    assert aggregate(universal_human_policy(), [disputed]).calculation.human_score is None
+    nothing = review(observations=[unseen], validated_dimensions=[])
+    assert aggregate(universal_human_policy(), [nothing]).calculation.human_score is None

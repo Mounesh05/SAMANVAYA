@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field, field_validator
 from core.database import col
 from core.permissions import Permission, get_user_permissions
 from domain.services.performance_human_service import _assigned, _current
+from intelligence.performance_human import PEER_REVIEW_WEIGHT, UNIVERSAL_ROLE_WEIGHTS, anchor_score
 
 PERIOD_PATTERN = r"^\d{4}-Q[1-4]$"
 SUBJECT_ROLES = {"DEVELOPER", "LEAD", "QA", "DEVOPS"}
@@ -58,9 +59,9 @@ class FeedbackReviewSubmit(BaseModel):
 
 
 def review_score(review) -> Optional[float]:
-    """0-100 from a review's 1-5 ratings; None when nothing was observed."""
-    ratings = [r["rating"] for r in (review or {}).get("ratings", []) if r.get("rating") is not None]
-    return round(sum(ratings) / len(ratings) / 5 * 100, 2) if ratings else None
+    """0-100 from a review's 1-5 ratings on the universal anchors; None when nothing was observed."""
+    ratings = [anchor_score(r["rating"]) for r in (review or {}).get("ratings", []) if r.get("rating") is not None]
+    return round(sum(ratings) / len(ratings), 2) if ratings else None
 
 
 def _mean(values):
@@ -70,8 +71,10 @@ def _mean(values):
 async def human_score(org_id: Optional[str], employee_id: str, period: str) -> tuple[Optional[float], int]:
     """Reviewer score (0-100) for the engineer's period, and how many reviews counted.
 
-    Colleague reviews and HR reviews are two equal halves, so several colleague reviews
-    cannot outweigh HR's workplace view. With only one group submitted, that group is the score.
+    Universal human-score policy: reviews are averaged within each reviewer role, then
+    roles are weighted (LEAD 0.35, PM 0.20, HR 0.20, QA 0.15, DEVOPS 0.10, developer peers
+    0.10) and renormalised over the roles that submitted, so several reviewers in one role
+    never outweigh another role.
     """
     query = {"employee_id": employee_id, "period": period, "status": "SUBMITTED"}
     if org_id:
@@ -79,9 +82,16 @@ async def human_score(org_id: Optional[str], employee_id: str, period: str) -> t
     rows = await col("feedback_assignments").find(query, {"_id": 0, "review": 1, "reviewer_role": 1}).to_list(200)
     scored = [(r.get("reviewer_role"), review_score(r.get("review"))) for r in rows]
     scored = [(role, value) for role, value in scored if value is not None]
-    groups = [g for g in (_mean([v for role, v in scored if role != "HR"]), _mean([v for role, v in scored if role == "HR"]))
-              if g is not None]
-    return (round(_mean(groups), 2) if groups else None), len(scored)
+    weights = {**{k: float(v) for k, v in UNIVERSAL_ROLE_WEIGHTS.items()}, "DEVELOPER": float(PEER_REVIEW_WEIGHT)}
+    by_role = {}
+    for role, value in scored:
+        if role in weights:
+            by_role.setdefault(role, []).append(value)
+    total = sum(weights[role] for role in by_role)
+    if not total:
+        return None, 0
+    score = sum(weights[role] * _mean(values) for role, values in by_role.items()) / total
+    return round(score, 2), sum(len(values) for values in by_role.values())
 
 
 async def apply_to_record(org_id, employee_id, period):

@@ -378,7 +378,10 @@ export function PerformancePage() {
                   {Number.isFinite(curr.contribution_credit.components?.evidence_points) ? <>
                     <span>Evidence {curr.contribution_credit.components.evidence_points.toFixed(1)} / 90</span>
                     <span>Reviewer {Number.isFinite(curr.contribution_credit.components.reviewer_points)
-                      ? `${curr.contribution_credit.components.reviewer_points.toFixed(1)} / 10` : 'pending / 10'}</span>
+                      ? `${curr.contribution_credit.components.reviewer_points.toFixed(1)} / 10` : 'pending / 10'}
+                      {Number.isFinite(curr.contribution_credit.components.human_score) &&
+                        ` · human score ${curr.contribution_credit.components.human_score.toFixed(1)} / 100`
+                        + (curr.human_review_count ? ` from ${curr.human_review_count} review${curr.human_review_count === 1 ? '' : 's'}` : '')}</span>
                   </> : <span style={{ color: 'var(--text-muted)' }}>Calculated with an older method; recalculate for the 90 + 10 split.</span>}
                   {curr.contribution_credit.missing_evidence?.length > 0 && (
                     <span style={{ color: 'var(--text-muted)' }}>

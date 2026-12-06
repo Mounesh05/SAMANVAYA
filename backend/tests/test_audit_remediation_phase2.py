@@ -416,7 +416,7 @@ async def test_ev05_health_reports_policy_and_scope(monkeypatch):
     monkeypatch.setattr(github_client.GitHubClient, "check_token_validity", AsyncMock(return_value=False))
     monkeypatch.setattr(evaluation, "check_ollama_connection", lambda: False)
     health = await evaluation.evaluation_health()
-    assert health["human_baseline_enabled"] is False and health["score_scope"] == "pr_advisory"
+    assert health["human_baseline_enabled"] is True and health["score_scope"] == "pr_advisory"
     assert "recent_latency" in health["model"]
 
 
