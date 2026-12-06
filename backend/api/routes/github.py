@@ -238,6 +238,17 @@ async def save_project_github_config(
         payload,
         upsert=True,
     )
+    # Linking a repository also starts dependency evidence: the default audit workflow is
+    # approved and its setup PR opened, so no separate review step is needed.
+    from core.permissions import get_user_permissions
+    allowed = Permission.MANAGE_TEST_AUTOMATION in get_user_permissions(
+        user.get("role", user.get("organizational_role", "")), user.get("is_admin", False), user.get("designation"))
+    if allowed and isinstance(user.get("org_id"), str) and user["org_id"]:
+        from domain.services.dependency_collection import DependencyCollection
+        try:
+            await DependencyCollection().auto_setup(project_id, user["org_id"], user.get("employee_id"))
+        except Exception as error:  # the saved link stands; setup can be retried from the evidence panel
+            logger.warning("Automatic dependency evidence setup failed for %s: %s", project_id, type(error).__name__)
     return payload
 
 

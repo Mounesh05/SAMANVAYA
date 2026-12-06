@@ -187,6 +187,21 @@ class DependencyCollection:
                                        max_source_bytes=MAX_WORKFLOW_BYTES))
         return file["content"]
 
+    async def auto_setup(self, project, org, actor):
+        """First-time setup on repository linking: approve the default workflow and open its setup PR.
+
+        Never replaces an existing policy; the repository owner still merges the PR on GitHub.
+        """
+        state = await col(CONFIGS).find_one({"_id": self.key(project, org)}, {"policy": 1})
+        if state and state.get("policy"):
+            return None
+        preview = await self.preview(project, org)
+        if not preview["workflow_sha256"]:
+            return None  # no supported dependency manifests to audit
+        return await self.approve(project, org, actor, SimpleNamespace(
+            branches=None, schedule="", retention=30, existing=None, create_pr=True, manual_pr=None,
+            workflow_sha256=preview["workflow_sha256"], revision=preview["revision"]))
+
     async def approve(self, project, org, actor, request):
         preview = await self.preview(project, org, request.branches, request.schedule, request.retention, request.existing)
         if not preview["workflow_sha256"] or not hmac.compare_digest(preview["workflow_sha256"], request.workflow_sha256):

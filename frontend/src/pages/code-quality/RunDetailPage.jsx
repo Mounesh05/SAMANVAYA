@@ -319,6 +319,8 @@ function AnalysisScope({ run, discoveryOnly }) {
       {(reason || discoveryOnly || run?.error) && <p>
         {reason || (discoveryOnly ? 'Static function discovery only. Quality and risk were not measured.' : run?.error)}
       </p>}
+      {/* Discovery is static function listing only: no analyzer, coverage or dependency measurement exists to show. */}
+      {!discoveryOnly && <>
       <h4>Static analysis</h4>
       <p>Tools executed: {run?.tools_executed?.join(', ') || 'None recorded'}</p>
       {otherSkips.length > 0 && <p>Other tools skipped or unavailable: {otherSkips.join(', ')}</p>}
@@ -342,6 +344,7 @@ function AnalysisScope({ run, discoveryOnly }) {
         <summary>Dependency advisory details ({advisoryCount})</summary>
         <DependencyDetails items={run.dependency_advisories} provenance={provenance} />
       </details>}
+      </>}
       {run?.is_truncated && <p>Analysis was limited to {run.changed_files?.length ?? 0} of {run.source_selection_count} selected files.</p>}
     </Card>
   );

@@ -998,3 +998,42 @@ p[role='alert']:not([class]) {
 }
 
 .work-table td.work-table-token { white-space: nowrap; }
+/* Dependency scan card: status first, one line per scanned file, settings on demand. */
+.dependency-results {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border-subtle);
+}
+.dependency-results li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.dependency-results li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.dependency-results code { font-size: 0.8125rem; }
+.dependency-outcome { color: var(--text-secondary); }
+.dependency-outcome.is-vulnerable { color: var(--danger); font-weight: 600; }
+.dependency-outcome.is-clean { color: var(--success); }
+.dependency-more, .dependency-settings { margin-top: 12px; }
+.dependency-more > summary,
+.dependency-settings > summary,
+.dependency-settings details > summary { cursor: pointer; font-weight: 550; color: var(--text-secondary); }
+.dependency-more > :not(summary) { margin-top: 8px; }
+.dependency-choice { display: grid; gap: 6px; max-width: 28rem; font-size: 0.875rem; font-weight: 600; }
+.dependency-settings > :not(summary) { margin-top: 12px; }
+.dependency-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.dependency-fingerprint { font-size: 0.8125rem; color: var(--text-muted); overflow-wrap: anywhere; }
+.dependency-yaml {
+  max-height: 360px;
+  overflow: auto;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--bg-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+.dependency-settings details > :not(summary) { margin-top: 8px; }

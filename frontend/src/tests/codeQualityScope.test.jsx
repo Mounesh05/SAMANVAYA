@@ -134,6 +134,8 @@ it('does not present discovery-only snapshots as clean quality analysis', async 
   expect(screen.queryByRole('tab', { name: 'Overview' })).not.toBeInTheDocument();
   expect(screen.queryByText(/Quality score/)).not.toBeInTheDocument();
   expect(screen.queryByText(/0 issues|passes all quality/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Tools executed/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Dependency vulnerabilities/)).not.toBeInTheDocument();
 });
 
 it('shows partial tools and unavailable coverage with recorded findings', async () => {

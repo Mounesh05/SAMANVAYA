@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useQuery, useMutation } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { githubApi } from '../../api/github.api';
 import { useAuthStore } from '../../store/useAuthStore';
 import { hasPermission, PERMISSIONS } from '../../auth/permissions';
@@ -72,6 +72,7 @@ export function GitHubSyncPage() {
   const repeated = (key) => new Set(filled.map((m) => m[key].toLowerCase())).size !== filled.length;
   const duplicateMapping = !incompleteMapping && (repeated('employee_id') || repeated('github_username'));
   const updateMapping = (index, field, value) => setMappings(mappings.map((m, i) => (i === index ? { ...m, [field]: value } : m)));
+  const queryClient = useQueryClient();
   const projectConfigMutation = useMutation({
     mutationFn: (form) =>
       githubApi.saveProjectConfig(form.project_id, {
@@ -84,6 +85,8 @@ export function GitHubSyncPage() {
       }),
     onSuccess: (data) => {
       projectConfigQuery.refetch();
+      // Saving a link also starts dependency evidence setup on the server.
+      queryClient.invalidateQueries({ queryKey: ['dependency-evidence'] });
       const { developer_mappings: saved = [], ...repository } = data;
       setProjectConfigForm((current) => ({ ...current, ...repository }));
       setMappings(saved.length ? saved : [blankMapping]);

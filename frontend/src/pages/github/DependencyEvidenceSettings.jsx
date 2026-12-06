@@ -62,9 +62,50 @@ function ScanDetails({ scan, repository }) {
   </details>;
 }
 
-export function DependencyEvidenceSettings({ projectId, canManage }) {
-  const session = useSessionScope();
-  const path = '/github/projects/' + encodeURIComponent(projectId) + '/dependency-evidence';
+// Stored times are UTC without an offset; without the Z the browser would read them as local time.
+const when = (value) => new Date(/(?:[zZ]|[+-]\d\d:\d\d)$/.test(value) ? value : value + 'Z').toLocaleString();
+
+const WAITING = new Set(['awaiting_owner_approval', 'installation_pr_created', 'installation_pending']);
+
+// One status sentence, so the card states where setup is and what happens next.
+function headline(current) {
+  if (!current.policy) return current.status === 'unsupported_dependency_format'
+    ? 'No supported dependency files (pinned requirements.txt or package-lock.json) were found in this repository.'
+    : 'Not set up yet. Saving the repository configuration above sets it up automatically.';
+  if (current.status === 'manual_installation_required')
+    return 'Add the workflow to the repository by hand: open Workflow settings below and copy the YAML.';
+  if (WAITING.has(current.status)) return current.policy.pr
+    ? 'Waiting for the setup pull request to be merged on GitHub. Scanning starts after the merge.'
+    : 'Waiting for GitHub to register the scan workflow.';
+  const finished = current.last_successful_scan?.completed_at;
+  return 'Scans automatically on every push to ' + current.policy.branches.join(', ')
+    + (finished ? '. Last scan finished ' + when(finished) + '.' : '. No scan has finished yet.');
+}
+
+// Short, actionable reasons for the summary list; the full wording stays in Scan details.
+const SKIP_HINTS = {
+  no_exact_python_pins: 'versions are ranges; pin them with == to scan',
+  unsupported_python_options: 'uses requirement options the scanner does not support',
+  unsupported_npm_inputs: 'npm inputs the scanner does not support',
+  auditor_failed: 'the scanner failed on this run',
+};
+
+function LatestResults({ scan }) {
+  return <ul className="dependency-results">
+    {(scan.components || []).map(component => {
+      const files = Object.keys(component.inputs).join(', ');
+      const count = component.findings?.length;
+      const outcome = component.status === 'skipped' || count == null
+        ? <span className="dependency-outcome">Not scanned: {SKIP_HINTS[component.reason] || label(component.reason || component.status).toLowerCase()}</span>
+        : count === 0 ? <span className="dependency-outcome is-clean">No known vulnerabilities</span>
+          : <span className="dependency-outcome is-vulnerable">{count} vulnerable package{count === 1 ? '' : 's'}</span>;
+      return <li key={component.id}><code>{files}</code>{outcome}</li>;
+    })}
+  </ul>;
+}
+
+function WorkflowSettings({ path, current, canManage, onChanged }) {
+  const [open, setOpen] = useState(current.status === 'manual_installation_required');
   const [branches, setBranches] = useState('');
   const [schedule, setSchedule] = useState('');
   const [retention, setRetention] = useState(30);
@@ -73,17 +114,12 @@ export function DependencyEvidenceSettings({ projectId, canManage }) {
   const [confirmation, setConfirmation] = useState(null);
   const [copyError, setCopyError] = useState('');
   const [dirty, setDirty] = useState(false);
-  const status = useQuery({
-    queryKey: ['dependency-evidence', session, projectId],
-    queryFn: () => apiClient.get(path),
-    retry: false,
-    refetchInterval: 30_000,
-  });
-  const automatic = useQuery({
-    queryKey: ['dependency-evidence-preview', session, projectId],
+  const setup = current.policy;
+  const initial = useQuery({
+    queryKey: ['dependency-evidence-preview', path],
     queryFn: () => apiClient.post(path + '/preview', {}),
     retry: false,
-    enabled: Boolean(status.data && !status.data.policy),
+    enabled: open,
   });
   const preview = useMutation({
     mutationFn: () => apiClient.post(path + '/preview', {
@@ -92,9 +128,90 @@ export function DependencyEvidenceSettings({ projectId, canManage }) {
     }),
     onSuccess: () => setDirty(false),
   });
-  const viewed = preview.data || automatic.data;
   const approve = useMutation({
     mutationFn: (request) => apiClient.post(path + '/approve', request),
+    onSettled: onChanged,
+  });
+  const viewed = preview.data || initial.data;
+  const error = approve.error || preview.error || (!viewed && initial.error);
+  const update = (setter, value) => { setter(value); setDirty(true); approve.reset(); };
+
+  return <details className="dependency-settings" open={open || undefined} onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>Workflow settings</summary>
+    {setup && <p>Current workflow: <code>{setup.path}</code> · {setup.branches.join(', ')}
+      {setup.schedule && (' · ' + setup.schedule + ' UTC')} · {setup.retention} days retention</p>}
+    {canManage && <div className="form-columns">
+      <Input label="Branches, comma separated" value={branches} placeholder={setup?.branches?.join(', ') || 'Default branch'}
+        onChange={event => update(setBranches, event.target.value)} />
+      <Input label="Optional UTC cron schedule" value={schedule} placeholder={setup?.schedule || '0 4 * * 1'}
+        onChange={event => update(setSchedule, event.target.value)} />
+      <Input label="Artifact retention in days" type="number" min={1} max={90} value={retention}
+        onChange={event => update(setRetention, Number(event.target.value))} />
+    </div>}
+    {canManage && (viewed?.producers || []).filter(item => item.compatible).length > 1 && <label className="dependency-choice">
+      Evidence workflow
+      <select value={existing} onChange={event => update(setExisting, event.target.value)}>
+        <option value="">Automatic</option>
+        {viewed.producers.filter(item => item.compatible)
+          .map(item => <option value={item.path} key={item.path}>{item.path}</option>)}
+      </select>
+    </label>}
+    {open && !viewed && !error && <p role="status">Loading workflow preview…</p>}
+    {viewed && <>
+      {viewed.unsupported?.length > 0 && <ul>{viewed.unsupported.map(item => <li key={item.path}>{item.path}: {item.reason}</li>)}</ul>}
+      {viewed.yaml && <details>
+        <summary>Workflow YAML <code>{viewed.path}</code></summary>
+        <p>{viewed.already_present ? 'Review the existing workflow permissions in the YAML.' : 'Permission: read repository contents only.'}</p>
+        <p className="dependency-fingerprint">Fingerprint <code>{viewed.workflow_sha256}</code></p>
+        <pre className="dependency-yaml">{viewed.yaml}</pre>
+        <Button size="sm" variant="secondary" onClick={async () => {
+          try { await navigator.clipboard.writeText(viewed.yaml); setCopyError(''); }
+          catch { setCopyError('Clipboard unavailable. Select and copy the YAML above.'); }
+        }}>Copy YAML</Button>
+      </details>}
+      {canManage && viewed.yaml && (!viewed.setup_pr_available || current.status === 'manual_installation_required') && !viewed.already_present && <>
+        <p>Open a pull request that adds {viewed.path}, ask a repository owner to merge it, and enter its number.</p>
+        <Input label="Setup pull request number" type="number" min={1} value={manualPr} onChange={event => setManualPr(event.target.value)} />
+      </>}
+      {canManage && viewed.yaml && <div className="dependency-actions">
+        {dirty
+          ? <Button size="sm" variant="secondary" onClick={() => preview.mutate()} isLoading={preview.isPending}>Preview changes</Button>
+          : (!setup || preview.isSuccess) && <Button size="sm" onClick={() => setConfirmation({
+            ...viewed.settings,
+            existing: viewed.already_present ? viewed.path : null,
+            create_pr: !manualPr && viewed.setup_pr_available,
+            manual_pr: manualPr ? Number(manualPr) : null,
+            revision: viewed.revision,
+            workflow_sha256: viewed.workflow_sha256,
+          })} disabled={approve.isPending}>{setup ? 'Apply settings' : 'Approve workflow'}</Button>}
+      </div>}
+    </>}
+    {copyError && <p role="alert">{copyError}</p>}
+    {error && <p role="alert">{error.response?.data?.detail || error.message || 'The workflow preview is unavailable.'}</p>}
+    {confirmation && <ConfirmDialog isOpen title="Apply this dependency workflow?"
+      message="Samanvaya will use this workflow fingerprint and branch policy. A new workflow is added through a pull request that a repository owner merges on GitHub."
+      confirmLabel="Apply workflow" onClose={() => setConfirmation(null)} onConfirm={() => {
+        approve.mutate(confirmation);
+        setConfirmation(null);
+      }} />}
+  </details>;
+}
+
+export function DependencyEvidenceSettings({ projectId, canManage }) {
+  const session = useSessionScope();
+  const path = '/github/projects/' + encodeURIComponent(projectId) + '/dependency-evidence';
+  const status = useQuery({
+    queryKey: ['dependency-evidence', session, projectId],
+    queryFn: () => apiClient.get(path),
+    retry: false,
+    refetchInterval: 30_000,
+  });
+  const setupNow = useMutation({
+    mutationFn: async () => {
+      const preview = await apiClient.post(path + '/preview', {});
+      return apiClient.post(path + '/approve', { ...preview.settings, existing: null, create_pr: true, manual_pr: null,
+        revision: preview.revision, workflow_sha256: preview.workflow_sha256 });
+    },
     onSettled: () => status.refetch(),
   });
   const sync = useMutation({
@@ -102,95 +219,26 @@ export function DependencyEvidenceSettings({ projectId, canManage }) {
     onSettled: () => status.refetch(),
   });
   const current = status.data;
-  const last = current?.last_successful_scan;
-  const setup = current?.policy;
-  const error = approve.error || sync.error || preview.error || (!viewed && automatic.error) || status.error;
-  const busy = preview.isPending || approve.isPending || sync.isPending;
-  const update = (setter, value) => {
-    setter(value);
-    setDirty(true);
-    approve.reset();
-  };
-  const review = () => setConfirmation({
-    ...viewed.settings,
-    existing: viewed.already_present ? viewed.path : null,
-    create_pr: !manualPr && viewed.setup_pr_available,
-    manual_pr: manualPr ? Number(manualPr) : null,
-    revision: viewed.revision,
-    workflow_sha256: viewed.workflow_sha256,
-  });
+  const latest = current?.recent_scans?.[0];
+  const error = setupNow.error || sync.error || status.error;
 
-  return <Card title="Dependency evidence" style={{ marginBottom: '1.5rem' }}>
-    {!current && !error && <p role="status">Loading dependency evidence…</p>}
-    {current && <p role="status">{label(current.status)}
-      {current.installation_status === 'installed' && current.status !== 'installed' && ' · Workflow installed'}
-      {current.last_sync_at && (' · Last synchronized ' + new Date(current.last_sync_at).toLocaleString())}
-    </p>}
-    {setup && <p>Trusted policy: {setup.path} · {setup.branches.join(', ')}
-      {setup.schedule && (' · ' + setup.schedule + ' UTC')} · {setup.retention} days retention</p>}
-    {setup?.pr && <p><a href={'https://github.com/' + current.repository + '/pull/' + setup.pr}>Review setup PR #{setup.pr}</a></p>}
-    {current?.retry_at && <p>Retry after {new Date(current.retry_at).toLocaleString()}.</p>}
-    {current?.error && <p>{current.error.replaceAll('_', ' ')}</p>}
-    {last && <p>Last evidence collected {new Date(last.completed_at).toLocaleString()} · Run {last.workflow_run_id}
-      {' · '}<code>{last.revision}</code></p>}
-    {canManage && <Button size="sm" onClick={() => sync.mutate()} disabled={busy} isLoading={sync.isPending}>
-      {current?.error ? 'Retry synchronization' : 'Synchronize evidence'}
-    </Button>}
-    {(current?.recent_scans || []).map(scan => <ScanDetails key={scan.workflow_run_id} scan={scan} repository={current.repository} />)}
-    <details open={!setup || undefined}>
-      <summary>{setup ? 'Review workflow configuration or reapprove' : 'Review dependency workflow'}</summary>
-      <div className="form-columns">
-        <Input label="Branches, comma separated" value={branches} placeholder={setup?.branches?.join(', ') || 'Default branch'}
-          onChange={event => update(setBranches, event.target.value)} />
-        <Input label="Optional UTC cron schedule" value={schedule} placeholder={setup?.schedule || '0 4 * * 1'}
-          onChange={event => update(setSchedule, event.target.value)} />
-        <Input label="Artifact retention in days" type="number" min={1} max={90} value={retention}
-          onChange={event => update(setRetention, Number(event.target.value))} />
-        <label>Evidence workflow
-          <select value={existing} onChange={event => update(setExisting, event.target.value)}>
-            <option value="">Automatic</option>
-            {(viewed?.producers || []).filter(item => item.compatible)
-              .map(item => <option value={item.path} key={item.path}>{item.path}</option>)}
-          </select>
-        </label>
-      </div>
-      <Button size="sm" onClick={() => preview.mutate()} isLoading={preview.isPending}>Refresh workflow preview</Button>
-      {viewed && <div>
-        <p>{viewed.repository} · <code>{viewed.revision}</code> · {viewed.settings.branches.join(', ')}</p>
-        {viewed.components?.length > 0 && <ul>{viewed.components.map(component =>
-          <li key={component.id}>{component.tool} · {scopes[component.scope]} · {Object.keys(component.inputs).join(', ')}</li>
-        )}</ul>}
-        {viewed.unsupported?.length > 0 && <ul>{viewed.unsupported.map(item =>
-          <li key={item.path}>{item.path}: {item.reason}</li>
-        )}</ul>}
-        {viewed.producers?.length > 0 && <p>Detected workflows: {viewed.producers.map(item =>
-          item.path + (item.compatible ? ' (compatible)' : '')).join(', ')}</p>}
-        {viewed.yaml && <>
-          <p>Workflow SHA-256 <code>{viewed.workflow_sha256}</code></p>
-          <p>{viewed.already_present ? 'Review the existing workflow permissions in the YAML.' : 'Workflow permission: Contents read.'}
-            {' '}Trusted evidence events: {viewed.trusted_events.join(', ')}.</p>
-          <details><summary>{viewed.path}</summary><pre style={{ maxHeight: 360, overflow: 'auto' }}>{viewed.yaml}</pre></details>
-          <Button size="sm" onClick={async () => {
-            try { await navigator.clipboard.writeText(viewed.yaml); setCopyError(''); }
-            catch { setCopyError('Clipboard unavailable. Select and copy the YAML from the preview.'); }
-          }}>Copy workflow YAML</Button>
-          {(!viewed.setup_pr_available || current?.status === 'manual_installation_required') && !viewed.already_present &&
-            <p>Open a GitHub pull request to add {viewed.path} on a new branch. Ask a repository owner to review it and enter its number here.</p>}
-          {canManage && <Input label="Manual setup PR number (optional)" type="number" min={1}
-            value={manualPr} onChange={event => setManualPr(event.target.value)} />}
-          {canManage && !dirty && !preview.isError && <Button size="sm" onClick={review} disabled={busy}>
-            {setup ? 'Reapprove reviewed workflow' : 'Approve reviewed workflow'}
-          </Button>}
-        </>}
-      </div>}
-    </details>
-    {copyError && <p role="alert">{copyError}</p>}
-    {error && <p role="alert">{error.response?.data?.detail || error.message || 'Dependency evidence is unavailable.'}</p>}
-    {confirmation && <ConfirmDialog isOpen title="Approve dependency evidence workflow?"
-      message="Approve the reviewed workflow fingerprint and branch policy. Repository-owner approval is verified on GitHub for a new installation."
-      confirmLabel="Approve workflow" onClose={() => setConfirmation(null)} onConfirm={() => {
-        approve.mutate(confirmation);
-        setConfirmation(null);
-      }} />}
+  return <Card title="Dependency scan" style={{ marginBottom: '1.5rem' }}>
+    {!current && !error && <p role="status">Loading dependency scan…</p>}
+    {current && <p role="status"><strong>{label(current.status)}.</strong> {headline(current)}</p>}
+    {current?.policy?.pr && WAITING.has(current.status) &&
+      <p><a href={'https://github.com/' + current.repository + '/pull/' + current.policy.pr}>Open setup pull request #{current.policy.pr} on GitHub</a></p>}
+    {current?.error && <p role="alert">Last synchronization failed: {current.error.replaceAll('_', ' ')}
+      {current.retry_at && ('. Retrying automatically after ' + when(current.retry_at))}.</p>}
+    {canManage && current && !current.policy && current.status !== 'unsupported_dependency_format' &&
+      <Button size="sm" onClick={() => setupNow.mutate()} isLoading={setupNow.isPending}>Set up dependency scan</Button>}
+    {canManage && current?.error && <Button size="sm" variant="secondary" onClick={() => sync.mutate()} isLoading={sync.isPending}>Retry now</Button>}
+    {latest && <LatestResults scan={latest} />}
+    {current?.recent_scans?.length > 0 && <details className="dependency-more">
+      <summary>Scan details ({current.recent_scans.length})</summary>
+      {current.recent_scans.map(scan => <ScanDetails key={scan.workflow_run_id} scan={scan} repository={current.repository} />)}
+    </details>}
+    {current && (canManage || current.policy) &&
+      <WorkflowSettings key={current.policy?.identity || 'none'} path={path} current={current} canManage={canManage} onChanged={() => status.refetch()} />}
+    {error && <p role="alert">{error.response?.data?.detail || error.message || 'The dependency scan status is unavailable.'}</p>}
   </Card>;
 }
