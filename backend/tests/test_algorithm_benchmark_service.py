@@ -46,6 +46,14 @@ def evidence(body):
 @pytest.fixture
 async def service(mock_db, monkeypatch, request_body):
     monkeypatch.setattr(module, "_ENGINE_SLOTS", asyncio.Semaphore(2))
+    # History only sees strictly older runs; Windows' ~15 ms clock gave back-to-back runs one timestamp.
+    real_utcnow, last = module.utcnow, []
+    def strictly_increasing_utcnow():
+        now = real_utcnow()
+        now = max(now, last[-1] + timedelta(microseconds=1)) if last else now
+        last[:] = [now]
+        return now
+    monkeypatch.setattr(module, "utcnow", strictly_increasing_utcnow)
     monkeypatch.setattr(asyncio, "create_subprocess_exec", AsyncMock(
         side_effect=AssertionError("Tests must never launch Docker or execute source")))
     # The post-run advisory must not reach a real Ollama; any connection attempt costs seconds on Windows.

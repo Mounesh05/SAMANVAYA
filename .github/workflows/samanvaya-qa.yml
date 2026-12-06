@@ -2,9 +2,9 @@ name: Samanvaya QA
 
 on:
   workflow_dispatch:
-  # Feature branches are covered by their pull_request run; pushing them too ran every commit twice.
+  # Every branch (requirement 3.10): push runs carry each branch's results to Samanvaya; pull_request runs never upload.
   push:
-    branches: [main, development]
+    branches: ["**"]
   pull_request:
 
 permissions:

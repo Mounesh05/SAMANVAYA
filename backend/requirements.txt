@@ -80,7 +80,7 @@ pip-audit==2.10.1
 # Safety's current releases require filelock<4, conflicting with security fixes
 # in filelock>=4.2.1. Keep its optional analyzer adapter, but do not install that
 # incompatible dependency chain in the API runtime. pip-audit is the primary scanner.
-filelock==4.2.5
+filelock==4.3.3
 pip==26.3
 
 # C/C++ analysis
