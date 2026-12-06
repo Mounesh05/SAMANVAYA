@@ -58,7 +58,10 @@ def build_request(project_id, commit_sha, evidence, findings, result, comparison
     scoring_excluded = contextual if evidence.execution_provenance.get("method") == "quality-snapshot-v1" else 0
     observations = [{"id": f.id, "file": f.file_path, "line": f.line_number, "rule_id": f.rule_id,
                      "severity": getattr(f.severity, "value", f.severity), "message": f.message[:500],
-                     **({"code": code} if (code := source_line(sources, f.file_path, f.line_number, f.rule_id)) else {})}
+                     **({"code": code} if (code := source_line(sources, f.file_path, f.line_number, f.rule_id)) else {}),
+                     # The analyzer's own remediation; the advisory prefers it to model text.
+                     **({"tool_fix": f.suggested_fix} if getattr(f, "suggested_fix", None) else {}),
+                     **({"docs_url": f.docs_url} if getattr(f, "docs_url", None) else {})}
                     for f in observed[:MAX_OBSERVATIONS]]
     complexity = result.get("complexity")
     if complexity is None and comparison is not None and evidence.complexity.is_available:

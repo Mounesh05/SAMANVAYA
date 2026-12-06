@@ -273,8 +273,10 @@ async def test_unsupported_deadline_claim_is_rejected(monkeypatch):
         "The contribution was delivered on time."
     )
 
-    with pytest.raises(evaluation.ModelResponseValidationError, match="deadline claim"):
-        await _run_model_response(monkeypatch, json.dumps(response))
+    # The unsupported claim is withheld and that dimension is left unscored; the rest of the evaluation stands.
+    result = await _run_model_response(monkeypatch, json.dumps(response))
+    assert "delivery" not in result["dimensions"] and "delivery" in result["unverified_dimensions"]
+    assert response["dimensions"]["delivery"]["reasoning"] not in json.dumps(result)
 
 
 @pytest.mark.asyncio
@@ -284,8 +286,10 @@ async def test_ci_does_not_support_production_reliability_claim(monkeypatch):
         "Successful CI proves production reliability."
     )
 
-    with pytest.raises(evaluation.ModelResponseValidationError, match="production reliability"):
-        await _run_model_response(monkeypatch, json.dumps(response))
+    # The unsupported claim is withheld and that dimension is left unscored; the rest of the evaluation stands.
+    result = await _run_model_response(monkeypatch, json.dumps(response))
+    assert "reliability" not in result["dimensions"] and "reliability" in result["unverified_dimensions"]
+    assert response["dimensions"]["reliability"]["reasoning"] not in json.dumps(result)
 
 
 @pytest.mark.asyncio
@@ -295,8 +299,10 @@ async def test_security_claim_without_retrieved_security_evidence_is_rejected(mo
         "The change introduces a security vulnerability."
     )
 
-    with pytest.raises(evaluation.ModelResponseValidationError, match="security claim"):
-        await _run_model_response(monkeypatch, json.dumps(response))
+    # The unsupported claim is withheld and that dimension is left unscored; the rest of the evaluation stands.
+    result = await _run_model_response(monkeypatch, json.dumps(response))
+    assert "code_quality" not in result["dimensions"] and "code_quality" in result["unverified_dimensions"]
+    assert response["dimensions"]["code_quality"]["reasoning"] not in json.dumps(result)
 
 
 @pytest.mark.asyncio
@@ -306,8 +312,10 @@ async def test_performance_claim_without_measurement_is_rejected(monkeypatch):
         "The implementation creates a performance bottleneck."
     )
 
-    with pytest.raises(evaluation.ModelResponseValidationError, match="performance claim"):
-        await _run_model_response(monkeypatch, json.dumps(response))
+    # The unsupported claim is withheld and that dimension is left unscored; the rest of the evaluation stands.
+    result = await _run_model_response(monkeypatch, json.dumps(response))
+    assert "code_quality" not in result["dimensions"] and "code_quality" in result["unverified_dimensions"]
+    assert response["dimensions"]["code_quality"]["reasoning"] not in json.dumps(result)
 
 
 @pytest.mark.asyncio
@@ -326,8 +334,10 @@ async def test_score_reasoning_unrelated_to_its_citation_is_rejected(monkeypatch
         "The payment gateway retries failed transactions."
     )
 
-    with pytest.raises(evaluation.ModelResponseValidationError, match="not connected"):
-        await _run_model_response(monkeypatch, json.dumps(response))
+    result = await _run_model_response(monkeypatch, json.dumps(response))
+    assert "code_quality" not in result["dimensions"]
+    assert "code_quality" in result["unverified_dimensions"]
+    assert "payment gateway" not in json.dumps(result)
 
 
 @pytest.mark.asyncio
@@ -341,11 +351,27 @@ async def test_score_reasoning_unrelated_to_its_citation_is_rejected(monkeypatch
 )
 async def test_generic_or_unrelated_recommendation_is_rejected(monkeypatch, recommendation):
     response = json.loads(_model_response())
-    response["recommendations"] = [recommendation]
-    response["evidence"][0]["recommendation"] = recommendation
+    good = response["recommendations"][0]
+    response["recommendations"] = [recommendation, good]
+    response["evidence"].append({**response["evidence"][0], "recommendation": recommendation})
 
-    with pytest.raises(evaluation.ModelResponseValidationError, match="recommendation"):
-        await _run_model_response(monkeypatch, json.dumps(response))
+    # The unsupported recommendation is withheld everywhere; the supported one stays.
+    result = await _run_model_response(monkeypatch, json.dumps(response))
+    assert result["recommendations"] == [good]
+    assert recommendation not in json.dumps(result)
+
+
+@pytest.mark.asyncio
+async def test_a_timed_out_retry_leaves_only_that_dimension_unscored(monkeypatch):
+    response = json.loads(_model_response())
+    response["dimensions"]["code_quality"]["reasoning"] = "The payment gateway retries failed transactions."
+
+    async def slow_recheck(*args, **kwargs):
+        raise evaluation.EvaluationProcessingError("AI evidence re-evaluation timed out")
+
+    monkeypatch.setattr(evaluation, "_recheck_dimension", slow_recheck)
+    result = await _run_model_response(monkeypatch, json.dumps(response))
+    assert "code_quality" in result["unverified_dimensions"] and "code_quality" not in result["dimensions"]
 
 
 @pytest.mark.asyncio
@@ -1106,3 +1132,14 @@ def test_historical_evaluation_serialization_derives_missing_score_coverage():
 
     assert result.score_coverage["assessed_weight"] == 65
     assert result.score_coverage["coverage_percentage"] == 65
+
+
+@pytest.mark.asyncio
+async def test_unsupported_claims_are_withheld_from_summary_and_lists(monkeypatch):
+    response = json.loads(_model_response())
+    response["analysis"] = "The change adds an event route. It is delivered on time."
+    response["strengths"] = ["Adds the create_event route.", "Proves production reliability."]
+    result = await _run_model_response(monkeypatch, json.dumps(response))
+    assert result["analysis"] == "The change adds an event route."
+    assert result["strengths"] == ["Adds the create_event route."]
+    assert set(result["dimensions"]) == set(response["dimensions"])

@@ -9,7 +9,7 @@ import re
 from typing import Annotated, Literal, Optional, Type, TypeVar
 
 import httpx
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError, field_validator
 
 MAX_RESPONSE_BYTES = 65536
 MAX_RESPONSE_DEPTH = 16
@@ -77,6 +77,12 @@ class CICDFailureResult(SpecialistContractV1):
     prevention: ShortText
     urgency: Risk
     confidence: Probability
+
+    @field_validator("affected_component", mode="before")
+    @classmethod
+    def _join_components(cls, value):
+        # Models name several components as a list; keep them as one bounded label.
+        return ", ".join(value) if isinstance(value, list) and all(isinstance(v, str) for v in value) else value
 
 
 def response_text(response) -> str:

@@ -14,6 +14,13 @@ from typing import List
 
 from intelligence.evidence.models import CodeQualityEvidence
 
+# Rule documentation hosts of the pinned analyzers; any other URL in tool output is dropped.
+_DOCS_HOSTS = ("https://docs.astral.sh/ruff/", "https://bandit.readthedocs.io/", "https://eslint.org/docs/")
+
+
+def trusted_docs_url(url) -> "str | None":
+    return url if isinstance(url, str) and url.startswith(_DOCS_HOSTS) and len(url) <= 300 else None
+
 
 # ── Canonical Excluded Directories (Case-Insensitive) ─────────────────────────
 # Directories containing dependencies, generated code, build artifacts, or VCS metadata

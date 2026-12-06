@@ -700,6 +700,99 @@ button, input, select, textarea {
 .ai-advisory-body h4 { font-size: 0.875rem; font-stretch: 100%; letter-spacing: 0; }
 .ai-advisory-body details summary { cursor: pointer; color: var(--text-secondary); font-weight: 550; }
 
+/* Structured AI reports (evaluation, discovery): one rhythm, rules between items, no inline grids. */
+.report-body {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.report-body h4 {
+  margin: 0 0 6px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-stretch: 100%;
+  letter-spacing: 0;
+  color: var(--text-primary);
+}
+
+.report-body :is(ul, ol) { margin: 0; padding-left: 1.25rem; }
+.report-body li + li { margin-top: 4px; }
+.report-body li > div { color: var(--text-muted); }
+.report-body p { margin: 0; max-width: 72ch; overflow-wrap: anywhere; }
+.report-meta { display: grid; gap: 2px; font-size: 0.8125rem; overflow-wrap: anywhere; }
+
+.report-dimensions { border-top: 1px solid var(--border-subtle); }
+
+.report-dimension {
+  display: grid;
+  gap: 4px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.report-dimension-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.report-dimension-head > strong:first-child { color: var(--text-primary); text-transform: capitalize; }
+.report-dimension-status { font-size: 0.75rem; color: var(--text-muted); }
+.report-dimension-score { margin-left: auto; color: var(--text-primary); white-space: nowrap; }
+.report-evidence { font-size: 0.8125rem; color: var(--text-muted); overflow-wrap: anywhere; }
+
+/* Discovered functions: one scannable row per function; detail on demand. */
+.discovered-count { margin: 12px 0 6px; font-size: 0.8125rem; color: var(--text-muted); }
+.discovered-list { border-top: 1px solid var(--border-subtle); }
+.discovered-fn { border-bottom: 1px solid var(--border-subtle); }
+
+.discovered-fn > summary {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  padding: 10px 4px 10px 24px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.discovered-fn > summary::-webkit-details-marker { display: none; }
+
+/* Drawn disclosure caret: points right when closed, down when open. */
+.discovered-fn > summary::before {
+  content: '';
+  position: absolute;
+  left: 8px;
+  top: 16px;
+  border-block: 5px solid transparent;
+  border-inline-start: 6px solid var(--text-muted);
+  transition: transform 120ms ease-out;
+}
+
+.discovered-fn[open] > summary::before { transform: rotate(90deg); }
+.discovered-fn > summary:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .discovered-fn > summary::before { transition: none; }
+}
+
+.discovered-fn > summary:hover { background: var(--bg-elevated); }
+.discovered-fn-name { font-weight: 600; color: var(--text-primary); overflow-wrap: anywhere; }
+.discovered-fn-name small { font-weight: 400; color: var(--text-muted); }
+.discovered-fn-meta { font-size: 0.8125rem; color: var(--text-secondary); overflow-wrap: anywhere; }
+
+.discovered-fn-body {
+  display: grid;
+  gap: 10px;
+  padding: 4px 4px 16px 18px;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.discovered-fn-body :is(p, dl, dd, pre) { margin: 0; }
+.discovered-fn-body dt { margin-top: 6px; font-weight: 600; color: var(--text-primary); }
+.discovered-fn-body :is(ul, ol) { margin: 2px 0 0; padding-left: 1.25rem; }
+.discovered-fn-body summary { cursor: pointer; color: var(--text-secondary); font-weight: 550; }
+
 .ai-advisory-unavailable { border-color: var(--border-default); background: var(--bg-card-solid); }
 .ai-advisory-unavailable .ai-advisory-mark { color: var(--text-muted); }
 

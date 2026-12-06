@@ -7,6 +7,11 @@ import { PERMISSIONS } from '../../auth/permissions';
 import { codeQualityApi } from '../../api/codeQuality.api';
 
 // Why an interpretation did not complete, in words a reviewer can act on.
+const SOURCE_LABELS = {
+  tool: 'Analyzer fix (from the tool itself, not model-generated)',
+  vetted: 'Vetted remediation (not model-generated)',
+}
+
 const AI_ERRORS = {
   MODEL_UNAVAILABLE: 'the AI model could not be reached',
   MODEL_TIMEOUT: 'the AI model did not answer in time',
@@ -30,8 +35,8 @@ const REPORT_REASONS = {
   head_revision_partially_measured: 'the head revision was partially measured',
   scope_truncated: 'the selection exceeded the file limit, so some files were not analysed',
   dependency_evidence_partial: 'verified dependency evidence is available for some applicable components; the other applicable dependencies remain unmeasured',
-  dependency_unmeasured: 'dependency vulnerabilities were not measured for this scope',
-  coverage_unmeasured: 'test coverage was not measured',
+  dependency_unmeasured: 'dependency vulnerabilities were not measured: they come only from a verified GitHub Actions dependency report, so finish dependency evidence setup on the GitHub Sync page',
+  coverage_unmeasured: 'test coverage was not measured: the analyzer does not run tests, and no coverage data from a test run was found for this revision',
   coverage_partial: 'test coverage was measured for only part of the eligible source',
   revision_partially_measured: 'some measurements are incomplete',
 };
@@ -86,13 +91,15 @@ function reasonLabel(reason) {
 /** Composite report status: shown in words, never by colour alone. */
 export function ReportStatusNotice({ run }) {
   const status = run?.report_status;
-  if (!status || status === 'complete') return null;
+  // A discovery-only run is not a quality report; its status line already says quality was not run.
+  if (!status || status === 'complete' || status === 'not_a_quality_report') return null;
   const reasons = reportReasons(run);
   return (
     <div role="status" style={{ margin: '0 0 1rem', padding: '0.75rem 1rem', borderRadius: 8,
       border: '1px solid var(--warning)', color: 'var(--text-primary)' }}>
       <strong>{status === 'failed' ? 'Report failed' : 'Report incomplete'}:</strong>{' '}
-      {status === 'failed' ? 'no measured results are available.' : 'the measured results below stand, but'}
+      {status === 'failed' ? 'no measured results are available.'
+        : reasons.length ? 'the measured results below stand, but:' : 'the measured results below stand, but some measurements did not finish.'}
       {reasons.length > 0 && <ul style={{ margin: '0.35rem 0 0', paddingLeft: '1.25rem' }}>
         {reasons.map((reason) => <li key={reason}>{reasonLabel(reason)}</li>)}
       </ul>}
@@ -179,13 +186,15 @@ export function AIInterpretation({ ai, runId, attempts, dependencyProvenance }) 
               <div style={{ color: 'var(--text-muted)', fontSize: '0.8125rem' }}>
                 {item.kind === 'dependency'
                   ? 'Deterministic dependency recommendation (not model-generated)'
-                  : <>{item.source === 'vetted' ? 'Vetted remediation (not model-generated)' : 'Model recommendation'} · <code style={{ overflowWrap: 'anywhere' }}>{item.file ? `${item.file}${item.line ? `:${item.line}` : ''} ${item.rule_id || ''}` : item.finding_id}</code></>}
+                  : <>{SOURCE_LABELS[item.source] || 'Model recommendation'} · <code style={{ overflowWrap: 'anywhere' }}>{item.file ? `${item.file}${item.line ? `:${item.line}` : ''} ${item.rule_id || ''}` : item.finding_id}</code></>}
               </div>
               <div>{item.action}</div>
               {item.explanation && <div style={{ fontSize: '0.875rem' }}>Model explanation: {item.explanation}</div>}
               <div style={{ color: 'var(--text-muted)', fontSize: '0.8125rem' }}>
                 {item.kind === 'dependency' ? 'Evidence' : 'Analyzer finding'}: {item.why}
               </div>
+              {item.docs_url?.startsWith('https://') &&
+                <a href={item.docs_url} target="_blank" rel="noopener noreferrer" style={{ fontSize: '0.8125rem' }}>Rule documentation</a>}
             </li>)}
           </ol>
           : <p>No suggestions. This does not mean the code is free of defects; see the limitations.</p>}

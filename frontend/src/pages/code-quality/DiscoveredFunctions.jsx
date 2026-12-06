@@ -36,9 +36,14 @@ export function DiscoveredFunctions({ runId, pending = false }) {
         <ul>{data.diagnostics.map((d, i) => <li key={i}>{d.path || 'Repository'}: {d.kind}{d.line ? ` at line ${d.line}` : ''}. {d.message || ''}</li>)}</ul>
       </details>}
       {!data?.functions?.length && data?.status === 'available' && <p>No supported functions were found in the inspected source.</p>}
-      {(data?.functions || []).map(fn => <article key={fn.function_id} style={{ margin: '1rem 0', borderTop: '1px solid var(--border-default)', paddingTop: '1rem' }}>
-        <h4>{fn.qualified_name} <small>({fn.language}{fn.is_async ? ', async' : ''})</small></h4>
-        <p>{fn.path}:{fn.line} · Task status: <strong>{fn.task_status}</strong> · Possible task: {fn.possible_task || 'Not established'}</p>
+      {data?.functions?.length > 0 && <p className="discovered-count">{data.total ?? data.functions.length} functions. Open a function for its patterns, evidence and uncertainty.</p>}
+      <div className="discovered-list">
+      {(data?.functions || []).map(fn => <details key={fn.function_id} className="discovered-fn">
+        <summary>
+          <span className="discovered-fn-name">{fn.qualified_name} <small>({fn.language}{fn.is_async ? ', async' : ''})</small></span>
+          <span className="discovered-fn-meta">{fn.path}:{fn.line} · Task status: <strong>{fn.task_status}</strong> · Possible task: {fn.possible_task || 'Not established'}</span>
+        </summary>
+        <div className="discovered-fn-body">
         <p>Verified contract: {fn.verified_contract ? 'Recorded' : 'None established'}</p>
         <dl>
           <dt>Structural patterns inferred from observed syntax</dt>
@@ -59,7 +64,9 @@ export function DiscoveredFunctions({ runId, pending = false }) {
         <details><summary>Pattern evidence</summary><pre style={{ whiteSpace: 'pre-wrap' }}>{JSON.stringify(fn.detected_patterns, null, 2)}</pre></details>
         <ul aria-label={`Uncertainty for ${fn.qualified_name}`}>{(fn.uncertainty || []).map((item, i) => <li key={i}>{item}</li>)}</ul>
         <FunctionCompatibilityHistory projectId={fn.repository_id} functionId={fn.function_id} />
-      </article>)}
+        </div>
+      </details>)}
+      </div>
       <div style={{ display: 'flex', gap: '1rem', marginTop: '1rem' }}>
         <Button variant="secondary" disabled={skip === 0} onClick={() => setSkip(Math.max(0, skip - 50))}>Previous functions</Button>
         <Button variant="secondary" disabled={skip + (data?.returned || 0) >= (data?.total || 0)} onClick={() => setSkip(skip + 50)}>Next functions</Button>

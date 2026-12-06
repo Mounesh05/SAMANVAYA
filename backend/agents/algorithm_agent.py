@@ -14,7 +14,7 @@ from typing import Literal
 
 from core.config import settings
 
-SCHEMA = "algorithm-advisory-v4"
+SCHEMA = "algorithm-advisory-v5"  # v5: v4 advisories could hold prose cut mid-word, so they are regenerated
 MAX_ATTEMPTS = 3
 _SEMAPHORE = asyncio.Semaphore(2)
 
@@ -55,7 +55,18 @@ def _known_tokens(facts):
     return sorted((v for v in values if re.search(r"[\d(]", v)), key=len, reverse=True)
 
 
+def _whole_sentences(text, limit):
+    """Prose past the limit is cut back to its last complete sentence, never mid-word; empty if none."""
+    if not isinstance(text, str) or len(text.strip()) <= limit:
+        return text
+    text = text.strip()
+    end = max(text.rfind(mark, 0, limit) for mark in ".!?")
+    return text[:end + 1] if end > 0 else ""
+
+
 def _grounded_suggestion(raw, by_id, facts, known):
+    if isinstance(raw, dict):
+        raw = {**raw, "why": _whole_sentences(raw.get("why"), 180), "action": _whole_sentences(raw.get("action"), 240)}
     item = GroundedSuggestion.model_validate(raw)
     if item.field in {"id", "function_id"}:
         raise ValueError("Unsupported evidence field")
@@ -99,7 +110,7 @@ def grounded_response(value, facts):
         raise errors[-1] if errors else ValueError("No grounded suggestion")
     ok = lambda text, limit: (isinstance(text, str) and 0 < len(text.strip()) <= limit
                               and _safe_text(text, known) and not _false_absence(text.lower(), facts))
-    summary = value.get("summary")
+    summary = _whole_sentences(value.get("summary"), 300)
     plain = {"summary": summary.strip() if ok(summary, 300) else FALLBACK_SUMMARY,
              "suggestions": [s.model_dump(exclude={"field", "observed"}) for s in kept[:3]],
              "limitations": [t.strip() for t in value.get("limitations") or [] if ok(t, 160)][:3]}
@@ -142,7 +153,9 @@ def _safe_text(text, known=()):
         pattern = r"(?<![\d.])%s(?![\d.])" % re.escape(token) if token.isdigit() else re.escape(token)
         text = re.sub(pattern, " ", text, flags=re.I)
     return (isinstance(text, str) and not re.search(
-        r"\d|https?://|[<>]|\bO\s*\(|\b(?:guaranteed?|proven|always|never|optimal|winner|approved|verified)\b",
+        # The non-Latin script range catches stray foreign tokens (e.g. "lookup速度") in English advice.
+        r"\d|https?://|[<>]|\bO\s*\(|[Ͱ-῿⺀-￿]"
+        r"|\b(?:guaranteed?|proven|always|never|optimal|winner|approved|verified)\b",
         text, re.I))
 
 
@@ -232,6 +245,9 @@ async def infer(facts):
     fields["field"]["enum"] = sorted({field for _, field, _ in observations})
     fields["observed"]["enum"] = sorted({value for _, _, value in observations})
     fields["evidence_refs"]["items"]["enum"] = sorted({ref for ref, _, _ in observations})
+    # Ollama enforces maxLength while decoding and cuts the string mid-word; lengths are enforced after, by sentence.
+    for prop in (schema["properties"]["summary"], fields["why"], fields["action"]):
+        prop.pop("maxLength", None)
     prompt = (
         "You review software functions, their input requirements, complexity bounds and benchmark tests. "
         "Explain the engineering implications of these algorithm-analysis observations "
@@ -255,7 +271,7 @@ async def infer(facts):
     async with _SEMAPHORE:
         async with httpx.AsyncClient(timeout=90) as client:
             response = await client.post(settings.OLLAMA_BASE_URL.rstrip("/") + "/api/generate", json={
-                "model": settings.OLLAMA_MODEL, "format": schema, "stream": False, "prompt": prompt,
+                "model": settings.OLLAMA_MODEL, "format": schema, "stream": False, "think": False, "prompt": prompt,
                 "options": {"temperature": 0, "num_predict": 900},
             })
             response.raise_for_status()

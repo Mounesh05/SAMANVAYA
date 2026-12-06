@@ -375,7 +375,7 @@ it('scopes dependency evidence to the selection and never reports unrelated comp
   });
   show();
   expect(await screen.findByText('backend/')).toBeVisible();
-  expect(screen.getByText(/dependency vulnerabilities were not measured for this scope/)).toBeVisible();
+  expect(screen.getByText(/dependency vulnerabilities were not measured: .*GitHub Sync page/)).toBeVisible();
   expect(screen.queryByText(/did not run/)).toBeNull();
   fireEvent.click(screen.getByRole('tab', { name: 'Evidence' }));
   expect(screen.getByText(/Not measured for this scope. This is not a zero-vulnerability result/)).toBeVisible();
@@ -398,7 +398,7 @@ it('translates historical raw skip identifiers and leads the overview with actio
   ] });
   show();
   expect(await screen.findByText(/verified dependency evidence is available for some applicable components/)).toBeVisible();
-  expect(screen.getByText('test coverage was not measured')).toBeVisible();
+  expect(screen.getByText(/^test coverage was not measured: the analyzer does not run tests/)).toBeVisible();
   expect(screen.queryByText(/dependency-advisories-offline/)).toBeNull();
   const top = await screen.findByText(/Contextual diagnostic \(reported high\)/);
   expect(top).toBeVisible();

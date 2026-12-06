@@ -126,9 +126,9 @@ async def interpret_code(evidence, context, authority, evidence_available=True, 
         from domain.services.remediation_catalog import vetted_remediation
         citations = {f"[{f.get('file')}:{f.get('line')} {f.get('rule_id')}]" for f in (findings or [])[:20]
                      if isinstance(f, dict) and f.get("file") and f.get("line") and f.get("rule_id")}
-        # Findings with vetted remediation never need the model; only the rest justify a retry.
+        # Findings with an analyzer fix or vetted remediation never need the model; only the rest justify a retry.
         uncovered = {f"[{f.get('file')}:{f.get('line')} {f.get('rule_id')}]" for f in (findings or [])[:20]
-                     if isinstance(f, dict) and not vetted_remediation(f.get("rule_id"))} & citations
+                     if isinstance(f, dict) and not (f.get("tool_fix") or vetted_remediation(f.get("rule_id")))} & citations
         best = None
         for attempt in range(1, MAX_MODEL_ATTEMPTS + 1):
             result = await asyncio.to_thread(code_analysis_node, deepcopy(state))

@@ -30,6 +30,8 @@ def get_ollama_llm(
         temperature=temperature,
         base_url=base_url or settings.OLLAMA_BASE_URL,
         format="json",
+        # Thinking models (qwen3.x) otherwise spend the output budget on hidden reasoning and return no JSON.
+        reasoning=False,
         client_kwargs={"timeout": INFERENCE_TIMEOUT_SECONDS},
     )
 

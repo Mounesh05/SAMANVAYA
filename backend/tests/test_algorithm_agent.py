@@ -104,3 +104,45 @@ def test_quoted_counts_do_not_excuse_other_numbers(why):
             "why": why, "action": "Ask the author to state the unknown requirements."}
     with pytest.raises(ValueError):
         grounded_response({"summary": "x", "suggestions": [item], "limitations": []}, facts)
+
+
+def test_overlong_prose_is_cut_back_to_whole_sentences_and_foreign_script_is_rejected():
+    from agents.algorithm_agent import grounded_response
+    facts = [{"id": "function-1", "time_bound": "O(1)"}]
+    item = {"type": "EXPLANATION", "evidence_refs": ["function-1"], "field": "time_bound", "observed": "O(1)",
+            "why": "The time bound of function-1 is constant. " + "It stays cheap for large inputs too " * 8,
+            "action": "Add a time test for function-1."}
+    why = grounded_response({"summary": "x", "suggestions": [item], "limitations": []}, facts)["suggestions"][0]["why"]
+    assert why == "The time bound of function-1 is constant."
+    for bad in ({**item, "why": "No full sentence " * 20}, {**item, "action": "Add a time test for lookup速度."}):
+        with pytest.raises(ValueError):
+            grounded_response({"summary": "x", "suggestions": [bad], "limitations": []}, facts)
+
+
+@pytest.mark.asyncio
+async def test_model_schema_has_no_length_cap_that_would_cut_prose_mid_word(monkeypatch):
+    import json
+    from agents import algorithm_agent
+    sent = {}
+
+    class Reply:
+        content = b"{}"
+        def raise_for_status(self): pass
+        def json(self):
+            return {"done": True, "model": "m", "response": json.dumps({"summary": "Bounds recorded.", "limitations": [],
+                    "suggestions": [{"type": "EXPLANATION", "evidence_refs": ["function-1"], "field": "time_bound",
+                                     "observed": "O(1)", "why": "The time bound is constant.", "action": "Add a time test."}]})}
+
+    class Client:
+        def __init__(self, **kwargs): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *args): pass
+        async def post(self, url, json): sent.update(json); return Reply()
+
+    monkeypatch.setattr(algorithm_agent.httpx, "AsyncClient", Client)
+    monkeypatch.setattr(algorithm_agent.settings, "OLLAMA_BASE_URL", "http://localhost:11434")
+    await algorithm_agent.infer([{"id": "function-1", "time_bound": "O(1)"}])
+    schema = sent["format"]
+    assert "maxLength" not in schema["properties"]["summary"]
+    assert not {"maxLength"} & set(schema["$defs"]["GroundedSuggestion"]["properties"]["why"])
+    assert not {"maxLength"} & set(schema["$defs"]["GroundedSuggestion"]["properties"]["action"])

@@ -64,6 +64,8 @@ class Settings(BaseSettings):
     # ── AI / Ollama ───────────────────────────────────────────────
     OLLAMA_BASE_URL: str = "http://localhost:11434"
     OLLAMA_MODEL: str = "llama3.2"  # or llama3.1, mistral, etc.
+    # Optional larger model for developer evaluation only; empty means OLLAMA_MODEL.
+    OLLAMA_EVALUATION_MODEL: str = ""
     # Read timeout for one model call. CPU-only hosts need more (often 300+).
     OLLAMA_INFERENCE_TIMEOUT_SECONDS: float = Field(default=120.0, gt=0, le=1800)
     # AI-01: per-specialist limit for the PR multi-agent workflow.

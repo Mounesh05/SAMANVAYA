@@ -13,6 +13,7 @@ from agents.supervisor import invoke_agent
 from agents.llm_provider import check_ollama_connection
 from core.dependencies import get_current_user, require_permission
 from core.permissions import Permission
+from core.config import settings
 from repositories.ai_run_repository import AIRunRepository
 from domain.services.ai_run_access import invocation_scope, permissions
 from domain.services.ai_evidence_service import prepare_evidence
@@ -204,7 +205,7 @@ async def analyze_cicd_log(
                 status="completed" if interpretation["status"] == "completed" else "failed",
                 error_message="; ".join(interpretation.get("errors", [])) or None,
                 execution_time_ms=(time.time() - start_time) * 1000,
-                model_name="ollama",
+                model_name=f"ollama/{settings.OLLAMA_MODEL}",  # same form as /api/ai runs
                 triggered_by=current_user["email"],
             )
             run_id = await ai_run_repo.create(ai_run)
@@ -225,7 +226,8 @@ async def analyze_log_file(
     file: UploadFile = File(...),
     log_type: str = "build",
     use_ai: bool = True,
-    current_user: dict = Depends(get_current_user),
+    # Same permission as /analyze, which is called directly below and so skips its own dependency.
+    current_user: dict = Depends(require_permission(Permission.ANALYZE_CICD_LOGS)),
 ):
     """
     Upload and analyze a CI/CD log file.

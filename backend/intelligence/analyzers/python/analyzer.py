@@ -14,7 +14,7 @@ import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from intelligence.analyzers.base import EXCLUDED_DIRS, BaseAnalyzer
+from intelligence.analyzers.base import EXCLUDED_DIRS, BaseAnalyzer, trusted_docs_url
 from intelligence.analyzers.common.complexity import analyze_complexity
 from intelligence.analyzers.common.duplication import analyze_duplication
 from intelligence.analyzers.common.secrets_scanner import scan_secrets
@@ -49,6 +49,16 @@ def _lint_finding(tool: str, code: str, path: str, line: Optional[int], message:
         severity = SeverityEnum.LOW
     return Finding(file_path=path, line_number=line, rule_id=f"{tool.upper()}-{code}",
                    category=category, severity=severity, source_tool=tool, message=message)
+
+
+def _ruff_fix(item: dict) -> Optional[str]:
+    """Ruff's own fix description, and how to apply it when Ruff can."""
+    fix = item.get("fix")
+    if not isinstance(fix, dict) or not isinstance(fix.get("message"), str) or not fix["message"].strip():
+        return None
+    command = {"safe": "ruff check --fix", "unsafe": "ruff check --fix --unsafe-fixes"}.get(fix.get("applicability"))
+    text = fix["message"].strip().rstrip(".") + "."
+    return (f"{text} Ruff can apply this with `{command}`." if command else text)[:300]
 
 
 async def _run(cmd: List[str], cwd: Optional[str] = None, require_success: bool = False) -> Optional[str]:
@@ -340,6 +350,7 @@ class PythonAnalyzer(BaseAnalyzer):
                 source_tool="bandit",
                 message=issue.get("issue_text", ""),
                 code_snippet=issue.get("code", "")[:200],
+                docs_url=trusted_docs_url(issue.get("more_info")),
             ))
         return findings
 
@@ -665,10 +676,12 @@ class PythonAnalyzer(BaseAnalyzer):
                     message=item.get("message", ""),
                 ))
                 continue
-            findings.append(_lint_finding(
+            finding = _lint_finding(
                 "ruff", code, item.get("filename", ""), item.get("location", {}).get("row"),
                 item.get("message", ""),
-            ))
+            )
+            finding.suggested_fix, finding.docs_url = _ruff_fix(item), trusted_docs_url(item.get("url"))
+            findings.append(finding)
         return findings
 
     @staticmethod

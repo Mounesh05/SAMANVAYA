@@ -272,7 +272,7 @@ async def appeal_credit(
     return await PerformanceAccessService().appeal_legacy(performance_id, body.model_dump(), user)
 
 
-@router.post("/evaluate/bulk", status_code=202)
+@router.post("/evaluate/bulk")  # 200: the loop completes before responding
 async def bulk_evaluate_developers(
     developer_ids: List[str] = Body(..., description="List of developer IDs to evaluate"),
     period: str = Body(..., description="Evaluation period (e.g., '2026-Q3')"),
@@ -281,7 +281,7 @@ async def bulk_evaluate_developers(
     user: dict = Depends(get_current_user)
 ):
     """Calculate contribution credit for several engineers; one failure does not stop the rest."""
-    # Check permission - ADMIN only
+    # TRIGGER_BULK_EVALUATION is held by the CEO only (CR-008: IT admins do not evaluate people)
     user_permissions = get_user_permissions(
         user.get('role', '').upper(),
         user.get('is_admin', False)
@@ -290,7 +290,7 @@ async def bulk_evaluate_developers(
     if Permission.TRIGGER_BULK_EVALUATION not in user_permissions:
         raise HTTPException(
             status_code=403,
-            detail="Insufficient permissions. Only ADMIN can trigger bulk evaluations."
+            detail="Insufficient permissions. Only the CEO can trigger bulk evaluations."
         )
     
     if not developer_ids:

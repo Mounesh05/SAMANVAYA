@@ -48,7 +48,8 @@ class Finding(BaseModel):
     source_tool: str    # "ruff" | "eslint" | "bandit" | "lizard" | "ast" | "cppcheck"
     message: str
     code_snippet: Optional[str] = None
-    suggested_fix: Optional[str] = None
+    suggested_fix: Optional[str] = None  # fix text from the analyzer itself (never model-generated)
+    docs_url: Optional[str] = None  # the analyzer's own rule documentation
 
 
 # ── Gap Fix #1: ChangeContext ─────────────────────────────────────────────────

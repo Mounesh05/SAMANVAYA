@@ -217,7 +217,7 @@ export function AIEvaluationPage() {
           {evalMutation.isPending ? (
             <LoadingState message="Analyzing commits, PRs, and running LLM evaluation..." />
           ) : evalResult ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+            <div className="report-body">
               {evalResult.duplicate && (
                 <div style={{ padding: '0.75rem', color: 'var(--warning)', backgroundColor: 'var(--bg-elevated)' }}>
                   This PR head already has a validated evaluation. Showing {evalResult.evaluation_id}.
@@ -273,13 +273,15 @@ export function AIEvaluationPage() {
                 </div>
               </div>
 
-              <div style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)' }}>
+              <div className="report-meta">
                 <div>Evaluation ID: <strong>{evalResult.evaluation_id}</strong></div>
                 <div>Status: <strong>{evalResult.status || 'unknown'}</strong></div>
                 <div>Developer: <strong>{evalResult.employee_id}</strong> ({evalResult.github_username})</div>
-                <strong>{evalResult.repo_owner}/{evalResult.repo_name}</strong>
-                {evalResult.pr_number ? ` · PR #${evalResult.pr_number}` : ''}
-                {evalResult.repo_info?.pr_title ? ` · ${evalResult.repo_info.pr_title}` : ''}
+                <div>
+                  <strong>{evalResult.repo_owner}/{evalResult.repo_name}</strong>
+                  {evalResult.pr_number ? ` · PR #${evalResult.pr_number}` : ''}
+                  {evalResult.repo_info?.pr_title ? ` · ${evalResult.repo_info.pr_title}` : ''}
+                </div>
                 <div>Focus: {evalResult.evaluation_focus || 'code_quality'}</div>
                 {evalResult.head_commit_sha && (
                   <div>Commit SHA: <code>{evalResult.head_commit_sha}</code></div>
@@ -362,10 +364,8 @@ export function AIEvaluationPage() {
 
               {evalResult.recommendations && evalResult.recommendations.length > 0 && (
                 <div>
-                  <h4 style={{ fontSize: '0.875rem', fontWeight: '600', color: 'var(--text-primary)', marginBottom: '0.5rem' }}>
-                    AI Recommendations:
-                  </h4>
-                  <ul style={{ paddingLeft: '1.25rem', fontSize: '0.8125rem', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                  <h4>AI Recommendations</h4>
+                  <ul>
                     {evalResult.recommendations.map((rec, idx) => (
                       <li key={idx}>{rec}</li>
                     ))}
@@ -432,10 +432,8 @@ export function AIEvaluationPage() {
 
               {evalResult.ai_analysis?.dimensions && (
                 <div>
-                  <h4 style={{ fontSize: '0.875rem', fontWeight: '600', color: 'var(--text-primary)', marginBottom: '0.5rem' }}>
-                    AI Evidence Breakdown
-                  </h4>
-                  <div style={{ display: 'grid', gap: '0.4rem' }}>
+                  <h4>AI Evidence Breakdown</h4>
+                  <div className="report-dimensions">
                     {Object.entries(evalResult.ai_analysis.dimensions).map(([name, dimension]) => {
                       const status = evalResult.evidence_coverage?.[name] || 'not_assessed';
                       const hasScore =
@@ -456,37 +454,32 @@ export function AIEvaluationPage() {
                             ? 'No validated score is available for this dimension.'
                             : 'The retrieved evidence does not support scoring this dimension.');
                       return (
-                        <div
-                          key={name}
-                          style={{
-                            display: 'grid',
-                            gridTemplateColumns: '1fr auto',
-                            gap: '0.25rem 1rem',
-                            fontSize: '0.8125rem',
-                            color: 'var(--text-secondary)',
-                          }}
-                        >
-                          <strong>{name.replaceAll('_', ' ')}</strong>
-                          <strong>
-                            {hasScore
-                              ? `${dimension.score} / 10`
-                              : statusLabel}
-                          </strong>
-                          <span>{statusLabel}</span>
-                          {hasScore && dimension.reasoning && <span>{dimension.reasoning}</span>}
-                          {hasScore && dimension.evidence?.map((reference, idx) => (
-                            <span key={`${name}-evidence-${idx}`}>
-                              Evidence: {reference.file || reference.commit_sha || reference.check_name || reference.review_id || reference.comment_id}
-                              {reference.line ? `:${reference.line}` : ''}
-                              {reference.excerpt ? ` — “${reference.excerpt}”` : ''}
-                              {reference.reason ? `: ${reference.reason}` : ''}
-                            </span>
-                          ))}
-                          {hasScore && !dimension.evidence?.length && (
-                            <span>Dimension-level evidence citations were not recorded for this historical result.</span>
+                        <section key={name} className="report-dimension" aria-label={name.replaceAll('_', ' ')}>
+                          <div className="report-dimension-head">
+                            <strong>{name.replaceAll('_', ' ')}</strong>
+                            {hasScore && <span className="report-dimension-status">{statusLabel}</span>}
+                            <strong className="report-dimension-score">
+                              {hasScore ? `${dimension.score} / 10` : statusLabel}
+                            </strong>
+                          </div>
+                          {hasScore && dimension.reasoning && <p>{dimension.reasoning}</p>}
+                          {hasScore && dimension.evidence?.length > 0 && (
+                            <ul className="report-evidence">
+                              {dimension.evidence.map((reference, idx) => (
+                                <li key={`${name}-evidence-${idx}`}>
+                                  Evidence: {reference.file || reference.commit_sha || reference.check_name || reference.review_id || reference.comment_id}
+                                  {reference.line ? `:${reference.line}` : ''}
+                                  {reference.excerpt ? ` — “${reference.excerpt}”` : ''}
+                                  {reference.reason ? `: ${reference.reason}` : ''}
+                                </li>
+                              ))}
+                            </ul>
                           )}
-                          {!hasScore && reason && <span>{reason}</span>}
-                        </div>
+                          {hasScore && !dimension.evidence?.length && (
+                            <p>Dimension-level evidence citations were not recorded for this historical result.</p>
+                          )}
+                          {!hasScore && reason && <p>{reason}</p>}
+                        </section>
                       );
                     })}
                   </div>

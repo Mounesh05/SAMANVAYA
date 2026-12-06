@@ -152,8 +152,14 @@ class LogAnalyzer:
         # Extract error messages
         error_excerpt = LogAnalyzer._extract_error_context(log_content, lines=100)
         
-        # Calculate test health score
-        test_pass_rate = (tests_passed / max(tests_run, 1)) * 100
+        if not tests_run:
+            # Counts not supplied (e.g. a file upload): read the runner's own summary ("2 failed, 10 passed").
+            counts = {kind.rstrip("s"): int(n) for n, kind in re.findall(r"\b(\d+) (passed|failed|errors?)\b", log_content)}
+            tests_passed, tests_failed = counts.get("passed", 0), counts.get("failed", 0) + counts.get("error", 0)
+            tests_run = tests_passed + tests_failed
+
+        # Calculate test health score; unknown counts are not a 0% pass rate
+        test_pass_rate = (tests_passed / tests_run) * 100 if tests_run else None
         risk_score = LogAnalyzer._calculate_test_risk_score(
             test_pass_rate=test_pass_rate,
             tests_failed=tests_failed,
@@ -165,7 +171,7 @@ class LogAnalyzer:
             "tests_run": tests_run,
             "tests_passed": tests_passed,
             "tests_failed": tests_failed,
-            "test_pass_rate": round(test_pass_rate, 2),
+            "test_pass_rate": None if test_pass_rate is None else round(test_pass_rate, 2),
             "failed_tests": failed_tests,
             "flaky_indicators": flaky_indicators,
             "duration_seconds": duration_seconds,
@@ -395,8 +401,10 @@ class LogAnalyzer:
         """Calculate risk score for test failures."""
         risk_score = 0
         
-        # Pass rate
-        if test_pass_rate < 70:
+        # Pass rate (None = unknown, adds no risk)
+        if test_pass_rate is None:
+            pass
+        elif test_pass_rate < 70:
             risk_score += 50
         elif test_pass_rate < 85:
             risk_score += 30

@@ -46,6 +46,7 @@ def _summary(record):
 
 def _technical(record):
     record = copy.deepcopy(record)
+    record["id"] = record.get("id") or (str(record["_id"]) if record.get("_id") else None)
     record["hr_assessment"] = None
     if isinstance(record.get("role_evaluation"), dict):
         record["role_evaluation"]["hr"] = None

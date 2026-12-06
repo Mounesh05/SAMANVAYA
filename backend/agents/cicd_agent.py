@@ -41,8 +41,15 @@ def cicd_analysis_node(state: AgentState) -> Dict[str, Any]:
     # Extract log information
     log_type = context.get("log_type", "build")  # build|test|deployment
     log_excerpt = evidence.get("log_excerpt", "")
-    failure_summary = evidence.get("failure_summary", {})
-    
+    # LogAnalyzer returns these facts at the top level; a nested failure_summary is accepted if a caller sends one.
+    failure_summary = evidence.get("failure_summary") or evidence
+    failed_tests = failure_summary.get("failed_tests") or []
+    history = ("\n### Historical Context\n\n"
+               f"**Recent Failures:** {evidence['recent_failure_count']} in last 10 runs\n"
+               f"**Flaky Test Indicator:** {evidence.get('is_flaky', 'Unknown')}\n"
+               f"**First Seen:** {evidence.get('first_failure_date', 'Unknown')}\n"
+               if "recent_failure_count" in evidence else "")
+
     prompt = f"""{SYSTEM_PROMPT}
 
 ## CI/CD Failure Analysis
@@ -62,25 +69,23 @@ def cicd_analysis_node(state: AgentState) -> Dict[str, Any]:
 
 ### Failure Patterns Detected
 
-{_format_failure_patterns(failure_summary.get('failure_patterns', []))}
+{_format_failure_patterns(failure_summary.get('failure_patterns') or failure_summary.get('deployment_issues') or [])}
+
+### Failed Tests ({len(failed_tests)})
+
+{_format_failure_patterns(failed_tests) if failed_tests else 'None listed'}
 
 ### Recent Log Excerpt (Error Context)
 
 ```
 {log_excerpt}
 ```
-
-### Historical Context
-
-**Recent Failures:** {evidence.get('recent_failure_count', 0)} in last 10 runs
-**Flaky Test Indicator:** {evidence.get('is_flaky', False)}
-**First Seen:** {evidence.get('first_failure_date', 'Unknown')}
-
+{history}
 ## Your Task
 
-Analyze this CI/CD failure and provide:
+Analyze this CI/CD failure using only the evidence above and provide:
 
-1. **Root Cause**: What caused the failure? (1-2 sentences)
+1. **Root Cause**: What caused the failure? (1-2 sentences; if several tests failed, name each distinct cause)
 2. **Affected Component**: Which part of the system failed?
 3. **Fix Recommendations**: Specific steps to resolve (3-5 bullet points)
 4. **Prevention**: How to prevent this in the future

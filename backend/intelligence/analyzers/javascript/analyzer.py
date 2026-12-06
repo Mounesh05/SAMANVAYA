@@ -10,11 +10,12 @@ import asyncio
 import json
 import os
 import posixpath
+import re
 import shutil
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from intelligence.analyzers.base import BaseAnalyzer
+from intelligence.analyzers.base import BaseAnalyzer, trusted_docs_url
 from intelligence.analyzers.common.complexity import analyze_complexity
 from intelligence.analyzers.common.duplication import analyze_duplication
 from intelligence.analyzers.common.secrets_scanner import scan_secrets
@@ -379,14 +380,24 @@ class JavaScriptAnalyzer(BaseAnalyzer):
                     # Tool diagnostics about repository lint configuration
                     # (unknown plugin rules, unused directives), not code defects.
                     continue
+                rule = str(msg["ruleId"])
+                descriptions = [s["desc"].strip() for s in msg.get("suggestions") or []
+                                if isinstance(s, dict) and isinstance(s.get("desc"), str) and s["desc"].strip()]
+                fix = descriptions[0] if descriptions else None
+                if msg.get("fix"):
+                    fix = f"{fix + ' ' if fix else ''}ESLint can apply this with `eslint --fix`."
                 findings.append(Finding(
                     file_path=fp,
                     line_number=msg.get("line"),
-                    rule_id=f"ESLINT-{msg.get('ruleId', 'unknown')}",
+                    rule_id=f"ESLINT-{rule}",
                     category="maintainability",
                     severity=sev_map.get(msg.get("severity", 1), SeverityEnum.MEDIUM),
                     source_tool="eslint",
                     message=msg.get("message", ""),
+                    suggested_fix=fix[:300] if fix else None,
+                    # Core rules only: plugin rules ("plugin/rule") document themselves elsewhere.
+                    docs_url=trusted_docs_url(f"https://eslint.org/docs/latest/rules/{rule}")
+                    if re.fullmatch(r"[a-z][a-z-]*", rule) else None,
                 ))
         return findings
 

@@ -323,9 +323,11 @@ def advisory_v1(interpretation, evidence, vetted_remediation=False):
         return frozenset(others - vocabulary[finding["id"]])
     dependencies = {f"[{entry['ref']}]": entry for entry in evidence.get("dependency_advisories", [])}
     from domain.services.remediation_catalog import vetted_remediation as catalog
-    # Report path: well-known rules get vetted, pre-written remediation and the model is not used for them.
-    vetted = ({f["id"]: text for f in findings if f.get("id") and (text := catalog(f.get("rule_id")))}
-              if vetted_remediation else {})
+    # Report path: the analyzer's own fix first, then the pre-written catalog; the model is not used for either.
+    vetted = {}
+    for f in findings if vetted_remediation else ():
+        if f.get("id") and (text := f.get("tool_fix") or catalog(f.get("rule_id"))):
+            vetted[f["id"]] = ("tool" if f.get("tool_fix") else "vetted", str(text))
     suggestions, used, dependency_refs, rejected = [], set(vetted), set(), 0
     model_by_finding = {}
     for text in [*(interpretation.get("critical_issues") or []), *(interpretation.get("recommendations") or [])]:
@@ -367,12 +369,18 @@ def advisory_v1(interpretation, evidence, vetted_remediation=False):
         if len(suggestions) == MAX_SUGGESTIONS:
             break
         if finding.get("id") in vetted:
-            suggestions.append({"finding_id": finding["id"], "kind": "source", "source": "vetted",
-                                "file": finding.get("file"), "line": finding.get("line"),
-                                "rule_id": finding.get("rule_id"), "why": _clip(finding.get("message"), MAX_WHY),
-                                "action": vetted[finding["id"]]})
+            source, text = vetted[finding["id"]]
+            suggestion = {"finding_id": finding["id"], "kind": "source", "source": source,
+                          "file": finding.get("file"), "line": finding.get("line"),
+                          "rule_id": finding.get("rule_id"), "why": _clip(finding.get("message"), MAX_WHY),
+                          "action": _clip(text, MAX_ACTION)}
         elif finding.get("id") in model_by_finding:
-            suggestions.append(model_by_finding[finding["id"]])
+            suggestion = model_by_finding[finding["id"]]
+        else:
+            continue
+        if finding.get("docs_url"):
+            suggestion["docs_url"] = finding["docs_url"]
+        suggestions.append(suggestion)
     eligible = [item for item in dependencies.values() if item.get("components") or item["ref"] in dependency_refs]
     for count, (item, related) in enumerate(shared_dependency_groups(eligible)):
         if count == MAX_DEPENDENCY_SUGGESTIONS:

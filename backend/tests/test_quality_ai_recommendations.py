@@ -289,3 +289,19 @@ def test_vetted_findings_alone_do_not_trigger_a_model_retry(monkeypatch):
     result = asyncio.run(internal_agent_adapter.interpret_code(evidence, {"project_id": "P"}, authority))
     assert len(calls) == 1 and result["advisory"]["vetted_suggestions"] == 2
     assert result["advisory"]["recommendation_source"] == "deterministic"
+
+
+def test_the_analyzers_own_fix_wins_over_catalog_and_model():
+    ruff = {"id": "FND-RUFF0001", "file": "app/x.py", "line": 1, "rule_id": "RUFF-F401", "severity": "low",
+            "message": "`os` imported but unused", "docs_url": "https://docs.astral.sh/ruff/rules/unused-import",
+            "tool_fix": "Remove unused import: `os`. Ruff can apply this with `ruff check --fix`."}
+    b314 = {**B314, "docs_url": "https://bandit.readthedocs.io/en/1.7.10/blacklists/blacklist_calls.html"}
+    evidence = {**EVIDENCE, "static_analysis": {**EVIDENCE["static_analysis"], "findings": [b314, ruff]}}
+    advisory = advisory_v1(answer(recommendations=["[app/x.py:1 RUFF-F401] Delete the os import line"]),
+                           evidence, vetted_remediation=True)
+    by_rule = {s["rule_id"]: s for s in advisory["suggestions"]}
+    assert by_rule["RUFF-F401"]["source"] == "tool" and by_rule["RUFF-F401"]["action"] == ruff["tool_fix"]
+    assert by_rule["BANDIT-B314"]["source"] == "vetted" and by_rule["BANDIT-B314"]["docs_url"] == b314["docs_url"]
+    assert by_rule["RUFF-F401"]["docs_url"] == ruff["docs_url"]
+    assert advisory["model_eligible_findings"] == 0
+    assert advisory["rejected_suggestions"] == 0

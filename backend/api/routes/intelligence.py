@@ -88,9 +88,11 @@ async def analyze_sprint(
             sprint_id=sprint_id,
             stories_data=data if data else None,
         )
-        return evidence
     except Exception:
         raise HTTPException(status_code=500, detail="Internal server error")
+    if evidence.get("error"):
+        raise HTTPException(status_code=404, detail=evidence["error"])
+    return evidence
 
 
 @router.post("/analyze-deployment/{deployment_id}")
@@ -125,9 +127,11 @@ async def analyze_deployment(
             ci_data=data.get("ci_data"),
             deployment_data=data.get("deployment_data"),
         )
-        return evidence
     except Exception:
         raise HTTPException(status_code=500, detail="Internal server error")
+    if evidence.get("error"):
+        raise HTTPException(status_code=422, detail=evidence["error"])
+    return evidence
 
 
 @router.get("/health")

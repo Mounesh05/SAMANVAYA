@@ -83,6 +83,31 @@ async def test_one_semantically_unrelated_dimension_can_be_rechecked_against_exa
 
 
 @pytest.mark.asyncio
+async def test_every_unrelated_dimension_is_rechecked(monkeypatch):
+    first = json.loads(_model_response())
+    first['dimensions']['delivery']['reasoning'] = 'Beautiful colors and layout.'
+    first['dimensions']['code_quality']['reasoning'] = 'Lovely fonts.'
+    catalog = evaluation._citation_catalog(evaluation._build_evidence_manifest('owner', 'repo', 1, _evidence()))
+    commit = next(row for row in catalog if 'commit_sha' in row['reference'])
+    source = next(row for row in catalog if 'file' in row['reference'])
+    delivery = {'score': 7, 'reasoning': 'Commit abc123 records Add events.',
+                'evidence': [{'source_id': commit['source_id'], 'reason': 'The commit records Add events.'}]}
+    quality = {'score': 6, 'reasoning': 'The events route defines create_event.',
+               'evidence': [{'source_id': source['source_id'], 'reason': 'The route file defines create_event.'}]}
+    model = Mock()
+    model.invoke.side_effect = lambda prompt, **kwargs: json.dumps(
+        delivery if 'only the delivery dimension' in prompt else quality if 'only the code_quality dimension' in prompt else first)
+    monkeypatch.setattr(evaluation, 'check_ollama_connection', lambda: True)
+    monkeypatch.setattr(evaluation, 'get_ollama_llm', lambda **kwargs: model)
+    result = await evaluation._run_ai_evaluation('developer', {'name': 'repo'}, _evidence(), 'code_quality')
+    assert result['dimensions']['delivery']['reasoning'] == delivery['reasoning']
+    assert result['dimensions']['code_quality']['reasoning'] == quality['reasoning']
+    assert model.invoke.call_count == 3
+    recheck_prompt = next(c.args[0] for c in model.invoke.call_args_list if 'only the delivery dimension' in c.args[0])
+    assert 'quote' in recheck_prompt.lower() and 'exact' in recheck_prompt.lower()
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize('bad', ['unknown_source', 'invalid_score', 'unrelated_reason'])
 async def test_corrective_model_call_cannot_bypass_existing_validation(monkeypatch, bad):
     first = json.loads(_model_response())
@@ -101,6 +126,28 @@ async def test_corrective_model_call_cannot_bypass_existing_validation(monkeypat
     model.invoke.side_effect = [json.dumps(first), json.dumps(revised)]
     monkeypatch.setattr(evaluation, 'check_ollama_connection', lambda: True)
     monkeypatch.setattr(evaluation, 'get_ollama_llm', lambda **kwargs: model)
-    with pytest.raises(evaluation.ModelResponseValidationError):
-        await evaluation._run_ai_evaluation('developer', {'name': 'repo'}, _evidence(), 'code_quality')
+    # A failed retry never puts unverified text in the result: the dimension is reported as unverified instead.
+    result = await evaluation._run_ai_evaluation('developer', {'name': 'repo'}, _evidence(), 'code_quality')
+    assert 'delivery' not in result['dimensions']
+    assert 'not tied to its cited evidence' in result['unverified_dimensions']['delivery']
+    assert 'Beautiful colors' not in json.dumps(result)
     assert model.invoke.call_count == 2
+
+
+@pytest.mark.asyncio
+async def test_evaluation_uses_the_configured_evaluation_model(monkeypatch):
+    seen = {}
+    model = Mock()
+    model.invoke.return_value = _model_response()
+
+    def llm(**kwargs):
+        seen.update(kwargs)
+        return model
+
+    monkeypatch.setattr(evaluation.settings, 'OLLAMA_EVALUATION_MODEL', 'llama3.1:8b')
+    monkeypatch.setattr(evaluation, 'check_ollama_connection', lambda: True)
+    monkeypatch.setattr(evaluation, 'get_ollama_llm', llm)
+    await evaluation._run_ai_evaluation('developer', {'name': 'repo'}, _evidence(), 'code_quality')
+    assert seen['model'] == 'llama3.1:8b'
+    monkeypatch.setattr(evaluation.settings, 'OLLAMA_EVALUATION_MODEL', '')
+    assert evaluation._evaluation_model() == evaluation.settings.OLLAMA_MODEL
