@@ -4,6 +4,8 @@ Source of truth: `backend/core/permissions.py` (`ROLE_PERMISSIONS`), mirrored in
 Checks are by **permission, never by role name**. Data scope is enforced separately in `backend/core/authorization.py`
 (organization → project membership → own/team records). The `is_admin` flag and HR designations add permissions on top of the role set.
 
+**Team or member?** Developers, QA and DevOps on a project's team can view its pipelines, deployments, incidents and code quality. Verifying or approving a release needs direct project membership (`project_ids`); a DevOps engineer on the team can still place a hold.
+
 ## Roles and scope
 
 | Role | Sees | Does | Never |
@@ -11,8 +13,8 @@ Checks are by **permission, never by role name**. Data scope is enforced separat
 | DEVELOPER | Own tasks, PRs, own score | Moves own tasks (not to Done), opens bugs/incidents, syncs PRs | Marks own work Done, sees others' scores |
 | QA | Assigned projects | Test cases, defect verification, **sign-off** of others' work in Review | Signs off own task |
 | DEVOPS | Assigned projects, pipelines, deployments | Release decisions, risk config, CI analysis | People management |
-| LEAD | Team (Dev/QA/DevOps on their projects) | Sprints, assign/move tasks, AI analysis, lead feedback, PR sync | HR records, PM/HR/Lead scores |
-| PM | Projects they run | Projects, sprints, stories, acceptance, delivery risk | Repositories, CI, code quality |
+| LEAD | Team (Dev/QA/DevOps on their projects) | Sprints, assign/move tasks, AI analysis, lead feedback, PR sync | HR records, PM/HR/Lead scores, completing own work, managing own reviews |
+| PM | Projects they run | Projects, sprints, stories, acceptance, delivery risk | Repositories, CI, code quality, completing own work |
 | HR | Organization people data | Employees, HR assessments, transfers | Engineering work items |
 | CEO | Organization-wide, read mostly | Evaluation policy, bulk evaluation, management approvals | Day-to-day task moves |
 | ADMIN | Accounts, teams, audit | Users, teams, assignments | Performance data, engineering work |
@@ -23,10 +25,20 @@ Every read and write is limited to the caller's organisation (`org_id`), whateve
 
 ## Separation-of-duty rules
 
-- **Four-eyes on completion:** an assignee can't move their own task to Done. QA sign-off (another person) or a Lead/PM (MOVE_TASK) completes it. A merged PR also completes it (the merge is reviewed on GitHub).
-- **Automation acts as "github", only on evidence:** a push by the assignee naming a TSK-ID starts or resumes the task. Reviews move a task only if the reviewer is a Samanvaya user with access to the project and isn't the PR author. A CI or deployment failure sends work in Review to *Changes Requested* with the feedback, notifies the assignee and opens a defect. The AI review does the same, without a defect, only when it completed, rated the change high or critical risk, and every critical issue cites a real analyzer finding. A green run completes QA/DevOps tasks only when every Actions run on that commit passed; developer tasks complete on merge. A Lead/PM can always override by moving the task. Reaching Done recomputes the assignee's quarter score (no AI call; bursts coalesce).
-- **Scoring 90+10:** evidence gives up to 90 points and reviewer feedback up to 10. With no delivery evidence (no completed task, merged PR or commit), the score is withheld (`status: insufficient_evidence`, grade `N/A`). Reviewers alone can't produce a score.
-- Submitted reviewer feedback can be corrected for 24 hours, then it is final.
+- **Four-eyes on completion:** nobody moves their own task or story to Done, Leads and PMs included. QA sign-off or another Lead/PM completes it. Stories follow the same workflow engine as tasks: no skipped steps, every move recorded. A merged PR also completes it, but only if a teammate with project access (usually the Lead) merged or approved it. A PR merged by its own author with no approval leaves the task in Review.
+- **Automation acts as "github", only on evidence:** a push by the assignee naming a TSK-ID starts or resumes the task. Reviews move a task only if the reviewer is a Samanvaya user with access to the project and isn't the PR author. A CI or deployment failure sends work in Review to *Changes Requested* with the feedback, notifies the assignee and opens a defect. The AI review does the same, without a defect, only when it completed, rated the change high or critical risk, and every critical issue cites a real analyzer finding. A green run completes QA/DevOps tasks only when every Actions run on that commit passed; developer tasks complete on a teammate-approved merge. A Lead/PM can override by moving the task, except completing their own. Reaching Done recomputes the quarter score of the assignee and of whoever signed it off (no AI call; bursts coalesce).
+- **Scoring 90+10:** evidence gives up to 90 points and reviewer feedback up to 10. With no recorded work, the score is withheld (`status: insufficient_evidence`, grade `N/A`). Reviewers alone can't produce a score.
+- **The 90 is role-based** (`ROLE_AREAS` in `backend/intelligence/contribution_credit.py`), weights before scaling to 90:
+
+  | Role | Areas |
+  |---|---|
+  | DEVELOPER | Accepted tasks 45, merged work approved by a teammate 30, teammates' PRs reviewed 25 |
+  | QA | Work passed or sent back in Review 40, test cases run and confirmed defects 40, accepted tasks 20 |
+  | DEVOPS | Accepted tasks 40, incidents resolved 30, releases approved or held 30 |
+  | LEAD | Accepted tasks per team member 40, work signed off, reviewed or merged 30, blocked work unblocked 30 |
+
+  Each area is measured against the work that was available, split equally between people in the same role, up to a quarterly cap. Nothing to do (no incidents, nothing blocked) isn't counted against anyone. Evidence that can't be read is left out and lowers confidence. Passing and failing work count the same, an item counts once, and nobody earns credit for handling their own work.
+- Submitted reviewer feedback can be corrected for 24 hours, then it is final. A Lead can't request, read or cancel the reviews about themselves; a PM or another Lead on a shared project does.
 
 ## Unassigned permissions (reserved)
 
