@@ -196,6 +196,7 @@ describe('role walkthrough fixes', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Analyze failure with AI' }));
     expect(await screen.findByText('The cache uses an old schema.')).toBeVisible();
     expect(screen.getByText('Invalidate the old cache.')).toBeVisible();
+    expect(screen.getByText('Evidence', { exact: true })).toBeVisible();
     expect(screen.getByRole('list', { name: 'Log excerpts cited by AI' })).toHaveTextContent('Cache migration found schema 3');
     expect(analyze).toHaveBeenCalledExactlyOnceWith(params);
 

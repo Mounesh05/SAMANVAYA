@@ -93,9 +93,12 @@ function AttemptReport({ params }) {
           <strong>Suggested fix</strong>
           <p>{result.recommendation}</p>
         </div> : <p>{analysis.isSuccess ? 'AI couldn’t suggest a fix from the saved evidence.' : 'No suggested fix is available yet.'}</p>}
-        <ul aria-label="Log excerpts cited by AI">
-          {result.evidence.map((entry, index) => <li key={index}><strong>{entry.job}</strong> · <code>{entry.line}</code></li>)}
-        </ul>
+        {result.evidence.length > 0 && <div>
+          <strong>Evidence</strong>
+          <ul aria-label="Log excerpts cited by AI">
+            {result.evidence.map((entry, index) => <li key={index}><strong>{entry.job}</strong> · <code>{entry.line}</code></li>)}
+          </ul>
+        </div>}
       </div>}
     </Card>}
   </>;
