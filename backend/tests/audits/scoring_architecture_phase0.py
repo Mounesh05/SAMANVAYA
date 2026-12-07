@@ -34,8 +34,6 @@ from domain.models.hr_performance import HRAssessmentCreate, HRAssessmentDimensi
 from domain.services.hr_performance_service import HRPerformanceService
 from domain.services.performance_service import PerformanceService
 from domain.services.period_evidence import period_manifest
-from intelligence.contribution_credit import calculate_contribution_credit
-from intelligence.developer_data_aggregator import DeveloperDataAggregator
 from repositories.hr_performance_repository import DEFAULT_HUMAN_EVALUATION_POLICY
 from repositories.performance_repository import PerformanceRepository
 
@@ -126,14 +124,6 @@ def test_f3_isolated_breakdown_rejects_partial_registry(monkeypatch):
     observe("F3c", missing_fields=missing, scope="isolated known dimension after supplying manifest contract")
 
 
-def test_f4_duplicate_activity_receives_additional_points():
-    data = {"summary": {}, "pull_requests": [{"id": "same-pr", "state": "merged"}], "tasks": [], "bugs": {}}
-    first = calculate_contribution_credit(data)["score"]
-    repeated = calculate_contribution_credit({**data, "pull_requests": data["pull_requests"] * 2})["score"]
-    assert (first, repeated) == (8, 16)
-    observe("F4", single_source=first, duplicated_same_source=repeated)
-
-
 def test_f5_legacy_aggregates_are_both_pending():
     record = assessment(role_evaluation=RoleEvaluation(pm=PMFeedback(**role_rating(1)), lead=LeadFeedback(**role_rating(5))))
     ordinary = PerformanceService.__new__(PerformanceService)._calculate_role_scores(record.role_evaluation)
@@ -210,17 +200,6 @@ async def test_f12_typed_ai_success_publishes_grade_before_human_feedback(store)
     assert result.final_score == 28.67 and result.grade == "F" and result.credit_status == "advisory"
     observe("F12", final_score=result.final_score, grade=result.grade, status=result.credit_status,
             scope="real orchestration after a synthetic successful typed AI result; original parser remains blocked")
-
-
-async def test_additional_aggregator_manifest_contract_mismatch(store):
-    aggregator = DeveloperDataAggregator()
-    aggregator._collect_tasks = AsyncMock(return_value={"tasks": [{"id": "task", "status": "done"}]})
-    aggregator._collect_bugs = AsyncMock(return_value={})
-    aggregator._collect_sprint_contributions = AsyncMock(return_value=[])
-    data = await aggregator.aggregate_developer_data("AUDIT-DEV", "audit@example.invalid", "P1", datetime(2026, 7, 1), datetime(2026, 10, 1))
-    assert len(data["tasks"]) == 1 and "completed_tasks" not in data
-    assert period_manifest(data)["evidence_counts"]["completed_tasks"] == 0
-    observe("A1", collected_completed_tasks=1, recognized_completed_tasks=0)
 
 
 async def test_additional_legacy_feedback_retry_cannot_reuse_prior_score(store):

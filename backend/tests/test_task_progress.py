@@ -1,6 +1,6 @@
 """Tasks follow the pull requests that name them (TSK-XXXXXXXX).
 
-Opened -> review, changes requested or draft -> in progress, merged -> done,
+Opened -> review, changes requested or draft -> in progress, merged with a second person -> done,
 closed without merging -> in progress. Only the assignee's own pull requests
 in the same project move a task, one workflow step at a time.
 """
@@ -63,6 +63,7 @@ def task(task_id="TSK-533075F3", status="todo", assignee="E5", project=PROJECT):
 
 
 E5 = {"employee_id": "E5", "github_username": "Mallikarjuna902", "is_active": True}
+LEAD = {"employee_id": "L1", "github_username": "lead-gh", "is_active": True}
 
 
 def service(*tasks, users=(E5,)):
@@ -121,12 +122,31 @@ async def test_an_open_pull_request_moves_its_tasks_to_review_step_by_step():
 
 
 @pytest.mark.anyio
-async def test_merge_finishes_the_task_and_repeating_changes_nothing():
-    s = service(task(status="review"))
-    merged = pr(state="closed", merged=True, title="TSK-533075F3")
-    assert (await s.apply(PROJECT, merged))[0]["to"] == "done"
-    assert (await s.apply(PROJECT, merged))[0]["steps"] == []
+async def test_merge_by_the_lead_finishes_the_task_and_repeating_changes_nothing():
+    s = service(task(status="review"), users=(E5, LEAD))
+    merged = {**pr(state="closed", merged=True, title="TSK-533075F3"), "merged_by": {"login": "lead-gh"}}
+    with patch("core.authorization.verify_project_access", AsyncMock()):
+        assert (await s.apply(PROJECT, merged))[0]["to"] == "done"
+        assert (await s.apply(PROJECT, merged))[0]["steps"] == []
     assert len(s.workflow.steps) == 1
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("merged_by,review,expected", [
+    ("Mallikarjuna902", None, "review"),                      # own merge, nobody looked
+    ("Mallikarjuna902", ("lead-gh", "APPROVED"), "done"),     # own merge after approval
+    ("Mallikarjuna902", ("lead-gh", "COMMENTED"), "review"),  # a comment is not an approval
+    ("Mallikarjuna902", ("Mallikarjuna902", "APPROVED"), "review"),
+    ("stranger", None, "review"),                             # not a Samanvaya user
+    (None, None, "review"),
+])
+async def test_a_merge_needs_a_second_person_to_finish_the_task(merged_by, review, expected):
+    s = service(task(status="in_progress"), users=(E5, LEAD))
+    merged = {**pr(state="closed", merged=True, title="TSK-533075F3"), "merged_by": merged_by and {"login": merged_by}}
+    reviews = [{"user": {"login": review[0]}, "state": review[1], "submitted_at": "2026-11-15T10:00:00Z"}] if review else []
+    with patch("core.authorization.verify_project_access", AsyncMock()):
+        await s.apply(PROJECT, merged, reviews)
+    assert s.task_repo.docs["TSK-533075F3"]["status"] == expected
 
 
 @pytest.mark.anyio

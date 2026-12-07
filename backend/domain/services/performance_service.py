@@ -112,9 +112,7 @@ class PerformanceService:
         self,
         request: DeveloperPerformanceCreate,
         developer_name: str,
-        developer_email: str,
-        repo_owner: Optional[str] = None,
-        repo_name: Optional[str] = None,
+        role: str = "DEVELOPER",
         evaluated_by: str = "system",
         org_id: Optional[str] = None,
         explain: bool = True,
@@ -127,12 +125,11 @@ class PerformanceService:
         from domain.models.developer_performance import AIEvaluation, PerformanceBreakdown
         from intelligence.contribution_credit import calculate_contribution_credit, combine_evidence_and_reviews
 
-        data = await self.data_aggregator.aggregate_developer_data(
-            developer_id=request.developer_id, developer_email=developer_email, project_id=request.project_id,
-            period_start=request.period_start, period_end=request.period_end, repo_owner=repo_owner, repo_name=repo_name)
+        evidence = await self.data_aggregator.collect_role_evidence(
+            request.developer_id, role, request.period_start, request.period_end)
         from domain.services.feedback_assignment_service import human_score
         reviewed, _ = await human_score(org_id, request.developer_id, request.period_label)
-        credit = combine_evidence_and_reviews(calculate_contribution_credit(data), human_score=reviewed)
+        credit = combine_evidence_and_reviews(calculate_contribution_credit(role, evidence), human_score=reviewed)
         explanation = await self.evaluation_agent.explain_credit(credit) if explain else None
         ai_evaluation = AIEvaluation(
             score=0, breakdown=PerformanceBreakdown(code_quality=0, delivery=0, collaboration=0, reliability=0,
@@ -144,8 +141,9 @@ class PerformanceService:
                 else "Recalculated automatically when a task was completed; run an evaluation for a written explanation."),
             confidence=credit["confidence"],
             data_quality={"ai_evaluation_failed": explain and explanation is None, "advisory_text_only": True})
-        days = (request.period_end - request.period_start).days
-        confidence_level, confidence_reason = self.evaluation_agent.calculate_confidence_level(data, days)
+        records = sum(credit["evidence_counts"].values())
+        confidence_reason = f"{records} records" + (
+            f"; could not read: {', '.join(credit['missing_evidence'])}" if credit["missing_evidence"] else "")
         score = credit["score"]
         previous = await self.performance_repo.get_previous_performance(request.developer_id, request.period_start)
         sufficient = credit["status"] == "scored"
@@ -167,9 +165,8 @@ class PerformanceService:
             grade=self.evaluation_agent.determine_grade(score) if sufficient else "N/A",
             previous_score=previous.get("final_score") if previous else None, score_change=change,
             trend=None if change is None else "improving" if change > 5 else "declining" if change < -5 else "stable",
-            confidence_level=confidence_level, confidence_reason=confidence_reason,
-            data_points={"commits": data["summary"]["total_commits"], "prs": data["summary"]["total_prs"],
-                         "tasks": data["summary"]["total_tasks"], "days": days},
+            confidence_level=credit["confidence"], confidence_reason=confidence_reason,
+            data_points=credit["evidence_counts"],
             evaluated_by=evaluated_by)
         if existing:
             performance.id = str(existing["_id"])
@@ -335,7 +332,7 @@ async def evaluate_for_period(org_id: str, developer_id: str, period: str, perio
     return await PerformanceService().evaluate_developer(
         request=DeveloperPerformanceCreate(developer_id=developer_id, project_id=project["id"], period_type=period_type,
                                            period_start=period_start, period_end=period_end, period_label=period),
-        developer_name=target.get("name") or developer_id, developer_email=target.get("email") or "",
+        developer_name=target.get("name") or developer_id, role=str(target["role"]).upper(),
         evaluated_by=evaluated_by, org_id=org_id, explain=explain)
 
 

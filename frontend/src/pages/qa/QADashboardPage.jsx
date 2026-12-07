@@ -198,7 +198,11 @@ export function QADashboardPage() {
                 </div>
               }
             >
-              <AutomatedTestRunsTable runs={testRuns} isLoading={testRunsQuery.isLoading} />
+              {testRunsQuery.error ? (
+                <ErrorState title="Couldn't load test runs" message={testRunsQuery.error.message} onRetry={testRunsQuery.refetch} minHeight="0" />
+              ) : (
+                <AutomatedTestRunsTable runs={testRuns} isLoading={testRunsQuery.isLoading} />
+              )}
             </Card>
           )}
 
@@ -266,7 +270,11 @@ export function QADashboardPage() {
           </div>
 
           <Card title="CI integration" subtitle="GitHub Actions">
-            {ciConfigs.length > 0 ? (
+            {ciConfigQuery.error ? (
+              <ErrorState title="Couldn't load CI settings" message={ciConfigQuery.error.message} onRetry={ciConfigQuery.refetch} minHeight="0" />
+            ) : ciConfigQuery.isLoading ? (
+              <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem' }}>Loading CI settings…</p>
+            ) : ciConfigs.length > 0 ? (
               <ul className="dash-list">
                 {ciConfigs.map((config, index) => (
                   <li key={ciConfigKey(config, index)}>

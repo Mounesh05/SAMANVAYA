@@ -1,5 +1,6 @@
-import React, { useEffect, useId, useRef } from 'react';
+import React, { useId } from 'react';
 import { X } from 'lucide-react';
+import { useDialogFocus } from './useDialogFocus';
 
 export function Modal({
   isOpen,
@@ -12,39 +13,7 @@ export function Modal({
 }) {
   const titleId = useId();
   const subtitleId = useId();
-  const dialog = useRef(null);
-  useEffect(() => {
-    if (!isOpen) return;
-    const opener = document.activeElement;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    if (!dialog.current.contains(document.activeElement)) {
-      dialog.current.querySelector('button')?.focus();
-    }
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      if (opener?.isConnected) opener.focus();
-    };
-  }, [isOpen]);
-
-  function handleKeyDown(event) {
-    if (event.key === 'Escape') {
-      event.stopPropagation();
-      onClose();
-    }
-    if (event.key !== 'Tab') return;
-    const controls = Array.from(dialog.current.querySelectorAll(
-      'button, a[href], input:not([type="hidden"]), select, textarea, summary, [tabindex]'
-    )).filter((control) => control.tabIndex >= 0 && !control.matches(':disabled')
-      && !control.closest('[hidden], [inert], [aria-hidden="true"]')
-      && (control.closest('details:not([open])') == null || control.tagName === 'SUMMARY'));
-    const first = controls[0];
-    const last = controls.at(-1);
-    if (event.shiftKey ? document.activeElement === first : document.activeElement === last) {
-      event.preventDefault();
-      (event.shiftKey ? last : first)?.focus();
-    }
-  }
+  const dialogFocus = useDialogFocus(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -64,8 +33,7 @@ export function Modal({
       onClick={onClose}
     >
       <div
-        ref={dialog}
-        onKeyDown={handleKeyDown}
+        {...dialogFocus}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

@@ -370,7 +370,7 @@ export function PerformancePage() {
 
           {/* AI explanation and deterministic contribution breakdown */}
           <div className="work-grid" style={{ '--column-min': '400px' }}>
-            <Card title="Contribution Credit" subtitle="90 points from observed engineering evidence + 10 points from reviewer feedback">
+            <Card title="Contribution Credit" subtitle="90 points from recorded work for this role + 10 points from reviewer feedback">
               {curr?.contribution_credit ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                   <strong>{curr.contribution_credit.score.toFixed(1)} / 100</strong>
@@ -383,7 +383,18 @@ export function PerformancePage() {
                         ` · human score ${curr.contribution_credit.components.human_score.toFixed(1)} / 100`
                         + (curr.human_review_count ? ` from ${curr.human_review_count} review${curr.human_review_count === 1 ? '' : 's'}` : '')}</span>
                   </> : <span style={{ color: 'var(--text-muted)' }}>Calculated with an older method; recalculate for the 90 + 10 split.</span>}
-                  {curr.contribution_credit.missing_evidence?.length > 0 && (
+                  {curr.contribution_credit.areas?.length > 0 && (
+                    <ul aria-label="Evidence by area" style={{ margin: 0, paddingLeft: '1.25rem' }}>
+                      {curr.contribution_credit.areas.map((area) => (
+                        <li key={area.key}>
+                          {area.name}: {area.status === 'scored'
+                            ? `${area.points.toFixed(1)} / ${area.max} (${area.done} of ${area.target})`
+                            : area.status === 'missing' ? 'could not be read, not counted' : 'nothing to do, not counted'}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {!curr.contribution_credit.areas?.length && curr.contribution_credit.missing_evidence?.length > 0 && (
                     <span style={{ color: 'var(--text-muted)' }}>
                       Missing evidence: {curr.contribution_credit.missing_evidence.join(', ')}
                     </span>

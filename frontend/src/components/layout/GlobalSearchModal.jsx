@@ -3,11 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import { Search, FolderGit2, ListTodo, Users, ShieldCheck, ArrowRight, X } from 'lucide-react';
 import { useAuthStore } from '../../store/useAuthStore';
 import { canOpenPage } from '../../routes/access';
+import { useDialogFocus } from '../common/useDialogFocus';
 
 export function GlobalSearchModal({ isOpen, onClose, onOpen }) {
   const [query, setQuery] = useState('');
   const navigate = useNavigate();
   const { user } = useAuthStore();
+  const dialogFocus = useDialogFocus(isOpen, onClose, 'input');
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -72,6 +74,10 @@ export function GlobalSearchModal({ isOpen, onClose, onOpen }) {
       onClick={onClose}
     >
       <div
+        {...dialogFocus}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Search"
         style={{
           width: '100%',
           maxWidth: '560px',
@@ -97,7 +103,6 @@ export function GlobalSearchModal({ isOpen, onClose, onOpen }) {
         >
           <Search size={16} strokeWidth={1.5} aria-hidden="true" style={{ color: 'var(--text-muted)' }} />
           <input
-            autoFocus
             type="text"
             aria-label="Search pages"
             value={query}

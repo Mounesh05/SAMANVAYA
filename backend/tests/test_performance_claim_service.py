@@ -14,9 +14,7 @@ from core.dependencies import get_current_user
 
 pytestmark = pytest.mark.anyio
 
-EVIDENCE = {"summary": {"total_commits": 4, "total_prs": 1, "total_tasks": 1}, "commits": [{}] * 4,
-            "tasks": [{"status": "done", "story_points": 3, "priority": "high"}],
-            "pull_requests": [{"state": "merged"}], "code_reviews": [{}], "bugs": {}}
+EVIDENCE = {"delivery": {"done": 2, "available": 4}, "reviewed_code": {"done": 1, "available": 3}, "code_reviews": None}
 
 
 def service():
@@ -222,7 +220,7 @@ async def test_http_interpretation_is_scoped_and_evaluate_recalculates_one_recor
         assert (await client.post("/api/performance/evaluate", json=evaluate)).status_code == 403
         actor.update(employee_id="L", role="LEAD", is_admin=False)
         from unittest.mock import patch
-        with patch("core.authorization.verify_can_view_person_evaluations", AsyncMock()),                 patch("intelligence.developer_data_aggregator.DeveloperDataAggregator.aggregate_developer_data",
+        with patch("core.authorization.verify_can_view_person_evaluations", AsyncMock()),                 patch("intelligence.developer_data_aggregator.DeveloperDataAggregator.collect_role_evidence",
                       AsyncMock(return_value=EVIDENCE)),                 patch("agents.performance_agent.PerformanceEvaluationAgent.explain_credit", AsyncMock(return_value=None)):
             created = await client.post("/api/performance/evaluate", json=evaluate)
             assert created.status_code == 201
@@ -236,14 +234,14 @@ async def test_ai_never_moves_the_contribution_credit(stored):
     from domain.services.performance_service import PerformanceService
     from domain.models.developer_performance import DeveloperPerformanceCreate
     instance = PerformanceService()
-    instance.data_aggregator.aggregate_developer_data = AsyncMock(return_value=EVIDENCE)
+    instance.data_aggregator.collect_role_evidence = AsyncMock(return_value=EVIDENCE)
     request = DeveloperPerformanceCreate(developer_id="D", project_id="P", period_label="2026-Q3",
         period_start=datetime(2026, 7, 1), period_end=datetime(2026, 10, 1))
     instance.evaluation_agent.explain_credit = AsyncMock(return_value=None)
-    offline = await instance.evaluate_developer(request, "D", "d@x")
+    offline = await instance.evaluate_developer(request, "D")
     instance.evaluation_agent.explain_credit = AsyncMock(return_value={"strengths": ["s"], "weaknesses": [],
         "recommendations": ["r"], "summary": "ok"})
-    online = await instance.evaluate_developer(request, "D", "d@x")
+    online = await instance.evaluate_developer(request, "D")
     assert offline.final_score == online.final_score == online.contribution_credit.score
     assert offline.ai_evaluation.data_quality["ai_evaluation_failed"] is True
     assert online.ai_evaluation.strengths == ["s"] and online.ai_evaluation.reasoning == "ok"

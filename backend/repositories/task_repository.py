@@ -18,9 +18,9 @@ class TaskRepository(BaseRepository):
         """Find all tasks in a sprint."""
         return await self.find_all({"sprint_id": sprint_id})
 
-    async def find_by_assignee(self, assignee_id: str) -> list:
-        """Find all tasks assigned to a user."""
-        return await self.find_all({"assignee_id": assignee_id})
+    async def find_by_assignee(self, assignee_id: str, scope: dict | None = None) -> list:
+        """Find all tasks assigned to a user, optionally within a project scope."""
+        return await self.find_all({"assignee_id": assignee_id, **(scope or {})})
 
     async def find_by_assignee_and_date(self, assignee_id: str, start_date, end_date) -> list:
         """Tasks finished in [start, end), plus still-open tasks created before the end.

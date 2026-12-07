@@ -7,6 +7,7 @@ from typing import Optional, List
 import uuid
 from repositories.story_repository import StoryRepository
 from domain.models.story import StoryCreate, Story
+from core.authorization import own_work_scope
 
 
 class StoryService:
@@ -63,14 +64,10 @@ class StoryService:
         stories = await self.story_repo.find_by_sprint(sprint_id)
         return [Story(**s) for s in stories]
 
-    async def get_assignee_stories(self, assignee_id: str) -> List[Story]:
+    async def get_assignee_stories(self, assignee_id: str, viewer: dict) -> List[Story]:
         """Get all stories assigned to a developer."""
-        stories = await self.story_repo.find_by_assignee(assignee_id)
+        stories = await self.story_repo.find_by_assignee(assignee_id, await own_work_scope(viewer, assignee_id))
         return [Story(**s) for s in stories]
-
-    async def update_story_status(self, story_id: str, status: str) -> bool:
-        """Update story status (todo|in_progress|review|done)."""
-        return await self.story_repo.update({"id": story_id}, {"status": status})
 
     async def update_story(self, story_id: str, updates: dict) -> bool:
         """Update story fields."""

@@ -163,6 +163,7 @@ export function TaskDeliveryPanel({ taskId }) {
         </dl>
         <p><strong>Next step</strong> · {nextStep(record)}</p>
         {record.readiness?.reason && record.readiness.status !== 'awaiting_review' && <p>{record.readiness.reason}</p>}
+        {record.needs_membership && <p>Signing off a release needs project membership. Ask the PM or an administrator to add you.</p>}
         <DecisionActions key={record.decision_version} record={record} busy={save.isPending || query.isFetching} submit={save.mutate} />
         {save.isError && <p role="alert">{save.error.status === 409
           ? 'The evidence or decision changed. Review the refreshed record before submitting again.'

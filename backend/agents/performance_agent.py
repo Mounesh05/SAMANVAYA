@@ -14,15 +14,6 @@ from intelligence.performance_evidence import evidence_digest, verify_evidence_s
 CLAIM_TIMEOUT_SECONDS = 20
 EXPLANATION_TIMEOUT_SECONDS = 60  # a cold local model needs ~10s before its first token
 
-# Contribution-credit areas: display name, maximum points, evidence sources that must all be missing for "not measured".
-CREDIT_AREAS = {
-    "delivery": ("Task delivery", 30, set()),
-    "code_delivery": ("Code delivery (merged PRs and commits)", 30, {"pull_requests", "commits"}),
-    "collaboration": ("Code reviews given", 15, {"code_reviews"}),
-    "reliability": ("Reliability (bugs fixed minus bugs introduced)", 15, {"bug_tracking"}),
-    "impact": ("Impact (priority of completed work)", 10, set()),
-}
-
 
 class PerformanceEvaluationAgent:
     def __init__(self):
@@ -35,21 +26,20 @@ class PerformanceEvaluationAgent:
         """Text-only advisory explanation of a deterministic credit; never a score. None if unavailable."""
         # Only bounded numbers reach the model: no names, code, messages or other untrusted text.
         # Each area is pre-labelled against its maximum so a small model cannot read 0/15 as "high".
-        parts = credit.get("components") or {}
-        missing = set(credit.get("missing_evidence") or [])
         areas, strengths, weaknesses = [], [], []
-        for key, (name, maximum, needs) in CREDIT_AREAS.items():
-            points = parts.get(key)
-            if points is None or (needs and needs <= missing):
-                level = "not measured (evidence source missing; this is unknown, not a weakness)"
+        for area in credit.get("areas") or []:
+            name, maximum, points = area["name"], area["max"], area["points"]
+            if area["status"] == "missing":
+                areas.append(f"- {name}: not measured (evidence source missing; this is unknown, not a weakness)")
+            elif points is None:
+                areas.append(f"- {name}: nothing to do this period, so it does not count")
             else:
                 share = points / maximum
                 level = "strong" if share >= 0.7 else "moderate" if share >= 0.4 else "weak"
                 if level != "moderate":
                     (strengths if level == "strong" else weaknesses).append(f"{name}: {points:g} of {maximum} points")
-            areas.append(f"- {name}: {points if points is not None else 0} of {maximum} points, {level}")
-        facts = "\n".join(areas + [f"Evidence counts: {json.dumps(credit.get('evidence_counts') or {})}",
-                                    f"Missing evidence sources: {', '.join(sorted(missing)) or 'none'}"])
+                areas.append(f"- {name}: {points:g} of {maximum} points, {level} ({area['done']:g} done, target {area['target']:g})")
+        facts = "\n".join([f"Role: {credit.get('role') or 'engineer'}", *areas])
         prompt = ("Explain this engineering contribution record for the engineer and their lead, using the labels as given. "
                   "Areas labelled 'not measured' are unknown, never weak: only recommend connecting that evidence source. "
                   "Recommend concrete next steps for areas labelled weak or moderate. "
@@ -106,36 +96,6 @@ class PerformanceEvaluationAgent:
             return Interpretation(status="INVALID_OUTPUT", **common)
         return Interpretation(status="COMPLETED", proposal=payload, decisions=decisions, **common)
 
-    def calculate_confidence_level(
-        self,
-        developer_data: Dict[str, Any],
-        days_of_data: int
-    ) -> tuple[str, str]:
-        """
-        Calculate confidence level based on data availability.
-        
-        Returns:
-            (level, reason) tuple
-        """
-        summary = developer_data.get('summary', {})
-        
-        commits = summary.get('total_commits', 0)
-        prs = summary.get('total_prs', 0)
-        tasks = summary.get('total_tasks', 0)
-        
-        total_data_points = commits + prs + tasks
-        
-        if days_of_data < 7:
-            return ("low", f"Only {days_of_data} days of data available")
-        
-        if total_data_points < 5:
-            return ("low", f"Limited activity: {total_data_points} data points")
-        
-        if days_of_data < 30 or total_data_points < 20:
-            return ("medium", f"{days_of_data} days of data with {total_data_points} data points")
-        
-        return ("high", f"Sufficient data: {days_of_data} days, {total_data_points} data points")
-    
     @staticmethod
     def determine_grade(score: float) -> str:
         """

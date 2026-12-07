@@ -29,7 +29,7 @@ export function DeploymentLink({ row, children }) {
   return <Link to={`/deployments?${params}`}>{children}</Link>;
 }
 
-function utcTimestamp(value) {
+export function utcTimestamp(value) {
   const timestamp = Date.parse(value);
   return Number.isFinite(timestamp) ? new Date(timestamp).toISOString().replace('T', ' ').slice(0, 19) : '—';
 }
@@ -38,6 +38,14 @@ function Result({ state }) {
   const tone = { success: 'success', failure: 'danger', error: 'danger', timed_out: 'danger', in_progress: 'info' };
   return <Badge size="sm" variant={tone[state] || 'default'}>{String(state || 'unconfirmed').replaceAll('_', ' ')}</Badge>;
 }
+
+export function CommitLink({ repository, sha }) {
+  return safeRepository(repository) && /^[a-f0-9]{40}$/i.test(sha)
+    ? <a href={`https://github.com/${repository}/commit/${sha}`} target="_blank" rel="noreferrer"><code>{sha.slice(0, 12)}</code></a>
+    : '—';
+}
+
+export const NOT_ASSIGNED = 'None of your projects has a linked GitHub repository, so there is nothing to show. Ask the PM or an administrator to add you to the project or its team, or to link the repository.';
 
 export function OperationsHistory({ kind }) {
   const workflows = kind === 'pipelines';
@@ -66,9 +74,7 @@ export function OperationsHistory({ kind }) {
       : { key: 'id', header: 'Deployment', render: (row) => params.deployment_id ? `#${row.id}` : <DeploymentLink row={row}>#{row.id}</DeploymentLink> },
     { key: 'repository', header: 'Repository' },
     workflows ? { key: 'branch', header: 'Branch' } : { key: 'environment', header: 'Environment' },
-    { key: 'sha', header: 'Commit', render: (row) => safeRepository(row.repository) && /^[a-f0-9]{40}$/i.test(row.sha)
-      ? <a href={`https://github.com/${row.repository}/commit/${row.sha}`} target="_blank" rel="noreferrer"><code>{row.sha.slice(0, 12)}</code></a>
-      : '—' },
+    { key: 'sha', header: 'Commit', render: (row) => <CommitLink repository={row.repository} sha={row.sha} /> },
     { key: 'status', header: 'Status', render: (row) => <Result state={row.conclusion || row.status} /> },
     { key: 'updated_at', header: 'Updated (UTC)', render: (row) => utcTimestamp(row.updated_at) },
   ];
@@ -82,7 +88,9 @@ export function OperationsHistory({ kind }) {
     <PageHeader title={title} subtitle={subtitle} />
     <Card title={`${data?.total ?? 0} ${title.toLowerCase()}`} action={filter.some(Boolean) ? <Link to={`/${kind}`}>Clear filters</Link> : null}>
       <Table columns={columns} data={rows} keyExtractor={(row) => `${row.repository}/${row.id}/${row.attempt || ''}`}
-        emptyMessage="No matching GitHub records in your projects." />
+        emptyMessage={data?.linked_projects === 0 ? NOT_ASSIGNED
+          : filter.some(Boolean) ? 'No matching GitHub records in your projects.'
+            : 'Samanvaya has received no GitHub events for this period. GitHub itself may still show activity.'} />
       {(page > 1 || data.total > page * data.page_size) && <nav aria-label="History pages">
         <Button size="sm" variant="ghost" disabled={page === 1} onClick={() => go(page - 1)}>Previous</Button>
         <span>Page {page}</span>

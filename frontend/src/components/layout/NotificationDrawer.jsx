@@ -5,11 +5,13 @@ import { X, CheckCheck, Bell, Clock } from 'lucide-react';
 import { timeAgo } from '../../utils/dates';
 import { LoadingState } from '../common/LoadingState';
 import { EmptyState } from '../common/EmptyState';
+import { ErrorState } from '../common/ErrorState';
+import { useDialogFocus } from '../common/useDialogFocus';
 
 export function NotificationDrawer({ isOpen, onClose }) {
   const queryClient = useQueryClient();
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['notifications', 'list'],
     queryFn: () => notificationsApi.list(50),
     enabled: isOpen,
@@ -36,6 +38,8 @@ export function NotificationDrawer({ isOpen, onClose }) {
     return () => window.removeEventListener('keydown', closeOnEscape);
   }, [isOpen, onClose]);
 
+  const dialogFocus = useDialogFocus(isOpen, onClose);
+
   if (!isOpen) return null;
 
   const notifications = data?.notifications || [];
@@ -54,6 +58,10 @@ export function NotificationDrawer({ isOpen, onClose }) {
       onClick={onClose}
     >
       <div
+        {...dialogFocus}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Notifications"
         style={{
           width: '100%',
           maxWidth: '420px',
@@ -118,6 +126,8 @@ export function NotificationDrawer({ isOpen, onClose }) {
               </button>
             )}
             <button
+              type="button"
+              aria-label="Close notifications"
               onClick={onClose}
               style={{
                 background: 'transparent',
@@ -136,6 +146,8 @@ export function NotificationDrawer({ isOpen, onClose }) {
         <div style={{ flex: 1, overflowY: 'auto', padding: '1rem' }}>
           {isLoading ? (
             <LoadingState message="Loading notifications..." />
+          ) : error ? (
+            <ErrorState title="Couldn't load notifications" message={error.message} onRetry={refetch} />
           ) : notifications.length === 0 ? (
             <EmptyState
               icon={<Bell size={28} />}
@@ -147,13 +159,18 @@ export function NotificationDrawer({ isOpen, onClose }) {
               {notifications.map((item) => {
                 const isUnread = !item.is_read;
                 return (
-                  <div
+                  <button
+                    type="button"
                     key={item.id}
                     onClick={() => {
                       if (isUnread) markReadMutation.mutate(item.id);
                       if (item.link) window.location.href = item.link;
                     }}
                     style={{
+                      display: 'block',
+                      width: '100%',
+                      textAlign: 'start',
+                      font: 'inherit',
                       padding: '0.85rem 1rem',
                       borderRadius: 'var(--radius-md)',
                       backgroundColor: isUnread ? 'var(--bg-elevated)' : 'var(--bg-card-solid)',
@@ -162,12 +179,14 @@ export function NotificationDrawer({ isOpen, onClose }) {
                       transition: 'background var(--transition-fast)',
                     }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '0.5rem' }}>
-                      <div style={{ fontWeight: '600', fontSize: '0.875rem', color: 'var(--text-primary)' }}>
+                    <span style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '0.5rem' }}>
+                      <span style={{ fontWeight: '600', fontSize: '0.875rem', color: 'var(--text-primary)' }}>
                         {item.title || 'Notification'}
-                      </div>
+                      </span>
                       {isUnread && (
                         <span
+                          role="img"
+                          aria-label="Unread"
                           style={{
                             width: '8px',
                             height: '8px',
@@ -178,15 +197,15 @@ export function NotificationDrawer({ isOpen, onClose }) {
                           }}
                         />
                       )}
-                    </div>
-                    <p style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)', marginTop: '0.25rem', lineHeight: '1.4' }}>
+                    </span>
+                    <span style={{ display: 'block', fontSize: '0.8125rem', color: 'var(--text-secondary)', marginTop: '0.25rem', lineHeight: '1.4' }}>
                       {item.message || item.body}
-                    </p>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', marginTop: '0.5rem', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                    </span>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', marginTop: '0.5rem', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
                       <Clock size={12} />
                       <span>{timeAgo(item.created_at)}</span>
-                    </div>
-                  </div>
+                    </span>
+                  </button>
                 );
               })}
             </div>

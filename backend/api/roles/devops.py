@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from core.authorization import get_accessible_project_ids
+from core.authorization import get_readable_project_ids
 from core.database import col
 from core.dependencies import get_current_user, require_permission, require_roles
 from core.permissions import Permission
@@ -42,7 +42,7 @@ def _reported_time(window):
 
 async def _source_scope(user):
     organization = user.get("org_id")
-    projects = await get_accessible_project_ids(user) if user.get("organization_id", organization) == organization else []
+    projects = await get_readable_project_ids(user) if user.get("organization_id", organization) == organization else []
     pairs = []
     for project in projects:
         try:
@@ -139,6 +139,7 @@ async def devops_dashboard(user: dict = Depends(require_roles("DEVOPS"))):
         totals[outcome] += item["count"]
     decided = totals["success"] + totals["failed"]
     return {"role": "DEVOPS", "name": user.get("name"), "window": window, "outcomes": totals,
+            "linked_projects": len(events.get("$or", [])),
             "daily": [{"date": day, **counts} for day, counts in days.items()],
             "pipelines": attempts["recent"], "deployments": deployments["recent"],
             "summary": {"workflow_attempts": sum(totals.values()), "decided_attempts": decided,
@@ -168,7 +169,7 @@ async def pipelines(user: dict = Depends(require_permission(Permission.VIEW_PIPE
     if day:
         stages.append({"$match": {"updated_at": {"$regex": "^" + re.escape(day) + "T"}}})
     rows, pagination = await _page(stages, page, {"updated_at": -1, "repository": 1, "id": -1, "attempt": -1})
-    return {"pipelines": rows, **pagination, "window": window, "insufficient_data": not pagination["total"]}
+    return {"pipelines": rows, **pagination, "window": window, "linked_projects": len(scope.get("$or", [])), "insufficient_data": not pagination["total"]}
 
 
 @router.get("/reporting/deployments")
@@ -184,7 +185,7 @@ async def deployments(user: dict = Depends(require_permission(Permission.VIEW_DE
     if today:
         stages.append({"$match": {"created_at": {"$gte": window["today"], "$lt": window["end"]}}})
     rows, pagination = await _page(stages, page, {"updated_at": -1, "repository": 1, "id": -1})
-    return {"deployments": rows, **pagination, "window": window, "insufficient_data": not pagination["total"]}
+    return {"deployments": rows, **pagination, "window": window, "linked_projects": len(scope.get("$or", [])), "insufficient_data": not pagination["total"]}
 
 
 async def _recent_events(user):

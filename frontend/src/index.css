@@ -511,6 +511,16 @@ button, input, select, textarea {
   background: var(--danger-light);
 }
 
+.access-notice {
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--warning);
+  border-radius: var(--radius-lg);
+  background: var(--warning-light);
+  color: var(--text-primary);
+  font-size: 0.875rem;
+}
+
 .state-error-icon { color: var(--danger); margin-top: 2px; }
 .state-body { min-width: 0; }
 

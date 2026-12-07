@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { projectsApi } from '../../api/projects.api';
 import { teamsApi } from '../../api/teams.api';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Table } from '../../components/common/Table';
 import { Button } from '../../components/common/Button';
 import { Modal } from '../../components/common/Modal';
+import { FormError } from '../../components/common/FormError';
 import { Input } from '../../components/common/Input';
 import { Select } from '../../components/common/Select';
 import { StatusBadge } from '../../components/common/StatusBadge';
@@ -19,21 +20,26 @@ import { PermissionGuard } from '../../auth/PermissionGuard';
 import { hasAnyPermission, hasPermission, PERMISSIONS, TEAM_LIST_PERMISSIONS } from '../../auth/permissions';
 import { useAuthStore } from '../../store/useAuthStore';
 
+const EMPTY_FORM = {
+  name: '',
+  description: '',
+  team_id: '',
+  start_date: '',
+  end_date: '',
+  main_module: '',
+};
+
 export function ProjectsPage() {
   const sessionScope = useSessionScope();
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [formData, setFormData] = useState({
-    name: '',
-    description: '',
-    team_id: '',
-    start_date: '',
-    end_date: '',
-    main_module: '',
-  });
+  const [formData, setFormData] = useState(EMPTY_FORM);
 
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { user } = useAuthStore();
+  // The dialog lives in the URL so other pages can link straight to it.
+  const [params, setParams] = useSearchParams();
+  const isCreateModalOpen = params.has('create') && hasPermission(user, PERMISSIONS.CREATE_PROJECT);
+  const setIsCreateModalOpen = (open) => setParams(open ? { create: '1' } : {}, { replace: true });
   const [formError, setFormError] = useState('');
 
   const { data: projects = [], isLoading, error, refetch } = useQuery({
@@ -56,16 +62,18 @@ export function ProjectsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['projects'] });
       setIsCreateModalOpen(false);
-      setFormData({
-        name: '',
-        description: '',
-        team_id: '',
-        start_date: '',
-        end_date: '',
-        main_module: '',
-      });
+      setFormData(EMPTY_FORM);
     },
   });
+
+  // Closing discards the draft, but not while a save is still running.
+  const closeCreate = () => {
+    if (createMutation.isPending) return;
+    createMutation.reset();
+    setFormError('');
+    setIsCreateModalOpen(false);
+    setFormData(EMPTY_FORM);
+  };
 
   const handleCreate = (e) => {
     e.preventDefault();
@@ -133,22 +141,22 @@ export function ProjectsPage() {
       {/* Create Project Modal */}
       <Modal
         isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
+        onClose={closeCreate}
         title="Create New Project"
         subtitle="PM & Executive Project Definition"
         footer={
           <>
-            <Button variant="secondary" onClick={() => setIsCreateModalOpen(false)}>
+            <Button variant="secondary" onClick={closeCreate}>
               Cancel
             </Button>
-            <Button variant="primary" onClick={handleCreate} isLoading={createMutation.isPending}>
+            <Button variant="primary" type="submit" form="create-project" isLoading={createMutation.isPending}>
               Create Project
             </Button>
           </>
         }
       >
-        <form onSubmit={handleCreate} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-          {formError && <p role="alert">{formError}</p>}
+        <form id="create-project" onSubmit={handleCreate} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          <FormError error={formError || createMutation.error} />
           <Input
             label="Project Name"
             value={formData.name}
@@ -190,6 +198,7 @@ export function ProjectsPage() {
             <Input
               label="End Date"
               type="date"
+              min={formData.start_date || undefined}
               value={formData.end_date}
               onChange={(e) => setFormData({ ...formData, end_date: e.target.value })}
             />

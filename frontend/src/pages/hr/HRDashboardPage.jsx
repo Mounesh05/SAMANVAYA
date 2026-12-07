@@ -27,7 +27,7 @@ export function HRDashboardPage() {
     queryFn: () => rolesApi.getHRDashboard(),
   });
 
-  const { data: transfersData } = useQuery({
+  const { data: transfersData, isLoading: transfersLoading, error: transfersError, refetch: refetchTransfers } = useQuery({
     queryKey: ['transfers', 'pending'],
     queryFn: () => transfersApi.getTransfers({ status: 'pending' }),
   });
@@ -96,8 +96,8 @@ export function HRDashboardPage() {
         />
         <MetricCard
           title="Pending transfers"
-          value={pendingTransfers}
-          subtitle="Awaiting decision"
+          value={transfersData ? pendingTransfers : '—'}
+          subtitle={transfersError ? "Couldn't load" : 'Awaiting decision'}
           onClick={() => navigate('/transfers')}
         />
         <MetricCard
@@ -121,12 +121,16 @@ export function HRDashboardPage() {
           </Button>
         }
       >
-        <Table
-          columns={transferColumns}
-          data={transferList.slice(0, 5)}
-          emptyMessage="No transfers are waiting."
-          onRowClick={(t) => navigate(`/transfers/${t.id}`)}
-        />
+        {transfersError ? (
+          <ErrorState title="Couldn't load transfers" message={transfersError.message} onRetry={refetchTransfers} minHeight="0" />
+        ) : (
+          <Table
+            columns={transferColumns}
+            data={transferList.slice(0, 5)}
+            emptyMessage={transfersLoading ? 'Loading…' : 'No transfers are waiting.'}
+            onRowClick={(t) => navigate(`/transfers/${t.id}`)}
+          />
+        )}
       </Card>
 
       <div className="dash-row">

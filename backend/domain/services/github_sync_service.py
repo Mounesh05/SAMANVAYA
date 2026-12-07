@@ -96,6 +96,7 @@ class GitHubSyncService:
             "base_sha": github_pr.get("base", {}).get("sha"),
             "files_changed_count": file_stats["files_changed"],
             "ci_status": ci_data["ci_status"],
+            "failing_checks": ci_data.get("failing_checks", []),
             "ci_evidence_status": ci_data.get("ci_evidence_status", "available"),
             "ci_unavailable_reason": ci_data.get("ci_unavailable_reason"),
             "github_actions_ci": ci_data.get("github_actions_ci"),

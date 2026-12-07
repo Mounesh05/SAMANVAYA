@@ -115,3 +115,16 @@ async def test_feedback_can_be_corrected_for_24_hours_then_is_final(org):
     with pytest.raises(HTTPException) as locked:
         await svc().submit(row["id"], ratings(5, 5, 5, 5), {"employee_id": "Q"})
     assert locked.value.status_code == 409 and "final" in locked.value.detail
+
+
+async def test_a_lead_cannot_manage_their_own_reviews(org):
+    await org.users.insert_one({"employee_id": "M", "name": "M", "role": "PM", "org_id": "O", "project_ids": ["P"],
+                                "is_active": True})
+    row = await svc().create(create("Q", "L"), {"employee_id": "M"})  # the PM can
+    me = {"employee_id": "L"}
+    for attempt in (svc().create(create("D", "L"), me), svc().eligible_reviewers("L", me),
+                    svc().for_employee("L", "2026-Q3", me), svc().cancel(row["id"], me)):
+        with pytest.raises(HTTPException) as refused:
+            await attempt
+        assert refused.value.status_code == 403
+    assert (await org.feedback_assignments.find_one({"id": row["id"]}))["status"] == "PENDING"

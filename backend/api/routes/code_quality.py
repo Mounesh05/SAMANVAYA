@@ -266,7 +266,7 @@ async def get_run(run_id: str, user: dict = Depends(get_current_user)):
         raise HTTPException(status_code=404, detail="Run not found")
     
     # Authorization: verify user has access to the run's repository
-    await verify_code_quality_access(user, run.get("repository_id"), run)
+    await verify_code_quality_access(user, run.get("repository_id"), run, read=True)
     from domain.services.dependency_collection import historical_dependency_components
 
     components = await historical_dependency_components(run)
@@ -292,7 +292,7 @@ async def cancel_run(run_id: str, user: dict = Depends(require_permission(Permis
     run = await collection.find_one(scope)
     if not run:
         raise HTTPException(status_code=404, detail="Run not found")
-    await verify_code_quality_access(user, run.get("repository_id"), run)
+    await verify_code_quality_access(user, run.get("repository_id"), run, read=True)
     if not _cancellable(run, user):
         raise HTTPException(status_code=409, detail="This analysis cannot be cancelled")
     cancelled = await collection.update_one(
@@ -399,7 +399,7 @@ async def get_run_findings(
         raise HTTPException(status_code=404, detail="Run not found")
     
     # Authorization: verify user has access to the run's repository
-    await verify_code_quality_access(user, run.get("repository_id"), run)
+    await verify_code_quality_access(user, run.get("repository_id"), run, read=True)
     
     if run.get("status") == "cancelled":
         raise HTTPException(status_code=409, detail="Cancelled analyses have no published findings")
@@ -473,7 +473,7 @@ async def get_latest_run(
 ):
     """Get the most recent completed analysis run for a repository."""
     # Authorization: verify user has access to this repository
-    await verify_code_quality_access(user, repository_id)
+    await verify_code_quality_access(user, repository_id, read=True)
     
     collection = col(RUNS_COLLECTION)
     run = await collection.find_one(
@@ -494,7 +494,7 @@ async def get_run_history(
 ):
     """Get historical quality/risk trend for a repository."""
     # Authorization: verify user has access to this repository
-    await verify_code_quality_access(user, repository_id)
+    await verify_code_quality_access(user, repository_id, read=True)
     
     collection = col(RUNS_COLLECTION)
     runs = (
@@ -521,7 +521,7 @@ async def list_repository_branches(
     user: dict = Depends(get_current_user),
 ):
     """List branches for a connected project's GitHub repository."""
-    await verify_code_quality_access(user, repository_id)
+    await verify_code_quality_access(user, repository_id, read=True)
     config = await col("github_project_configs").find_one({"project_id": repository_id}, {"_id": 0})
     if not config:
         raise HTTPException(status_code=404, detail="No GitHub repository is connected to this project")
@@ -566,7 +566,7 @@ async def list_repository_files(
     user: dict = Depends(get_current_user),
 ):
     """Browse supported source files and directories at a specific branch or commit."""
-    await verify_code_quality_access(user, repository_id)
+    await verify_code_quality_access(user, repository_id, read=True)
     if ref and (".." in ref or "//" in ref or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]*", ref)):
         raise HTTPException(status_code=422, detail="Invalid branch or commit reference")
     config = await col("github_project_configs").find_one({"project_id": repository_id}, {"_id": 0})
@@ -612,7 +612,7 @@ async def list_repository_pull_requests(
     user: dict = Depends(get_current_user),
 ):
     """List pull requests for a connected repository so users can choose a PR without typing paths."""
-    await verify_code_quality_access(user, repository_id)
+    await verify_code_quality_access(user, repository_id, read=True)
     config = await col("github_project_configs").find_one({"project_id": repository_id}, {"_id": 0})
     if not config:
         raise HTTPException(status_code=404, detail="No GitHub repository is connected to this project")
@@ -673,14 +673,14 @@ async def get_project_config(
 ):
     """Get per-project code quality configuration."""
     # Authorization: verify user has access to this project
-    await verify_code_quality_access(user, project_id)
+    await verify_code_quality_access(user, project_id, read=True)
     
     collection = col(CONFIGS_COLLECTION)
     doc = await collection.find_one({"project_id": {"$eq": project_id, "$not": {"$type": "array"}}}, {"_id": 0})
     if not doc:
         # Return defaults if not configured
         return ProjectCodeConfig(project_id=project_id).model_dump()
-    await verify_code_quality_access(user, project_id, doc)
+    await verify_code_quality_access(user, project_id, doc, read=True)
     return doc
 
 

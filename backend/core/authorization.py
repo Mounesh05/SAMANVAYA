@@ -118,9 +118,9 @@ async def verify_project_access(
 
     Access rules:
     - CEO: Access all projects (read and write)
-    - PM: Access all projects in their organization (read and write)
+    - PM: Access only the projects they manage (read and write)
     - LEAD: Access all projects for their team (read and write)
-    - Others: Access only if project_id in user['project_ids']
+    - Others: Read their team's projects and those in user['project_ids']
 
     Args:
         user: Current user from JWT token
@@ -291,19 +291,22 @@ def _is_sign_off(user: dict, current_status: str | None, new_status: str | None)
 
 async def verify_task_status_update_access(user: dict, task_id: str, new_status: str | None = None) -> str:
     """MOVE_TASK holders (PM, Lead) move any task they can write to;
-    TRANSITION_TASK holders move their own tasks, or sign off Review work (QA)."""
+    TRANSITION_TASK holders move their own tasks, or sign off Review work (QA).
+    Nobody completes their own task, whatever their role."""
     permissions = _permissions(user)
     task = await _task_repo.find_by_id(task_id)
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
 
     employee_id = user.get("employee_id", user.get("id"))
+    own = task.get("assignee_id") == employee_id
+    # Four-eyes: completing work needs someone else: QA sign-off or another MOVE_TASK holder (Lead/PM).
+    if new_status == "done" and own:
+        raise HTTPException(status_code=403, detail="Completing your own task needs sign-off from QA or another Lead or PM")
     if Permission.MOVE_TASK in permissions:
         return await verify_task_access(user, task_id, require_write=True)
     if Permission.TRANSITION_TASK in permissions:
-        own = task.get("assignee_id") == employee_id
-        # Four-eyes: completing work needs someone else's sign-off (QA) or a MOVE_TASK holder (Lead/PM).
-        if new_status == "done" and (own or not _is_sign_off(user, task.get("status"), new_status)):
+        if new_status == "done" and not _is_sign_off(user, task.get("status"), new_status):
             raise HTTPException(status_code=403, detail="Completing a task needs sign-off from QA or your Lead")
         if not own and not _is_sign_off(user, task.get("status"), new_status):
             raise HTTPException(
@@ -361,6 +364,7 @@ async def verify_story_status_update_access(user: dict, story_id: str, new_statu
     - A DRAFT story can only be accepted into "todo", and only by a backlog
       owner: ACCEPT_STORY permission plus write access to the project.
     - Developers can move only stories assigned to them.
+    - Nobody completes their own story, whatever their role.
     - Everyone else keeps project-level access, as before.
 
     Returns the story document.
@@ -376,6 +380,8 @@ async def verify_story_status_update_access(user: dict, story_id: str, new_statu
         await verify_project_access(user, project_id, require_write=True)
         if new_status != "todo":
             raise HTTPException(status_code=409, detail="A draft story must be accepted into todo first")
+    elif new_status == "done" and story.get("assignee_id") == user.get("employee_id", user.get("id")):
+        raise HTTPException(status_code=403, detail="Completing your own story needs sign-off from QA or another Lead or PM")
     elif (
         # CR-001 (Developer) and CR-003 (DevOps): own stories only.
         (user.get("role") or user.get("organizational_role") or "").upper() in {"DEVELOPER", "DEVOPS"}
@@ -449,6 +455,18 @@ def team_organization_filter(user: dict) -> dict:
 async def team_in_organization(user: dict, team_id: str) -> bool:
     from core.database import col
     return bool(await col("teams").find_one({"team_id": team_id, **team_organization_filter(user)}, {"_id": 1}))
+
+
+async def own_work_scope(user: dict, assignee_id: str) -> dict:
+    """Your own work list stops at projects you can still open; an old assignment grants nothing.
+
+    Managers reading someone else's list are not narrowed, so work left by a
+    person who moved or was deactivated can still be found and reassigned.
+    """
+    if assignee_id != user.get("employee_id") or has_org_access(user):
+        return {}
+    from repositories.pr_repository import PRRepository
+    return await PRRepository().member_scope(user)
 
 
 async def verify_can_view_user_tasks(user: dict, target_user_id: str) -> None:
@@ -591,6 +609,23 @@ async def get_accessible_project_ids(user: dict) -> list[str]:
                    and p.get("organization_id", organization) == organization})
 
 
+async def get_readable_project_ids(user: dict) -> list[str]:
+    """Projects whose delivery evidence the caller may view: accessible ones, plus
+    their team's for engineers (the rule verify_project_access uses for reads).
+
+    For reads only. Approvals, releases and changes use get_accessible_project_ids.
+    """
+    projects = await get_accessible_project_ids(user)
+    team, organization = user.get("team_id"), user.get("org_id")
+    if (_role(user) not in LEAD_MANAGED_ROLES or not isinstance(team, str) or not team
+            or not isinstance(organization, str) or not organization.strip()):
+        return projects
+    rows = await _project_repo.find_all({"org_id": organization, "team_id": team})
+    return sorted({*projects, *(p["id"] for p in rows if isinstance(p.get("id"), str) and p.get("team_id") == team
+                                and p.get("org_id") == organization
+                                and p.get("organization_id", organization) == organization)})
+
+
 def code_quality_tenant_filter(user: dict) -> dict:
     """Legacy records inherit their project tenant; explicit conflicts never do."""
     return {"$and": [{"$or": [{key: {"$exists": False}},
@@ -598,14 +633,17 @@ def code_quality_tenant_filter(user: dict) -> dict:
                      for key in ("org_id", "organization_id")]}
 
 
-async def verify_code_quality_access(user: dict, project_id: str, record: dict | None = None) -> None:
-    """Technical evidence uses current project scope, including management reads."""
+async def verify_code_quality_access(user: dict, project_id: str, record: dict | None = None,
+                                     *, read: bool = False) -> None:
+    """Technical evidence uses current project scope; ``read`` also admits the project's team."""
     role = _role(user)
     allowed = get_user_permissions(role, user.get("is_admin", False), user.get("designation"))
     view_rights = {Permission.VIEW_CODE_QUALITY, Permission.VIEW_PROJECT_DATA, Permission.VIEW_ALL_DATA}
     if (role == "HR" or not allowed.intersection(view_rights)
             or not isinstance(project_id, str) or not project_id
             or record is not None and any(key in record and record[key] != user.get("org_id")
-                                         for key in ("org_id", "organization_id"))
-            or project_id not in await get_accessible_project_ids(user)):
+                                         for key in ("org_id", "organization_id"))):
         raise HTTPException(status_code=403, detail="Access denied")
+    if project_id not in await (get_readable_project_ids if read else get_accessible_project_ids)(user):
+        raise HTTPException(status_code=403, detail="This needs membership of the project. "
+                                                    "Ask its PM or an administrator to add you as a member.")

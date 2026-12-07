@@ -4,6 +4,8 @@ import { useNavigate } from 'react-router-dom';
 import { rolesApi } from '../../api/roles.api';
 import { useSessionScope } from '../../store/useSessionScope';
 import { PageHeader } from '../../components/layout/PageHeader';
+import { PermissionGuard } from '../../auth/PermissionGuard';
+import { PERMISSIONS } from '../../auth/permissions';
 import { MetricCard } from '../../components/common/MetricCard';
 import { Card } from '../../components/common/Card';
 import { Table } from '../../components/common/Table';
@@ -74,9 +76,11 @@ export function PMDashboardPage() {
         title="Project delivery"
         subtitle="Schedules, sprints and risks."
         actions={
-          <Button variant="primary" leftIcon={<Plus size={16} />} onClick={() => navigate('/projects')}>
-            Create project
-          </Button>
+          <PermissionGuard permission={PERMISSIONS.CREATE_PROJECT}>
+            <Button variant="primary" leftIcon={<Plus size={16} />} onClick={() => navigate('/projects?create=1')}>
+              Create project
+            </Button>
+          </PermissionGuard>
         }
       />
 

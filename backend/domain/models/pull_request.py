@@ -30,6 +30,7 @@ class PullRequest(PRCreate):
     status: str = "open"  # open|merged|closed
     review_status: str = "pending"  # pending|in_review|approved|changes_requested
     ci_status: Optional[str] = None  # pending|passing|failing
+    failing_checks: list[str] = []
     # Additive versioned provider observations; never independent test proof.
     ci_evidence_status: Optional[str] = None
     ci_unavailable_reason: Optional[str] = None

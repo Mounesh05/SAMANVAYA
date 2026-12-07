@@ -1,18 +1,28 @@
 import React from 'react';
 import { Table } from '../common/Table';
+import { StatusBadge } from '../common/StatusBadge';
+import { AttemptLink, CommitLink, utcTimestamp } from '../../pages/devops/OperationsHistory';
 
 export function AutomatedTestRunsTable({ runs = [], isLoading = false }) {
   const columns = [
-    { key: 'run_id', header: 'Run ID', render: (r) => <span>{r.run_id || r.id}</span> },
-    { key: 'branch', header: 'Branch', render: (r) => <strong>{r.branch || 'main'}</strong> },
-    { key: 'status', header: 'Status', render: (r) => <span>{r.status}</span> },
-    { key: 'created_at', header: 'Date', render: (r) => <span>{r.created_at || 'Recent'}</span> },
+    {
+      key: 'workflow_run_id',
+      header: 'Run',
+      render: (r) => (Number(r.workflow_run_id) > 0 && Number(r.run_attempt) > 0
+        ? <AttemptLink run={{ name: r.workflow_name, id: Number(r.workflow_run_id), attempt: Number(r.run_attempt), repository: r.repository }} />
+        : r.workflow_run_id || r.id),
+    },
+    { key: 'test_suite', header: 'Suite', render: (r) => r.test_suite || '—' },
+    { key: 'status', header: 'Status', render: (r) => <StatusBadge status={String(r.status || '').toLowerCase()} /> },
+    { key: 'repository', header: 'Repository', render: (r) => r.repository || '—' },
+    { key: 'branch', header: 'Branch', render: (r) => r.branch || '—' },
+    { key: 'commit_sha', header: 'Commit', render: (r) => <CommitLink repository={r.repository} sha={r.commit_sha} /> },
+    { key: 'received_at', header: 'Received (UTC)', render: (r) => utcTimestamp(r.received_at || r.created_at) },
   ];
 
   if (isLoading) {
     return <div style={{ padding: '1rem', color: 'var(--text-muted)' }}>Loading automated test runs...</div>;
   }
 
-  return <Table columns={columns} data={runs} emptyMessage="No automated test runs found." />;
+  return <Table columns={columns} data={runs} emptyMessage="No test results received from CI yet." />;
 }
-

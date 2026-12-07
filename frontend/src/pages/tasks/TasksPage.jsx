@@ -11,6 +11,7 @@ import { PageHeader } from '../../components/layout/PageHeader';
 import { Table } from '../../components/common/Table';
 import { Button } from '../../components/common/Button';
 import { Modal } from '../../components/common/Modal';
+import { FormError } from '../../components/common/FormError';
 import { Input } from '../../components/common/Input';
 import { Select } from '../../components/common/Select';
 import { SearchInput } from '../../components/common/SearchInput';
@@ -23,6 +24,16 @@ import { canMoveTaskTo, canUpdateTask } from '../../utils/taskPermissions';
 import { PermissionGuard } from '../../auth/PermissionGuard';
 import { PERMISSIONS, hasPermission } from '../../auth/permissions';
 import { TaskDeliveryPanel } from './TaskDeliveryPanel';
+
+const EMPTY_FORM = {
+  title: '',
+  project_id: '',
+  assignee_id: '',
+  sprint_id: '',
+  type: 'feature',
+  priority: 'high',
+  due_date: '',
+};
 
 export function TasksPage() {
   const sessionScope = useSessionScope();
@@ -38,15 +49,7 @@ export function TasksPage() {
   const selectedTaskId = params.get('task');
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
 
-  const [formData, setFormData] = useState({
-    title: '',
-    project_id: '',
-    assignee_id: '',
-    sprint_id: '',
-    type: 'feature',
-    priority: 'high',
-    due_date: '',
-  });
+  const [formData, setFormData] = useState(EMPTY_FORM);
 
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -102,15 +105,7 @@ export function TasksPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
       setIsCreateModalOpen(false);
-      setFormData({
-        title: '',
-        project_id: activeProjectId,
-        assignee_id: '',
-        sprint_id: '',
-        type: 'feature',
-        priority: 'high',
-        due_date: '',
-      });
+      setFormData(EMPTY_FORM);
     },
   });
 
@@ -141,6 +136,14 @@ export function TasksPage() {
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
     },
   });
+
+  // Closing discards the draft, but not while a save is still running.
+  const closeCreate = () => {
+    if (createMutation.isPending) return;
+    createMutation.reset();
+    setIsCreateModalOpen(false);
+    setFormData(EMPTY_FORM);
+  };
 
   const handleCreate = (e) => {
     e.preventDefault();
@@ -387,21 +390,22 @@ export function TasksPage() {
       {/* Create Task Modal */}
       <Modal
         isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
+        onClose={closeCreate}
         title="Create New Task"
         subtitle="Add a work item to the project backlog"
         footer={
           <>
-            <Button variant="secondary" onClick={() => setIsCreateModalOpen(false)}>
+            <Button variant="secondary" onClick={closeCreate}>
               Cancel
             </Button>
-            <Button variant="primary" onClick={handleCreate} isLoading={createMutation.isPending}>
+            <Button variant="primary" type="submit" form="create-task" isLoading={createMutation.isPending}>
               Create Task
             </Button>
           </>
         }
       >
-        <form onSubmit={handleCreate} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+        <form id="create-task" onSubmit={handleCreate} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          <FormError error={createMutation.error} />
           <Input
             label="Task Title"
             value={formData.title}

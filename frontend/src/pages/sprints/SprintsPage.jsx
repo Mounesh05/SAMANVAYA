@@ -7,6 +7,7 @@ import { PageHeader } from '../../components/layout/PageHeader';
 import { Table } from '../../components/common/Table';
 import { Button } from '../../components/common/Button';
 import { Modal } from '../../components/common/Modal';
+import { FormError } from '../../components/common/FormError';
 import { Input } from '../../components/common/Input';
 import { Select } from '../../components/common/Select';
 import { StatusBadge } from '../../components/common/StatusBadge';
@@ -21,6 +22,8 @@ import { PermissionGuard } from '../../auth/PermissionGuard';
 import { PERMISSIONS, hasPermission } from '../../auth/permissions';
 import { useAuthStore } from '../../store/useAuthStore';
 
+const EMPTY_FORM = { name: '', project_id: '', goal: '', start_date: '', end_date: '' };
+
 export function SprintsPage() {
   const sessionScope = useSessionScope();
   const [selectedProjectId, setSelectedProjectId] = useState('');
@@ -31,13 +34,7 @@ export function SprintsPage() {
   // Same permission the backend checks for creating, starting and completing sprints.
   const canManageSprints = hasPermission(user, PERMISSIONS.CREATE_SPRINT);
 
-  const [formData, setFormData] = useState({
-    name: '',
-    project_id: '',
-    goal: '',
-    start_date: '',
-    end_date: '',
-  });
+  const [formData, setFormData] = useState(EMPTY_FORM);
 
   const queryClient = useQueryClient();
 
@@ -72,7 +69,7 @@ export function SprintsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['sprints'] });
       setIsCreateModalOpen(false);
-      setFormData({ name: '', project_id: '', goal: '', start_date: '', end_date: '' });
+      setFormData(EMPTY_FORM);
     },
   });
 
@@ -84,6 +81,14 @@ export function SprintsPage() {
       setCompleting(null);
     },
   });
+
+  // Closing discards the draft, but not while a save is still running.
+  const closeCreate = () => {
+    if (createMutation.isPending) return;
+    createMutation.reset();
+    setIsCreateModalOpen(false);
+    setFormData(EMPTY_FORM);
+  };
 
   const handleCreate = (e) => {
     e.preventDefault();
@@ -327,21 +332,22 @@ export function SprintsPage() {
       {/* Create Sprint Modal */}
       <Modal
         isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
+        onClose={closeCreate}
         title="Create New Sprint"
         subtitle="PM & Tech Lead Sprint Planning"
         footer={
           <>
-            <Button variant="secondary" onClick={() => setIsCreateModalOpen(false)}>
+            <Button variant="secondary" onClick={closeCreate}>
               Cancel
             </Button>
-            <Button variant="primary" onClick={handleCreate} isLoading={createMutation.isPending}>
+            <Button variant="primary" type="submit" form="create-sprint" isLoading={createMutation.isPending}>
               Create Sprint
             </Button>
           </>
         }
       >
-        <form onSubmit={handleCreate} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+        <form id="create-sprint" onSubmit={handleCreate} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          <FormError error={createMutation.error} />
           <Input
             label="Sprint Name"
             value={formData.name}
@@ -374,6 +380,7 @@ export function SprintsPage() {
             <Input
               label="End Date"
               type="date"
+              min={formData.start_date || undefined}
               value={formData.end_date}
               onChange={(e) => setFormData({ ...formData, end_date: e.target.value })}
               required

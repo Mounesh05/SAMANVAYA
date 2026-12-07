@@ -177,7 +177,7 @@ class TestTaskSignOff:
             await self._check(make_user("DEV-2", "DEVELOPER", project_ids=["PRJ-A"]), "review", "done")
         assert error.value.status_code == 403
 
-    @pytest.mark.parametrize("role", ["DEVELOPER", "QA"])
+    @pytest.mark.parametrize("role", ["DEVELOPER", "QA", "DEVOPS", "LEAD", "PM"])
     async def test_assignee_cannot_complete_own_task(self, role):
         with pytest.raises(HTTPException) as error:
             await self._check(make_user("DEV-1", role, project_ids=["PRJ-A"]), "review", "done")
@@ -196,18 +196,22 @@ class TestTaskSignOff:
 class TestStorySignOff:
     async def _set(self, user, status, target, assignee="DEV-1"):
         from api.routes.stories import update_story_status
-        from domain.services.story_service import StoryService
         story = Story(id="STY-1", title="t", sprint_id="S", project_id="PRJ-A", assignee_id=assignee, status=status)
         with patch("core.authorization._story_repo") as story_repo, \
                 patch("core.authorization._project_repo") as project_repo, \
-                patch.object(StoryService, "update_story_status", new=AsyncMock(return_value=True)) as updated:
+                patch.object(WorkflowService, "transition_story", new=AsyncMock(return_value={})) as updated:
             story_repo.find_by_id = AsyncMock(return_value=story.model_dump())
             project_repo.find_by_id = project_lookup(PROJECT_A)
             await update_story_status("STY-1", status=target, user=user)
             return updated
 
     async def test_qa_passes_a_story_in_review(self):
-        (await self._set(QA, "review", "done")).assert_awaited_once_with("STY-1", "done")
+        assert (await self._set(QA, "review", "done")).await_args.kwargs["new_status"] == "done"
+
+    async def test_qa_cannot_pass_their_own_story(self):
+        with pytest.raises(HTTPException) as error:
+            await self._set(QA, "review", "done", assignee=QA["employee_id"])
+        assert error.value.status_code == 403
 
     async def test_qa_can_no_longer_move_stories_anywhere(self):
         with pytest.raises(HTTPException) as error:

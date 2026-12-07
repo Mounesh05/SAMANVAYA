@@ -84,6 +84,9 @@ describe('CR-002 sign-off rule (tasks and board)', () => {
     expect(canMoveTaskTo(dev, inReview, 'in_progress')).toBe(true);
     expect(canMoveTaskTo(QA, inReview, 'done')).toBe(true);
     expect(canMoveTaskTo(roleUser('LEAD'), inReview, 'done')).toBe(true);
+    const lead = roleUser('LEAD');
+    expect(canMoveTaskTo(lead, { ...inReview, assignee_id: lead.employee_id }, 'done')).toBe(false);
+    expect(canMoveTaskTo(lead, { ...inReview, assignee_id: lead.employee_id }, 'in_progress')).toBe(true);
   });
 
   it('does not give developers sign-off on other people\'s work', () => {

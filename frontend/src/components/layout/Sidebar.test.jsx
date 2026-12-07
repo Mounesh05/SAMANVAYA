@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Sidebar } from './Sidebar';
+import { ToastProvider } from '../common/Toast';
 import { useAuthStore } from '../../store/useAuthStore';
 import { ROLES } from '../../utils/constants';
 import { permissionsFor } from '../../tests/utils/roleUser';
@@ -22,7 +23,7 @@ describe('Sidebar HR Navigation', () => {
 
     render(
       <MemoryRouter>
-        <Sidebar />
+        <ToastProvider><Sidebar /></ToastProvider>
       </MemoryRouter>
     );
 
@@ -46,7 +47,7 @@ describe('Sidebar HR Navigation', () => {
 
     render(
       <MemoryRouter>
-        <Sidebar />
+        <ToastProvider><Sidebar /></ToastProvider>
       </MemoryRouter>
     );
 
@@ -69,7 +70,7 @@ describe('Sidebar HR Navigation', () => {
 
     render(
       <MemoryRouter>
-        <Sidebar />
+        <ToastProvider><Sidebar /></ToastProvider>
       </MemoryRouter>
     );
 

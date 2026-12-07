@@ -122,6 +122,9 @@ export function PullRequestsPage() {
       return (
         <span title={pr.ci_unavailable_reason || ''}>
           {pr.ci_evidence_status === 'unavailable' ? 'Unavailable' : pr.ci_status || 'No check evidence'}
+          {pr.failing_checks?.length > 0 && (
+            <small style={{ display: 'block', color: 'var(--danger)' }}>{pr.failing_checks.join(', ')}</small>
+          )}
         </span>
       );
     } },

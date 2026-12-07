@@ -172,11 +172,16 @@ describe('PerformancePage Evaluation Eligibility & Auto-Defaulting', () => {
       permissions: permissionsFor(ROLES.DEVELOPER, false),
     });
     const credit = (reviewer) => ({ current_performance: { contribution_credit: { score: 54 + (reviewer || 0), confidence: 'medium',
-      components: { evidence_points: 54, reviewer_points: reviewer } } } });
+      components: { evidence_points: 54, reviewer_points: reviewer }, areas: [
+        { key: 'delivery', name: 'Accepted tasks', status: 'scored', points: 30, max: 40, done: 9, target: 12 },
+        { key: 'incidents', name: 'Incidents resolved', status: 'nothing_to_do', points: null, max: 30, done: 0, target: 0 },
+      ] } } });
     performanceApi.getDeveloperDashboard.mockResolvedValue(credit(null));
     const { unmount } = renderPage();
     expect(await screen.findByText('Evidence 54.0 / 90')).toBeInTheDocument();
     expect(screen.getByText('Reviewer pending / 10')).toBeInTheDocument();
+    expect(screen.getByText('Accepted tasks: 30.0 / 40 (9 of 12)')).toBeInTheDocument();
+    expect(screen.getByText('Incidents resolved: nothing to do, not counted')).toBeInTheDocument();
     unmount();
     performanceApi.getDeveloperDashboard.mockResolvedValue(credit(8));
     renderPage();

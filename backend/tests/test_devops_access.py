@@ -214,11 +214,11 @@ async def test_clearing_the_risk_cache(role, allowed):
 async def test_devops_moves_only_their_own_stories():
     from api.routes.stories import update_story_status
     from domain.models.story import Story
-    from domain.services.story_service import StoryService
+    from domain.services.workflow_service import WorkflowService
     story = Story(id="STY-1", title="t", sprint_id="S", project_id="PRJ-A", assignee_id="DEV-1", status="todo")
     with patch("core.authorization._story_repo") as story_repo, \
             patch("core.authorization._project_repo") as project_repo, \
-            patch.object(StoryService, "update_story_status", new=AsyncMock(return_value=True)):
+            patch.object(WorkflowService, "transition_story", new=AsyncMock(return_value={})):
         story_repo.find_by_id = AsyncMock(return_value=story.model_dump())
         project_repo.find_by_id = project_lookup(PROJECT_A)
         with pytest.raises(HTTPException) as error:

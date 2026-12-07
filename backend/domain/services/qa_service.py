@@ -90,7 +90,8 @@ class QAService:
         if project_id in assigned_projects:
             return project
 
-        user_team = user.get("team_id")
+        # CR-013: a PM's scope is the projects they manage, never their team's.
+        user_team = None if (user.get("role") or "").upper() == "PM" else user.get("team_id")
         project_team = project.get("team_id")
         if user_team and project_team and user_team == project_team:
             return project

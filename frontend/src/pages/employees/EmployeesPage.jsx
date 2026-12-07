@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { employeesApi } from '../../api/employees.api';
 import { approvalsApi } from '../../api/approvals.api';
@@ -21,6 +22,13 @@ import { hasPermission, PERMISSIONS } from '../../auth/permissions';
 const ASSIGNABLE_ROLES = Object.keys(ROLES).filter((r) => r !== 'CEO');
 const NON_ADMIN_ROLES = ASSIGNABLE_ROLES.filter((r) => r !== 'ADMIN');
 const NO_RESET = { organisation_password: '', employee_password: '' };
+
+// The same counts the admin dashboard shows; its cards link here with ?status=.
+const ACCOUNT_FILTERS = {
+  active: { label: 'Active', matches: (e) => e.is_active !== false },
+  inactive: { label: 'Deactivated', matches: (e) => e.is_active === false },
+  admin: { label: 'Active admins', matches: (e) => e.is_active !== false && Boolean(e.is_admin) },
+};
 
 export function EmployeesPage() {
   const { user } = useAuthStore();
@@ -49,6 +57,8 @@ export function EmployeesPage() {
   const canAssignDesignations = hasPermission(user, PERMISSIONS.MANAGE_HR_DESIGNATIONS);
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
+  const [params, setParams] = useSearchParams();
+  const statusFilter = params.get('status') || '';
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [editEmployee, setEditEmployee] = useState(null);
   const [deleteId, setDeleteId] = useState(null);
@@ -186,6 +196,14 @@ export function EmployeesPage() {
 
   const canEditDesignation = canAssignDesignations && editEmployee?.employee_id !== user?.employee_id;
 
+  const closeForm = () => {
+    if (createMutation.isPending || updateMutation.isPending) return;
+    createMutation.reset();
+    updateMutation.reset();
+    setIsCreateModalOpen(false);
+    setEditEmployee(null);
+  };
+
   const handleSave = (e) => {
     e.preventDefault();
     if (editEmployee) {
@@ -232,9 +250,10 @@ export function EmployeesPage() {
 
   const filteredEmployees = employees.filter(
     (e) =>
-      e.name.toLowerCase().includes(search.toLowerCase()) ||
-      e.email.toLowerCase().includes(search.toLowerCase()) ||
-      e.employee_id.toLowerCase().includes(search.toLowerCase())
+      (ACCOUNT_FILTERS[statusFilter]?.matches(e) ?? true) &&
+      (e.name.toLowerCase().includes(search.toLowerCase()) ||
+        e.email.toLowerCase().includes(search.toLowerCase()) ||
+        e.employee_id.toLowerCase().includes(search.toLowerCase()))
   );
 
   const columns = [
@@ -376,8 +395,16 @@ export function EmployeesPage() {
           width="320px"
         />
 
-        <div style={{ display: 'flex', gap: '0.75rem', width: '220px' }}>
+        <div style={{ display: 'flex', gap: '0.75rem', width: '420px', maxWidth: '100%' }}>
           <Select
+            aria-label="Account status"
+            value={statusFilter}
+            onChange={(e) => setParams(e.target.value ? { status: e.target.value } : {}, { replace: true })}
+            placeholder="All accounts"
+            options={Object.entries(ACCOUNT_FILTERS).map(([value, { label }]) => ({ value, label }))}
+          />
+          <Select
+            aria-label="Role"
             value={roleFilter}
             onChange={(e) => setRoleFilter(e.target.value)}
             placeholder="All Roles"
@@ -396,26 +423,21 @@ export function EmployeesPage() {
       {/* Create / Edit Modal */}
       <Modal
         isOpen={isCreateModalOpen || !!editEmployee}
-        onClose={() => {
-          setIsCreateModalOpen(false);
-          setEditEmployee(null);
-        }}
+        onClose={closeForm}
         title={editEmployee ? `Edit Employee — ${editEmployee.employee_id}` : 'Create New Employee'}
         subtitle="HR & Organizational Administration"
         footer={
           <>
             <Button
               variant="secondary"
-              onClick={() => {
-                setIsCreateModalOpen(false);
-                setEditEmployee(null);
-              }}
+              onClick={closeForm}
             >
               Cancel
             </Button>
             <Button
               variant="primary"
-              onClick={handleSave}
+              type="submit"
+              form="employee-form"
               isLoading={createMutation.isPending || updateMutation.isPending}
             >
               {editEmployee ? 'Save Changes' : 'Create Employee'}
@@ -440,7 +462,7 @@ export function EmployeesPage() {
               'An error occurred while saving employee record.'}
           </div>
         )}
-        <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+        <form id="employee-form" onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
           <div className="form-columns">
             <Input
               label="Employee ID"

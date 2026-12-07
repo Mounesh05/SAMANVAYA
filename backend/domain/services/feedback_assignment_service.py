@@ -105,6 +105,8 @@ async def apply_to_record(org_id, employee_id, period):
     score, count = await human_score(org_id, employee_id, period)
     objective = {**credit, "score": credit["components"]["objective_score"]}
     updated = combine_evidence_and_reviews(objective, human_score=score)
+    if str(credit.get("methodology_version")).startswith("contribution-v4"):
+        updated["methodology_version"] = credit["methodology_version"]  # same 90/10 split, older evidence rules
     history = list(record.get("credit_history") or []) + [{"score": updated["score"],
         "methodology_version": updated["methodology_version"], "recorded_at": datetime.now(timezone.utc).isoformat(),
         "reason": "reviewer_feedback"}]
@@ -144,8 +146,9 @@ class FeedbackAssignmentService:
         return await col("projects").find({"org_id": current["org_id"]}, {"_id": 0, "id": 1, "team_id": 1}).to_list(1000)
 
     async def _manages(self, current, subject):
-        """A Lead/PM manages an engineer when they share a project in the same organisation."""
-        if current.get("role") not in ASSIGNER_ROLES:
+        """A Lead/PM manages an engineer when they share a project in the same organisation.
+        Never themselves: a Lead can't pick, read or cancel the reviews behind their own score."""
+        if current.get("role") not in ASSIGNER_ROLES or current["employee_id"] == subject["employee_id"]:
             return False
         return any(_assigned(current, p) and _assigned(subject, p) for p in await self._projects(current))
 
@@ -159,7 +162,7 @@ class FeedbackAssignmentService:
         current = await _current(actor)
         subject = await self._subject(current, body.employee_id)
         if not await self._manages(current, subject):
-            raise HTTPException(403, "Only a Lead or PM who shares a project with this engineer can request feedback")
+            raise HTTPException(403, "Only another Lead or PM who shares a project with this engineer can request feedback")
         reviewer = await col("users").find_one({"employee_id": body.reviewer_id, "org_id": current["org_id"]}, {"_id": 0})
         problem = self._ineligible(reviewer, subject, await self._projects(current))
         if problem:
@@ -187,7 +190,7 @@ class FeedbackAssignmentService:
         current = await _current(actor)
         subject = await self._subject(current, employee_id)
         if not await self._manages(current, subject):
-            raise HTTPException(403, "Only a Lead or PM who shares a project with this engineer can request feedback")
+            raise HTTPException(403, "Only another Lead or PM who shares a project with this engineer can request feedback")
         projects = await self._projects(current)
         people = await col("users").find({"org_id": current["org_id"], "role": {"$in": sorted(REVIEWER_ROLES)}},
             {"_id": 0, "employee_id": 1, "name": 1, "role": 1, "is_active": 1, "is_admin": 1, "designation": 1,
@@ -231,7 +234,7 @@ class FeedbackAssignmentService:
         current = await _current(actor)
         subject = await self._subject(current, employee_id)
         if not await self._manages(current, subject):
-            raise HTTPException(403, "Only a Lead or PM who shares a project with this engineer can see their reviews")
+            raise HTTPException(403, "Only another Lead or PM who shares a project with this engineer can see their reviews")
         rows = await col("feedback_assignments").find({"org_id": current["org_id"], "employee_id": employee_id,
             "period": period, "status": {"$ne": "CANCELLED"}}).sort("created_at", 1).to_list(200)
         return [_public(r) for r in rows]
@@ -266,7 +269,7 @@ class FeedbackAssignmentService:
             raise HTTPException(404, "Assignment not found")
         subject = await self._subject(current, row["employee_id"])
         if not await self._manages(current, subject):
-            raise HTTPException(403, "Only a Lead or PM who shares a project with this engineer can cancel")
+            raise HTTPException(403, "Only another Lead or PM who shares a project with this engineer can cancel")
         await col("feedback_assignments").update_one({"id": assignment_id}, {"$set": {
             "status": "CANCELLED", "cancelled_by": current["employee_id"], "updated_at": datetime.now(timezone.utc)}})
         if row["status"] == "SUBMITTED":

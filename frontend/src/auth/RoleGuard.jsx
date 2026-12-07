@@ -21,6 +21,6 @@ export function RoleGuard({ page, children }) {
     return children;
   }
 
-  // Send the user to their own dashboard ("/" shows "not found" for an unknown role).
-  return <Navigate to={homePath(user) || '/'} replace />;
+  // Send the user to their own dashboard, where AppShell says why ("/" shows "not found" for an unknown role).
+  return <Navigate to={homePath(user) || '/'} replace state={{ accessDenied: true }} />;
 }

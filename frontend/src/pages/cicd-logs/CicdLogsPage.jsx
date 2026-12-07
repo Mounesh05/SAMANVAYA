@@ -62,10 +62,12 @@ export function CicdLogsPage() {
             </div>
 
             <div>
-              <label style={{ fontSize: '0.8125rem', fontWeight: '600', color: 'var(--text-secondary)' }}>
+              <label htmlFor="cicd-log" style={{ fontSize: '0.8125rem', fontWeight: '600', color: 'var(--text-secondary)' }}>
                 Log or stack trace
               </label>
               <textarea
+                id="cicd-log"
+                aria-describedby="cicd-log-help"
                 rows={10}
                 value={logContent}
                 onChange={(e) => setLogContent(e.target.value)}
@@ -84,6 +86,9 @@ export function CicdLogsPage() {
                 }}
                 required
               />
+              <p id="cicd-log-help" style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>
+                Remove passwords, tokens and personal data first. This text is sent to the AI model.
+              </p>
             </div>
 
             <Button

@@ -25,17 +25,17 @@ export function AdminDashboardPage() {
     queryKey: ['employees', {}],
     queryFn: () => employeesApi.list(),
   });
-  const { data: pendingData } = useQuery({ queryKey: ['approvals', 'pending'], queryFn: approvalsApi.listPending });
-  const { data: auditData } = useQuery({ queryKey: ['audit-logs', 'recent'], queryFn: () => auditApi.list({ limit: 8 }) });
+  const pendingQuery = useQuery({ queryKey: ['approvals', 'pending'], queryFn: approvalsApi.listPending });
+  const auditQuery = useQuery({ queryKey: ['audit-logs', 'recent'], queryFn: () => auditApi.list({ limit: 8 }) });
 
   if (isLoading) return <LoadingState message="Loading the administration dashboard..." />;
   if (error) return <ErrorState message={error.message} onRetry={refetch} />;
 
   const active = employees.filter((e) => e.is_active !== false);
   const admins = active.filter((e) => e.is_admin).length;
-  const pendingList = pendingData?.approvals || [];
+  const pendingList = pendingQuery.data?.approvals || [];
   const pending = pendingList.length;
-  const recent = auditData?.logs || [];
+  const recent = auditQuery.data?.logs || [];
   const byRole = active.reduce((counts, e) => ({ ...counts, [e.role]: (counts[e.role] || 0) + 1 }), {});
 
   const approvalColumns = [
@@ -64,10 +64,10 @@ export function AdminDashboardPage() {
       />
 
       <div className="dash-kpis">
-        <MetricCard title="Active accounts" value={active.length} subtitle="Can sign in" onClick={() => navigate('/employees')} />
-        <MetricCard title="Deactivated accounts" value={employees.length - active.length} subtitle="Cannot sign in" onClick={() => navigate('/employees')} />
-        <MetricCard title="Admins" value={admins} subtitle="Active accounts with admin rights" onClick={() => navigate('/employees')} />
-        <MetricCard title="Waiting for you" value={pending} subtitle="Account changes to approve" onClick={() => navigate('/approvals')} />
+        <MetricCard title="Active accounts" value={active.length} subtitle="Can sign in" onClick={() => navigate('/employees?status=active')} />
+        <MetricCard title="Deactivated accounts" value={employees.length - active.length} subtitle="Cannot sign in" onClick={() => navigate('/employees?status=inactive')} />
+        <MetricCard title="Admins" value={admins} subtitle="Active accounts with admin rights" onClick={() => navigate('/employees?status=admin')} />
+        <MetricCard title="Waiting for you" value={pendingQuery.data ? pending : '—'} subtitle={pendingQuery.error ? "Couldn't load" : 'Account changes to approve'} onClick={() => navigate('/approvals')} />
       </div>
 
       {/* The work queue comes first. */}
@@ -80,7 +80,11 @@ export function AdminDashboardPage() {
           </Button>
         }
       >
-        <Table columns={approvalColumns} data={pendingList.slice(0, 5)} emptyMessage="Nothing to approve." onRowClick={() => navigate('/approvals')} />
+        {pendingQuery.error ? (
+          <ErrorState title="Couldn't load approvals" message={pendingQuery.error.message} onRetry={pendingQuery.refetch} minHeight="0" />
+        ) : (
+          <Table columns={approvalColumns} data={pendingList.slice(0, 5)} emptyMessage={pendingQuery.isLoading ? 'Loading…' : 'Nothing to approve.'} onRowClick={() => navigate('/approvals')} />
+        )}
       </Card>
 
       <div className="dash-row">
@@ -99,7 +103,11 @@ export function AdminDashboardPage() {
             </Button>
           }
         >
-          <Table columns={activityColumns} data={recent} emptyMessage="No activity recorded yet." />
+          {auditQuery.error ? (
+            <ErrorState title="Couldn't load recent activity" message={auditQuery.error.message} onRetry={auditQuery.refetch} minHeight="0" />
+          ) : (
+            <Table columns={activityColumns} data={recent} emptyMessage={auditQuery.isLoading ? 'Loading…' : 'No activity recorded yet.'} />
+          )}
         </Card>
       </div>
     </div>

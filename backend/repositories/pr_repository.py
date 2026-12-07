@@ -66,6 +66,10 @@ class PRRepository(BaseRepository):
             authors.extend([{"author_id": match}, {"author_login": match}])
         return await self.find_all({**self._project_scope(projects, self._organization(person)), "$or": authors})
 
+    async def member_scope(self, person: dict) -> dict:
+        """Filter for project records this person can read now (assigned or team projects)."""
+        return self._project_scope(await self._member_project_ids(person), self._organization(person))
+
     async def find_for_member(self, person: dict) -> list:
         """Project/team read membership; author mappings do not grant project access."""
         projects = await self._member_project_ids(person)

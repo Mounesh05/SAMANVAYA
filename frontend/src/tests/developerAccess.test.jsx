@@ -11,6 +11,7 @@ import { PAGE_ACCESS, canOpenPage, showInMenu } from '../routes/access';
 import { hasPermission, PERMISSIONS } from '../auth/permissions';
 import { useAuthStore } from '../store/useAuthStore';
 import { Sidebar } from '../components/layout/Sidebar';
+import { ToastProvider } from '../components/common/Toast';
 import { StoriesPage } from '../pages/stories/StoriesPage';
 import { TransferRequestForm } from '../pages/transfers/TransferRequestForm';
 import { storiesApi } from '../api/stories.api';
@@ -150,7 +151,7 @@ describe('CR-001 Developer sidebar', () => {
 
   it('links "My Team" to the developer\'s own team and offers My Transfers', () => {
     useAuthStore.getState().setAuth('token', DEVELOPER);
-    render(<MemoryRouter><Sidebar /></MemoryRouter>);
+    render(<MemoryRouter><ToastProvider><Sidebar /></ToastProvider></MemoryRouter>);
     expect(screen.getByRole('link', { name: /My Team/i })).toHaveAttribute('href', '/teams/TEAM-A');
     expect(screen.getByRole('link', { name: /My Transfers/i })).toHaveAttribute('href', '/transfers');
     expect(screen.queryByRole('link', { name: /GitHub Sync/i })).not.toBeInTheDocument();
@@ -204,6 +205,35 @@ describe('CR-001 draft stories', () => {
     const leadRow = (await screen.findByText('STY-9')).closest('tr');
     await user.click(within(leadRow).getByRole('button', { name: 'Accept' }));
     await waitFor(() => expect(storiesApi.updateStatus).toHaveBeenCalledWith('STY-9', 'todo'));
+  });
+
+  it('lets the assignee start a story and send it to review, and the Lead pass it', async () => {
+    storiesApi.listBySprint.mockResolvedValue([
+      { id: 'STY-1', title: 'Mine, new', status: 'todo', assignee_id: 'DEV-1' },
+      { id: 'STY-2', title: 'Mine, started', status: 'in_progress', assignee_id: 'DEV-1' },
+      { id: 'STY-3', title: 'Not mine', status: 'todo', assignee_id: 'DEV-2' },
+      { id: 'STY-4', title: 'Mine, in review', status: 'review', assignee_id: 'DEV-1' },
+    ]);
+    storiesApi.updateStatus.mockResolvedValue({});
+    const rowOf = (id) => within(screen.getByText(id).closest('tr'));
+
+    useAuthStore.setState({ user: DEVELOPER, token: 't', isAuthenticated: true });
+    const user = userEvent.setup();
+    const { unmount } = renderWithClient(<StoriesPage />);
+    await screen.findByText('STY-1');
+    await user.click(rowOf('STY-1').getByRole('button', { name: 'Start' }));
+    await waitFor(() => expect(storiesApi.updateStatus).toHaveBeenCalledWith('STY-1', 'in_progress'));
+    await user.click(rowOf('STY-2').getByRole('button', { name: 'Send to review' }));
+    await waitFor(() => expect(storiesApi.updateStatus).toHaveBeenCalledWith('STY-2', 'review'));
+    expect(rowOf('STY-3').queryByRole('button', { name: 'Start' })).not.toBeInTheDocument();
+    expect(rowOf('STY-4').queryByRole('button', { name: 'Pass' })).not.toBeInTheDocument();
+    unmount();
+
+    useAuthStore.setState({ user: LEAD, token: 't', isAuthenticated: true });
+    renderWithClient(<StoriesPage />);
+    await screen.findByText('STY-4');
+    await user.click(rowOf('STY-4').getByRole('button', { name: 'Pass' }));
+    await waitFor(() => expect(storiesApi.updateStatus).toHaveBeenCalledWith('STY-4', 'done'));
   });
 });
 

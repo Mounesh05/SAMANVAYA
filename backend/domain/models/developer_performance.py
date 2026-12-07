@@ -107,8 +107,10 @@ class RoleEvaluation(BaseModel):
 
 
 class ContributionCredit(BaseModel):
-    """Hybrid contribution signal with evidence, AI, and limitations."""
+    """Role-based evidence plus reviewer feedback, with its limitations."""
     methodology_version: str
+    role: Optional[str] = None
+    areas: List[Dict[str, Any]] = Field(default_factory=list)  # what was counted, against what target
     score: float = Field(..., ge=0, le=100)
     confidence: str
     components: Dict[str, Optional[float]] = Field(default_factory=dict)

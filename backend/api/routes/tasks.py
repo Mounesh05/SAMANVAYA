@@ -119,7 +119,7 @@ async def list_assignee_tasks(
     # Verify user can view this assignee's tasks
     await verify_can_view_user_tasks(user, assignee_id)
     
-    tasks = await task_service.get_assignee_tasks(assignee_id)
+    tasks = await task_service.get_assignee_tasks(assignee_id, user)
     return tasks
 
 

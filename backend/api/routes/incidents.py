@@ -18,7 +18,7 @@ from typing import Annotated, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from core.audit import AuditAction, log_audit
-from core.authorization import (get_accessible_project_ids, project_member_ids,
+from core.authorization import (get_readable_project_ids, project_member_ids,
                                 verify_project_access)
 from core.database import col
 from core.dependencies import get_current_user, require_permission
@@ -73,7 +73,7 @@ async def list_incidents(
     permissions = _permissions(user)
     query: dict = {}
     if Permission.VIEW_INCIDENTS in permissions:
-        projects = await get_accessible_project_ids(user)
+        projects = await get_readable_project_ids(user)
         if project_id:
             if project_id not in projects:
                 raise HTTPException(403, "Access denied")

@@ -14,9 +14,9 @@ class StoryRepository(BaseRepository):
         """Find all stories in a sprint."""
         return await self.find_all({"sprint_id": sprint_id})
 
-    async def find_by_assignee(self, assignee_id: str) -> list:
-        """Find all stories assigned to a developer."""
-        return await self.find_all({"assignee_id": assignee_id})
+    async def find_by_assignee(self, assignee_id: str, scope: dict | None = None) -> list:
+        """Find all stories assigned to a developer, optionally within a project scope."""
+        return await self.find_all({"assignee_id": assignee_id, **(scope or {})})
 
     async def find_by_id(self, story_id: str):
         """Find story by ID."""

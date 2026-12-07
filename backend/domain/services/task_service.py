@@ -7,6 +7,7 @@ from typing import Optional, List
 import uuid
 from repositories.task_repository import TaskRepository
 from domain.models.task import TaskCreate, Task
+from core.authorization import own_work_scope
 from core.organization import project_child_tenant_filter
 
 
@@ -56,9 +57,9 @@ class TaskService:
         })
         return [Task(**t) for t in tasks]
 
-    async def get_assignee_tasks(self, assignee_id: str) -> List[Task]:
+    async def get_assignee_tasks(self, assignee_id: str, viewer: dict) -> List[Task]:
         """Get all tasks assigned to a user."""
-        tasks = await self.task_repo.find_by_assignee(assignee_id)
+        tasks = await self.task_repo.find_by_assignee(assignee_id, await own_work_scope(viewer, assignee_id))
         return [Task(**t) for t in tasks]
 
     async def get_story_tasks(self, story_id: str) -> List[Task]:

@@ -1,125 +1,91 @@
-"""Deterministic, auditable developer contribution scoring.
+"""Deterministic, auditable contribution scoring, with evidence areas per role.
 
-This module deliberately does not use an LLM.  It turns available activity
-evidence into a bounded score and reports which evidence was unavailable.
+No LLM. Each person is scored on the work their role does, against the work that was
+actually there to do:
+
+    target = the area's cap, or the person's fair share of the available work if that is less,
+             but never below the area's floor
+    points = area weight x min(1, done / target)
+
+A target of 0 (no incidents, nothing blocked) means there was nothing to do: the area is left out
+and the others carry the weight. Evidence that could not be read is left out too, and reported.
 """
 
-from typing import Any, Dict
+from typing import Any, Dict, Optional
+
+# role -> area -> (display name, weight, cap for a quarter, floor)
+# Areas with a floor are the core of the role: they always count.
+ROLE_AREAS = {
+    "DEVELOPER": {
+        "delivery": ("Accepted tasks", 45, 12, 4),
+        "reviewed_code": ("Merged work approved by a teammate", 30, 8, 0),
+        "code_reviews": ("Teammates' pull requests reviewed", 25, 10, 0),
+    },
+    "QA": {
+        "sign_offs": ("Work passed or sent back in review", 40, 20, 0),
+        "testing": ("Test cases run and confirmed defects", 40, 15, 5),
+        "delivery": ("Accepted tasks", 20, 12, 0),
+    },
+    "DEVOPS": {
+        "delivery": ("Accepted tasks", 40, 12, 4),
+        "incidents": ("Incidents resolved", 30, 5, 0),
+        "release_decisions": ("Releases approved or held", 30, 10, 0),
+    },
+    "LEAD": {
+        "team_delivery": ("Accepted tasks per team member", 40, 12, 4),
+        "reviews": ("Work signed off, reviewed or merged for others", 30, 20, 0),
+        "unblocking": ("Blocked work unblocked", 30, 5, 0),
+    },
+}
 
 
-def _completed(status: Any) -> bool:
-    return str(status or "").lower() in {"done", "completed", "closed", "resolved", "merged"}
+def calculate_contribution_credit(role: str, evidence: Dict[str, Optional[Dict[str, float]]]) -> Dict[str, Any]:
+    """0-100 from {area: {"done", "available", "count"?}}; an area of None could not be read.
 
-
-def _priority_weight(priority: Any) -> float:
-    return {
-        "critical": 1.5,
-        "urgent": 1.5,
-        "high": 1.25,
-        "medium": 1.0,
-        "low": 0.75,
-    }.get(str(priority or "medium").lower(), 1.0)
-
-
-def calculate_contribution_credit(evidence: Dict[str, Any]) -> Dict[str, Any]:
-    """Calculate a transparent 0-100 contribution score from observed evidence.
-
-    The score is a contribution signal, not a compensation or promotion
-    decision. Missing integrations reduce confidence and are recorded rather
-    than silently treated as positive evidence.
+    "count" is the number of records behind "done" when they differ (averages, weighted items).
     """
-    summary = evidence.get("summary", {})
-    tasks = evidence.get("tasks", [])
-    prs = evidence.get("pull_requests", [])
-    reviews = evidence.get("code_reviews", [])
-    bugs = evidence.get("bugs", {}) or {}
-
-    completed_tasks = [task for task in tasks if _completed(task.get("status"))]
-    delivery_units = sum(
-        max(float(task.get("story_points") or 1), 1.0) * _priority_weight(task.get("priority"))
-        for task in completed_tasks
-    )
-    delivery_points = min(30.0, delivery_units * 2.0)
-
-    merged_prs = [
-        pr for pr in prs
-        if (
-            str(pr.get("state") or "").lower() == "merged"
-            or pr.get("merged_at")
-            or pr.get("merged") is True
-        )
-    ]
-    commit_count = int(summary.get("total_commits", 0) or 0)
-    code_points = min(30.0, len(merged_prs) * 8.0 + min(commit_count, 10) * 0.5)
-
-    collaboration_points = min(15.0, len(reviews) * 3.0)
-
-    bugs_fixed = int(bugs.get("bugs_fixed_count", 0) or 0)
-    bugs_introduced = int(bugs.get("bugs_introduced_count", 0) or 0)
-    reliability_points = min(15.0, bugs_fixed * 3.0)
-    reliability_points = max(0.0, reliability_points - bugs_introduced * 3.0)
-
-    impact_points = min(
-        10.0,
-        sum(_priority_weight(task.get("priority")) for task in completed_tasks),
-    )
-
-    score = round(
-        delivery_points
-        + code_points
-        + collaboration_points
-        + reliability_points
-        + impact_points,
-        2,
-    )
-
-    missing_evidence = []
-    if not prs:
-        missing_evidence.append("pull_requests")
-    if not reviews:
-        missing_evidence.append("code_reviews")
-    if not bugs.get("bug_tracking_available", False):
-        missing_evidence.append("bug_tracking")
-    if not evidence.get("commits"):
-        missing_evidence.append("commits")
-
-    observed_sources = 5 - len(missing_evidence)
-    confidence = "high" if observed_sources >= 4 else "medium" if observed_sources >= 2 else "low"
-
+    areas, missing, counts = [], [], {}
+    for key, (name, weight, cap, floor) in ROLE_AREAS[role].items():
+        area = {"key": key, "name": name, "max": weight, "points": None, "done": None, "target": None}
+        areas.append(area)
+        measure = evidence.get(key)
+        if measure is None:
+            missing.append(key)
+            area["status"] = "missing"
+            continue
+        done = measure["done"]
+        target = max(floor, min(cap, measure["available"]))
+        counts[key] = int(measure.get("count", done))
+        area.update(done=round(done, 2), target=round(target, 2), status="scored" if target else "nothing_to_do")
+        if target:
+            area["points"] = round(weight * min(1.0, done / target), 2)
+    scored = [area for area in areas if area["points"] is not None]
+    measurable = sum(area["max"] for area in scored)
+    records = sum(counts.values())
+    if records < 5 or sum(a["max"] for a in areas if a["status"] == "missing") >= 50:
+        confidence = "low"
+    else:
+        confidence = "medium" if missing or records < 15 else "high"
     return {
-        "methodology_version": "contribution-v1-objective",
-        "score": score,
+        "methodology_version": "contribution-v5-objective",
+        "role": role,
+        "score": round(sum(area["points"] for area in scored) / measurable * 100, 2) if measurable else 0.0,
         "confidence": confidence,
-        "components": {
-            "delivery": round(delivery_points, 2),
-            "code_delivery": round(code_points, 2),
-            "collaboration": round(collaboration_points, 2),
-            "reliability": round(reliability_points, 2),
-            "impact": round(impact_points, 2),
-        },
-        "evidence_counts": {
-            "tasks_completed": len(completed_tasks),
-            "merged_pull_requests": len(merged_prs),
-            "code_reviews": len(reviews),
-            "bugs_fixed": bugs_fixed,
-            "bugs_introduced": bugs_introduced,
-            "commits": int(summary.get("total_commits", 0) or 0),
-        },
-        "missing_evidence": missing_evidence,
-        # Gate: no completed task, merged PR or commit means there is nothing to judge.
-        "evidence_sufficient": bool(completed_tasks or merged_prs or commit_count),
-        "evidence_availability": {
-            "bug_tracking": bool(bugs.get("bug_tracking_available", False)),
-        },
+        "components": {area["key"]: area["points"] for area in areas},
+        "areas": areas,
+        "evidence_counts": counts,
+        "missing_evidence": missing,
+        # Gate: no recorded work at all means there is nothing to judge.
+        "evidence_sufficient": any(area["done"] for area in scored),
         "is_advisory_only": True,
     }
 
 
 EVIDENCE_POINTS = 90.0
 REVIEWER_POINTS = 10.0
-# v4: same 90/10 formula, but PRs/reviews/tasks are now attributed to the person and period
-# (v3 scores counted no PRs and no tasks); never compare scores across versions.
-SPLIT_METHODOLOGY_VERSION = "contribution-v4-evidence90-reviewer10"
+# v5: same 90/10 split, but the 90 now comes from role-specific areas measured against available work
+# (v4 scored every role like a developer); never compare scores across versions.
+SPLIT_METHODOLOGY_VERSION = "contribution-v5-role-evidence90-reviewer10"
 
 
 def combine_evidence_and_reviews(objective_credit: Dict[str, Any], human_score: float | None = None) -> Dict[str, Any]:

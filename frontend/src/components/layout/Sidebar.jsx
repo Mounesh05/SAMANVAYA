@@ -29,7 +29,7 @@ import {
   History,
 } from 'lucide-react';
 import { useAuthStore } from '../../store/useAuthStore';
-import { authApi } from '../../api/auth.api';
+import { useSignOut } from '../../auth/useSignOut';
 import { useThemeStore } from '../../store/useThemeStore';
 import { ROLES, ROLE_LABELS } from '../../utils/constants';
 import { canOpenPage, showInMenu } from '../../routes/access';
@@ -47,7 +47,8 @@ const NAV_SECTIONS = [
 ];
 
 export function Sidebar() {
-  const { user, logout } = useAuthStore();
+  const { user } = useAuthStore();
+  const signOut = useSignOut();
   const { sidebarCollapsed, toggleSidebar, setSidebarCollapsed } = useThemeStore();
   const navigate = useNavigate();
 
@@ -117,12 +118,6 @@ export function Sidebar() {
   const isPhone = () => window.matchMedia?.('(max-width: 700px)').matches;
   const closeOnPhone = () => { if (isPhone()) setSidebarCollapsed(true); };
 
-  const handleLogout = async () => {
-    await authApi.logout();
-    logout();
-    window.location.replace('/login');
-  };
-
   return (
     <>
       {!sidebarCollapsed && <div className="sb-backdrop" onClick={toggleSidebar} aria-hidden="true" />}
@@ -188,7 +183,7 @@ export function Sidebar() {
                 </span>
               )}
             </button>
-            <button type="button" className="sb-icon-button" onClick={handleLogout} aria-label="Sign out" title="Sign out">
+            <button type="button" className="sb-icon-button" onClick={signOut} aria-label="Sign out" title="Sign out">
               <LogOut size={16} />
             </button>
           </div>

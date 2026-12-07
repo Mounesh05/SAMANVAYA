@@ -1,0 +1,163 @@
+import React from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ToastProvider } from '../components/common/Toast';
+import { AppShell } from '../components/layout/AppShell';
+import { NotificationDrawer } from '../components/layout/NotificationDrawer';
+import { GlobalSearchModal } from '../components/layout/GlobalSearchModal';
+import { AutomatedTestRunsTable } from '../components/qa/AutomatedTestRunsTable';
+import { RoleGuard } from '../auth/RoleGuard';
+import { ProfilePage } from '../pages/profile/ProfilePage';
+import { ProjectsPage } from '../pages/projects/ProjectsPage';
+import { SprintsPage } from '../pages/sprints/SprintsPage';
+import { EmployeesPage } from '../pages/employees/EmployeesPage';
+import { AdminDashboardPage } from '../pages/admin/AdminDashboardPage';
+import { authApi } from '../api/auth.api';
+import { notificationsApi } from '../api/notifications.api';
+import { projectsApi } from '../api/projects.api';
+import { sprintsApi } from '../api/sprints.api';
+import { teamsApi } from '../api/teams.api';
+import { employeesApi } from '../api/employees.api';
+import { approvalsApi } from '../api/approvals.api';
+import { auditApi } from '../api/audit.api';
+import { useAuthStore } from '../store/useAuthStore';
+import { permissionsFor } from './utils/roleUser';
+
+const signIn = (role, isAdmin = false) => useAuthStore.getState().setAuth(null, {
+  employee_id: `${role}-1`, name: role, role, org_id: 'O', is_admin: isAdmin, permissions: permissionsFor(role, isAdmin),
+});
+const show = (ui, path = '/') => render(
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <ToastProvider><MemoryRouter initialEntries={[path]}>{ui}</MemoryRouter></ToastProvider>
+  </QueryClientProvider>,
+);
+
+beforeEach(() => {
+  vi.restoreAllMocks();
+  vi.spyOn(notificationsApi, 'list').mockResolvedValue({ notifications: [], unread: 0 });
+  vi.spyOn(projectsApi, 'list').mockResolvedValue([{ id: 'P', name: 'Shop' }]);
+  vi.spyOn(teamsApi, 'list').mockResolvedValue([]);
+  vi.spyOn(sprintsApi, 'listByProject').mockResolvedValue([]);
+  vi.spyOn(approvalsApi, 'listPending').mockResolvedValue({ approvals: [] });
+  vi.spyOn(approvalsApi, 'listMine').mockResolvedValue({ approvals: [] });
+  vi.spyOn(auditApi, 'list').mockResolvedValue({ logs: [] });
+});
+
+describe('role walkthrough fixes', () => {
+  it('keeps the person signed in and says so when the server cannot close the session', async () => {
+    signIn('PM');
+    vi.spyOn(authApi, 'logout').mockRejectedValue(new Error('offline'));
+    show(<ProfilePage />);
+    await userEvent.click(screen.getByRole('button', { name: /sign out/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('still signed in');
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+  });
+
+  it('explains a refused page on the dashboard', async () => {
+    signIn('PM');
+    show(<Routes><Route element={<AppShell />}>
+      <Route path="/admin/dashboard" element={<RoleGuard page="adminDashboard"><p>secret</p></RoleGuard>} />
+      <Route path="/pm/dashboard" element={<p>home</p>} />
+    </Route></Routes>, '/admin/dashboard');
+    expect(await screen.findByRole('alert')).toHaveTextContent("You don't have access to that page");
+    expect(screen.queryByText('secret')).toBeNull();
+  });
+
+  it('opens the create form from ?create=1 only for people who may create projects', async () => {
+    signIn('PM');
+    const view = show(<ProjectsPage />, '/projects?create=1');
+    expect(await screen.findByRole('dialog', { name: 'Create New Project' })).toBeInTheDocument();
+    view.unmount();
+    signIn('DEVELOPER');
+    show(<ProjectsPage />, '/projects?create=1');
+    await screen.findByText('Shop');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('validates a sprint, shows a refusal, keeps the input, and discards it on Cancel', async () => {
+    signIn('PM');
+    const create = vi.spyOn(sprintsApi, 'create').mockRejectedValue(new Error('Name already used'));
+    show(<SprintsPage />);
+    const open = () => userEvent.click(screen.getAllByRole('button', { name: /sprint/i })[0]);
+    await screen.findByText('No sprints found for this project.');
+    await open();
+    const dialog = screen.getByRole('dialog');
+    const save = [...dialog.querySelectorAll('button')].at(-1);
+    await userEvent.click(save);
+    expect(create).not.toHaveBeenCalled();
+    const field = (name) => screen.getByLabelText(name);
+    fireEvent.change(field(/Sprint Name/), { target: { value: 'S1' } });
+    fireEvent.change(field(/Sprint Goal/), { target: { value: 'G' } });
+    fireEvent.change(field(/Start Date/), { target: { value: '2026-12-10' } });
+    fireEvent.change(field(/End Date/), { target: { value: '2026-12-01' } });
+    await userEvent.click(save);
+    expect(create).not.toHaveBeenCalled();
+    fireEvent.change(field(/End Date/), { target: { value: '2026-12-20' } });
+    await userEvent.click(save);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Name already used');
+    expect(field(/Sprint Name/)).toHaveValue('S1');
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await open();
+    expect(field(/Sprint Name/)).toHaveValue('');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('filters the directory from the admin metric links', async () => {
+    signIn('ADMIN', true);
+    const person = (id, extra) => ({ employee_id: id, name: id, email: `${id}@x.io`, role: 'DEVELOPER', is_active: true, ...extra });
+    vi.spyOn(employeesApi, 'list').mockResolvedValue([person('ann'), person('bob', { is_active: false }), person('cat', { is_admin: true })]);
+    show(<EmployeesPage />, '/employees?status=inactive');
+    expect((await screen.findAllByText('bob')).length).toBeGreaterThan(0);
+    expect(screen.queryByText('ann')).toBeNull();
+    await userEvent.selectOptions(screen.getByLabelText('Account status'), 'admin');
+    expect(screen.getAllByText('cat').length).toBeGreaterThan(0);
+    expect(screen.queryByText('bob')).toBeNull();
+  });
+
+  it('does not report zero approvals when they failed to load', async () => {
+    signIn('ADMIN', true);
+    vi.spyOn(employeesApi, 'list').mockResolvedValue([]);
+    approvalsApi.listPending.mockRejectedValue(new Error('down'));
+    show(<AdminDashboardPage />);
+    expect(await screen.findByText("Couldn't load approvals")).toBeInTheDocument();
+    expect(screen.queryByText('Nothing to approve.')).toBeNull();
+  });
+
+  it('makes notifications keyboard operable and shows load failures', async () => {
+    notificationsApi.list.mockResolvedValue({ unread: 1, notifications: [{ id: 'N', title: 'Build failed', is_read: false }] });
+    const read = vi.spyOn(notificationsApi, 'markRead').mockResolvedValue({});
+    const view = show(<NotificationDrawer isOpen onClose={() => {}} />);
+    (await screen.findByRole('button', { name: /Build failed/ })).focus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(read).toHaveBeenCalledWith('N'));
+    expect(screen.getByRole('button', { name: 'Close notifications' })).toBeInTheDocument();
+    view.unmount();
+    notificationsApi.list.mockRejectedValue(new Error('down'));
+    show(<NotificationDrawer isOpen onClose={() => {}} />);
+    expect(await screen.findByText("Couldn't load notifications")).toBeInTheDocument();
+  });
+
+  it('returns focus to the opener when search closes', async () => {
+    signIn('PM');
+    function Harness() {
+      const [open, setOpen] = React.useState(false);
+      return <><button onClick={() => setOpen(true)}>Find</button><GlobalSearchModal isOpen={open} onClose={() => setOpen(false)} /></>;
+    }
+    show(<Harness />);
+    await userEvent.click(screen.getByRole('button', { name: 'Find' }));
+    expect(screen.getByLabelText('Search pages')).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getByRole('button', { name: 'Find' })).toHaveFocus();
+  });
+
+  it('links a QA row to its exact run, attempt and commit', () => {
+    show(<AutomatedTestRunsTable runs={[{ id: 'R', workflow_run_id: '47659336651', run_attempt: 2, workflow_name: 'QA',
+      repository: 'acme/shop', commit_sha: 'a'.repeat(40), test_suite: 'python', status: 'passed', received_at: '2026-12-06T10:00:00Z' }]} />);
+    expect(screen.getByRole('link', { name: /QA #47659336651/ })).toHaveAttribute('href', 'https://github.com/acme/shop/actions/runs/47659336651/attempts/2');
+    expect(screen.getByText('python')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'aaaaaaaaaaaa' })).toBeInTheDocument();
+  });
+});

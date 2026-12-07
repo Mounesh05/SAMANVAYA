@@ -1,64 +1,46 @@
-from intelligence.contribution_credit import calculate_contribution_credit, combine_evidence_and_reviews
+import pytest
+
+from intelligence.contribution_credit import ROLE_AREAS, calculate_contribution_credit, combine_evidence_and_reviews
+
+NOTHING = {"done": 0, "available": 0}
 
 
-def test_credit_is_deterministic_and_uses_observable_evidence():
-    evidence = {
-        "summary": {"total_commits": 3},
-        "commits": [{"sha": "a"}],
-        "tasks": [
-            {"status": "done", "story_points": 3, "priority": "high"},
-            {"status": "in_progress", "story_points": 8, "priority": "critical"},
-        ],
-        "pull_requests": [{"state": "merged"}],
-        "code_reviews": [{"id": "review-1"}],
-        "bugs": {"bugs_fixed_count": 1, "bugs_introduced_count": 0},
-    }
-
-    result = calculate_contribution_credit(evidence)
-
-    assert result["methodology_version"] == "contribution-v1-objective"
-    assert result["score"] == 24.25
-    assert result["components"]["delivery"] == 7.5
-    assert result["components"]["code_delivery"] == 9.5
-    assert result["confidence"] == "high"
-    assert result["is_advisory_only"] is True
+def measure(done, available):
+    return {"done": done, "available": available}
 
 
-def test_missing_sources_are_reported_instead_of_being_scored_as_success():
-    result = calculate_contribution_credit(
-        {
-            "summary": {},
-            "commits": [],
-            "tasks": [],
-            "pull_requests": [],
-            "code_reviews": [],
-            "bugs": {},
-        }
-    )
-
-    assert result["score"] == 0
-    assert result["confidence"] == "low"
-    assert set(result["missing_evidence"]) == {
-        "pull_requests",
-        "code_reviews",
-        "bug_tracking",
-        "commits",
-    }
+def test_every_role_has_100_points_and_a_core_area():
+    for role, areas in ROLE_AREAS.items():
+        assert sum(weight for _, weight, _, _ in areas.values()) == 100, role
+        assert any(floor for *_, floor in areas.values()), role
 
 
-def test_introduced_bugs_reduce_reliability_points():
-    result = calculate_contribution_credit(
-        {
-            "summary": {},
-            "commits": [{"sha": "a"}],
-            "tasks": [{"status": "done", "story_points": 1}],
-            "pull_requests": [{"state": "merged"}],
-            "code_reviews": [],
-            "bugs": {"bugs_fixed_count": 0, "bugs_introduced_count": 2},
-        }
-    )
+@pytest.mark.parametrize("role", sorted(ROLE_AREAS))
+def test_every_role_can_reach_full_marks_and_duplicated_effort_adds_nothing(role):
+    full = {key: measure(50, 50) for key in ROLE_AREAS[role]}
+    assert calculate_contribution_credit(role, full)["score"] == 100
+    assert calculate_contribution_credit(role, {key: measure(500, 500) for key in full})["score"] == 100
 
-    assert result["components"]["reliability"] == 0
+
+def test_quiet_quarter_is_not_a_penalty():
+    credit = calculate_contribution_credit("DEVOPS", {"delivery": measure(6, 12), "incidents": NOTHING, "release_decisions": NOTHING})
+    assert credit["score"] == 50  # delivery alone carries the score
+    assert [a["status"] for a in credit["areas"]] == ["scored", "nothing_to_do", "nothing_to_do"]
+
+
+def test_core_work_has_a_floor_so_one_small_task_is_not_full_marks():
+    credit = calculate_contribution_credit("DEVELOPER", {"delivery": measure(1, 1), "reviewed_code": NOTHING, "code_reviews": NOTHING})
+    assert credit["score"] == 25 and credit["confidence"] == "low"
+
+
+def test_ignoring_available_work_costs_points():
+    credit = calculate_contribution_credit("QA", {"sign_offs": measure(0, 6), "testing": measure(15, 15), "delivery": NOTHING})
+    assert credit["components"]["sign_offs"] == 0 and credit["score"] == 50
+
+
+def test_unreadable_evidence_is_reported_not_scored_as_zero():
+    credit = calculate_contribution_credit("DEVELOPER", {"delivery": measure(12, 12), "reviewed_code": measure(8, 8), "code_reviews": None})
+    assert credit["score"] == 100 and credit["missing_evidence"] == ["code_reviews"] and credit["confidence"] == "medium"
 
 
 def test_evidence_is_90_points_and_reviewers_10():
@@ -76,37 +58,25 @@ def test_ai_explanation_lists_follow_the_numbers_not_the_model():
     from agents.performance_agent import PerformanceEvaluationAgent
     agent = PerformanceEvaluationAgent.__new__(PerformanceEvaluationAgent)
     # The model claims a strength the numbers contradict; it must not reach the record.
-    agent.llm = MagicMock(ainvoke=AsyncMock(return_value='{"strengths": ["High reliability"], "recommendations": ["r"], "summary": "s"}'))
-    credit = {"components": {"delivery": 30, "code_delivery": 3, "collaboration": 6, "reliability": 0, "impact": 5},
-              "missing_evidence": ["bug_tracking"], "evidence_counts": {}}
+    agent.llm = MagicMock(ainvoke=AsyncMock(return_value='{"strengths": ["Great reviewer"], "recommendations": ["r"], "summary": "s"}'))
+    credit = calculate_contribution_credit("DEVELOPER", {"delivery": measure(12, 12), "reviewed_code": measure(1, 8), "code_reviews": None})
     out = asyncio.run(agent.explain_credit(credit))
-    assert out["strengths"] == ["Task delivery: 30 of 30 points"]
-    assert out["weaknesses"] == ["Code delivery (merged PRs and commits): 3 of 30 points"]  # reliability: not measured
+    assert out["strengths"] == ["Accepted tasks: 45 of 45 points"]
+    assert out["weaknesses"] == ["Merged work approved by a teammate: 3.75 of 30 points"]  # reviews: not measured
     assert (out["recommendations"], out["summary"]) == (["r"], "s")
-    prompt = agent.llm.ainvoke.call_args.args[0]
-    assert "Reliability (bugs fixed minus bugs introduced): 0 of 15 points, not measured" in prompt
+    assert "Teammates' pull requests reviewed: not measured" in agent.llm.ainvoke.call_args.args[0]
     agent.llm.ainvoke = AsyncMock(side_effect=TimeoutError)
     assert asyncio.run(agent.explain_credit(credit)) is None  # Ollama down -> evidence-only credit
 
 
-def test_no_delivery_evidence_withholds_score_even_with_reviews():
-    credit = calculate_contribution_credit({"tasks": [], "pull_requests": [], "code_reviews": [], "summary": {}})
-    assert credit["evidence_sufficient"] is False
-    result = combine_evidence_and_reviews(credit, human_score=100)
-    assert result["status"] == "insufficient_evidence"
-    assert result["score"] == 0 and result["components"]["reviewer_points"] is None
+EMPTY = {"delivery": NOTHING, "reviewed_code": NOTHING, "code_reviews": NOTHING}
 
 
-def test_some_delivery_evidence_is_scored():
-    credit = calculate_contribution_credit({"tasks": [{"status": "done"}], "summary": {}})
-    assert combine_evidence_and_reviews(credit, human_score=80)["status"] == "scored"
-
-
-def test_withheld_score_survives_storage_and_a_later_review():
+def test_no_recorded_work_withholds_the_score_and_stays_withheld_after_storage():
     from domain.models.developer_performance import ContributionCredit
-    credit = combine_evidence_and_reviews(calculate_contribution_credit({"tasks": [], "summary": {}}))
+    credit = combine_evidence_and_reviews(calculate_contribution_credit("DEVELOPER", EMPTY), human_score=100)
+    assert (credit["status"], credit["score"], credit["components"]["reviewer_points"]) == ("insufficient_evidence", 0, None)
     stored = ContributionCredit(**credit).model_dump()  # what is saved in developer_performances
-    assert stored["evidence_sufficient"] is False and stored["status"] == "insufficient_evidence"
     # feedback_assignment_service.apply_to_record re-blends the stored credit when reviews arrive
     reblended = combine_evidence_and_reviews({**stored, "score": stored["components"]["objective_score"]}, human_score=100)
     assert reblended["status"] == "insufficient_evidence" and reblended["score"] == 0

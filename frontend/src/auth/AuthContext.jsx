@@ -27,6 +27,21 @@ export function AuthProvider({ children }) {
     };
   }, [isAuthenticated, setUser, logout]);
 
+  // Tabs share one session cookie. When another tab signs out or signs in as
+  // someone else, reload so this tab never shows the previous person's data.
+  useEffect(() => {
+    const onStorage = (event) => {
+      if (event.key !== 'samanvaya_user' && event.key !== null) return;
+      const current = useAuthStore.getState().user;
+      if (!current) return;
+      let next = null;
+      try { next = JSON.parse(event.newValue); } catch { /* unreadable: treat as signed out */ }
+      if (next?.employee_id !== current.employee_id) window.location.replace(next ? '/' : '/login');
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
   return (
     <AuthContext.Provider
       value={{

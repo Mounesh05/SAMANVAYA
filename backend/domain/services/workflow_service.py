@@ -117,7 +117,6 @@ class WorkflowService:
             if not changed:
                 raise ValueError("Task state changed. Refresh before retrying the transition.")
         except Exception as e:
-            import logging
             logger = logging.getLogger(__name__)
             logger.error(f"Failed to update task {task_id} status to {new_status}: {str(e)}")
             raise
@@ -137,7 +136,6 @@ class WorkflowService:
         try:
             await self.transition_col.insert_one(transition.model_dump())
         except Exception as e:
-            import logging
             logger = logging.getLogger(__name__)
             logger.error(f"Failed to record transition for task {task_id}: {str(e)}")
             # Status already updated - inconsistent state
@@ -162,19 +160,20 @@ class WorkflowService:
                 "created_at": now,
             })
         except Exception as e:
-            import logging
             logger = logging.getLogger(__name__)
             logger.error(f"Failed to record activity for task {task_id}: {str(e)}")
             # Status and transition already recorded - inconsistent state
             raise
 
-        if new_status == "done" and task.get("assignee_id"):
+        if new_status == "done":
             # Durable: recorded before returning; any API worker's score_refresh_queue runs it.
+            # The person who signed it off earns credit too ("github" is automation, not a person).
             from domain.services.score_refresh_queue import enqueue
-            try:
-                await enqueue(task["assignee_id"])
-            except Exception:  # the transition stands; the next Done or a manual evaluation recomputes
-                logging.getLogger(__name__).exception("Could not queue a score refresh for %s", task["assignee_id"])
+            for person in {task.get("assignee_id"), user_id} - {None, "", "github"}:
+                try:
+                    await enqueue(person)
+                except Exception:  # the transition stands; the next Done or a manual evaluation recomputes
+                    logging.getLogger(__name__).exception("Could not queue a score refresh for %s", person)
         
         return {**task, **state}
     
@@ -235,7 +234,6 @@ class WorkflowService:
         try:
             await self.story_repo.update({"id": story_id}, {"status": new_status})
         except Exception as e:
-            import logging
             logger = logging.getLogger(__name__)
             logger.error(f"Failed to update story {story_id} status to {new_status}: {str(e)}")
             raise
@@ -256,7 +254,6 @@ class WorkflowService:
         try:
             await self.transition_col.insert_one(transition.model_dump())
         except Exception as e:
-            import logging
             logger = logging.getLogger(__name__)
             logger.error(f"Failed to record transition for story {story_id}: {str(e)}")
             # Status already updated - inconsistent state
@@ -281,7 +278,6 @@ class WorkflowService:
                 "created_at": now,
             })
         except Exception as e:
-            import logging
             logger = logging.getLogger(__name__)
             logger.error(f"Failed to record activity for story {story_id}: {str(e)}")
             # Status and transition already recorded - inconsistent state

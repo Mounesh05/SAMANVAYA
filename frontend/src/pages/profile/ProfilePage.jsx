@@ -5,19 +5,14 @@ import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { ROLE_LABELS, ROLE_COLORS } from '../../utils/constants';
 import { Mail, Shield, Building2, GitPullRequest, LogOut } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useSignOut } from '../../auth/useSignOut';
 
 export function ProfilePage() {
-  const { user, logout } = useAuthStore();
-  const navigate = useNavigate();
+  const { user } = useAuthStore();
+  const signOut = useSignOut();
 
   const role = user?.role?.toUpperCase() || 'DEVELOPER';
   const roleColor = ROLE_COLORS[role] || 'var(--indigo)';
-
-  const handleLogout = () => {
-    logout();
-    navigate('/login');
-  };
 
   return (
     <div>
@@ -25,7 +20,7 @@ export function ProfilePage() {
         title="User Profile & Settings"
         subtitle="Manage account information, organizational role, and notification preferences."
         actions={
-          <Button variant="danger" leftIcon={<LogOut size={16} />} onClick={handleLogout}>
+          <Button variant="danger" leftIcon={<LogOut size={16} />} onClick={signOut}>
             Sign Out
           </Button>
         }

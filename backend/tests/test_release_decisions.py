@@ -1,5 +1,6 @@
 import asyncio
 from copy import deepcopy
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import HTTPException
@@ -27,6 +28,7 @@ def status():
 @pytest.fixture
 async def db(mock_db, monkeypatch):
     monkeypatch.setattr(decisions, "col", lambda name: mock_db[name])
+    monkeypatch.setattr(decisions, "get_accessible_project_ids", AsyncMock(return_value=["project"]))
     return mock_db
 
 

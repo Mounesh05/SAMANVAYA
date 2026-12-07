@@ -250,7 +250,7 @@ export function BoardPage() {
     if (targetStatus && targetStatus !== dragged?.status && !canMoveTaskTo(user, dragged, targetStatus)) {
       setErrorMessage(isSignOffOnly(user, dragged)
         ? 'QA sign-off can only pass a task (Done) or fail it (In Progress).'
-        : 'Moving your own task to Done needs sign-off from QA or your Lead.');
+        : 'Moving your own task to Done needs sign-off from QA or another Lead or PM.');
       return;
     }
 

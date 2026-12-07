@@ -5,6 +5,7 @@ Story API endpoints.
 from fastapi import APIRouter, HTTPException, Depends, Query
 from domain.models.story import StoryCreate, Story
 from domain.services.story_service import StoryService
+from domain.services.workflow_service import WorkflowService
 from core.dependencies import get_current_user, require_permission
 from core.permissions import Permission
 from core.authorization import (
@@ -18,6 +19,7 @@ from repositories.sprint_repository import SprintRepository
 
 router = APIRouter()
 story_service = StoryService()
+workflow_service = WorkflowService()
 sprint_repo = SprintRepository()
 
 
@@ -90,7 +92,7 @@ async def list_assignee_stories(
     # Verify user can view this assignee's stories
     await verify_can_view_user_tasks(user, assignee_id)
     
-    stories = await story_service.get_assignee_stories(assignee_id)
+    stories = await story_service.get_assignee_stories(assignee_id, user)
     return stories
 
 
@@ -101,17 +103,24 @@ async def update_story_status(
     user: dict = Depends(get_current_user),
 ):
     """
-    Update story status. User must have access to the story's project.
+    Move a story through the workflow engine: steps can't be skipped and each move is recorded.
+    User must have access to the story's project.
 
     - A DRAFT story can only be accepted (moved to todo) by a backlog owner:
       ACCEPT_STORY permission plus write access to the project.
     - Developers can move only stories assigned to them.
+    - Nobody completes their own story.
     """
     await verify_story_status_update_access(user, story_id, status)
 
-    success = await story_service.update_story_status(story_id, status)
-    
-    if not success:
-        raise HTTPException(status_code=404, detail="Story not found")
-    
+    try:
+        await workflow_service.transition_story(
+            story_id=story_id,
+            new_status=status,
+            user_id=user.get("employee_id", user.get("id", "")),
+            user_name=user.get("name", "Unknown"),
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
     return {"message": "Status updated", "story_id": story_id, "status": status}

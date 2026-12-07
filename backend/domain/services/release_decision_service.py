@@ -7,6 +7,7 @@ from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, ConfigDict, Field
 from pymongo.errors import DuplicateKeyError
 
+from core.authorization import get_accessible_project_ids
 from core.database import col
 from core.permissions import Permission, get_user_permissions
 from domain.models.performance_evidence import canonical_digest
@@ -63,7 +64,12 @@ def _ready_for_qa(status):
             and status["readiness"]["status"] == "awaiting_review")
 
 
-def _context(status, user, latest, evidence_id):
+async def _is_member(status, user):
+    """Being on the project's team lets people view and hold; signing off a release needs membership."""
+    return status["project_id"] in await get_accessible_project_ids(user)
+
+
+def _context(status, user, latest, evidence_id, member):
     verification = _present(latest.get("qa_verification"), evidence_id)
     release = _present(latest.get("release_decision"), evidence_id)
     permissions = _permissions(user)
@@ -76,8 +82,9 @@ def _context(status, user, latest, evidence_id):
         "qa_verification": verification,
         "decision_version": canonical_digest([_scope(status, user), evidence_id, latest.get("_id")]),
         "can_decide": can_decide,
-        "can_verify_qa": has_revision and Permission.SIGN_OFF_WORK in permissions and has_reports and not verified,
-        "can_approve": can_decide and has_reports and verified and verification["actor_id"] != user["employee_id"],
+        "needs_membership": not member and bool(permissions & {Permission.SIGN_OFF_WORK, Permission.RECORD_RELEASE_DECISION}),
+        "can_verify_qa": has_revision and Permission.SIGN_OFF_WORK in permissions and has_reports and not verified and member,
+        "can_approve": can_decide and member and has_reports and verified and verification["actor_id"] != user["employee_id"],
     }
 
 
@@ -88,7 +95,7 @@ async def _latest(scope):
 async def decision_context(status, user):
     """Decorate a delivery read that has already authorized access to this task."""
     latest = await _latest(_scope(status, user))
-    return _context(status, user, latest, canonical_digest(_evidence(status)))
+    return _context(status, user, latest, canonical_digest(_evidence(status)), await _is_member(status, user))
 
 
 async def has_current_release_approval(status):
@@ -115,6 +122,9 @@ async def record_decision(status, user, request: DecisionRequest):
     required = Permission.SIGN_OFF_WORK if request.decision == "verify_qa" else Permission.RECORD_RELEASE_DECISION
     if required not in _permissions(user):
         raise HTTPException(403, "Your role cannot record this decision")
+    member = await _is_member(status, user)
+    if request.decision != "hold" and not member:
+        raise HTTPException(403, "Signing off a release needs project membership. Ask the PM or an administrator to add you.")
     if request.revision != status["revision"]:
         raise HTTPException(409, "The revision changed. Refresh the task evidence.")
 
@@ -123,7 +133,7 @@ async def record_decision(status, user, request: DecisionRequest):
     collection = col("release_decisions")
     await collection.create_index([("organization_id", 1), ("project_id", 1), ("task_id", 1), ("sequence", -1)])
     latest = await _latest(scope)
-    context = _context(status, user, latest, evidence_id)
+    context = _context(status, user, latest, evidence_id, member)
     event_key = canonical_digest([scope, user["employee_id"], request.model_dump(), evidence_id])
     if latest.get("event_key") == event_key:
         return context
@@ -162,6 +172,6 @@ async def record_decision(status, user, request: DecisionRequest):
     except DuplicateKeyError:
         winner = await _latest(scope)
         if winner.get("event_key") == event_key:
-            return _context(status, user, winner, evidence_id)
+            return _context(status, user, winner, evidence_id, member)
         raise HTTPException(409, "Another reviewer recorded a decision. Refresh before continuing.") from None
-    return _context(status, user, entry, evidence_id)
+    return _context(status, user, entry, evidence_id, member)

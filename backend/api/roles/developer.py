@@ -4,6 +4,7 @@ Shows: My tasks, PRs, AI feedback, progress.
 """
 
 from fastapi import APIRouter, Depends
+from core.authorization import own_work_scope
 from core.dependencies import require_roles
 from repositories.task_repository import TaskRepository
 from repositories.story_repository import StoryRepository
@@ -30,7 +31,8 @@ async def developer_dashboard(user: dict = Depends(require_roles("DEVELOPER"))):
     pr_repo = PRRepository()
     
     # My tasks
-    my_tasks = await task_repo.find_by_assignee(employee_id)
+    scope = await own_work_scope(user, employee_id)
+    my_tasks = await task_repo.find_by_assignee(employee_id, scope)
     
     # Task statistics
     total_tasks = len(my_tasks)
@@ -39,7 +41,7 @@ async def developer_dashboard(user: dict = Depends(require_roles("DEVELOPER"))):
     blocked_tasks = len([t for t in my_tasks if t.get("status") == "blocked"])
     
     # My stories
-    my_stories = await story_repo.find_by_assignee(employee_id)
+    my_stories = await story_repo.find_by_assignee(employee_id, scope)
     
     # My PRs
     my_prs = await pr_repo.find_by_employee(employee_id)
@@ -67,7 +69,7 @@ async def developer_dashboard(user: dict = Depends(require_roles("DEVELOPER"))):
 async def my_tasks(user: dict = Depends(require_roles("DEVELOPER"))):
     """Get all my tasks with details."""
     task_repo = TaskRepository()
-    tasks = await task_repo.find_by_assignee(user["employee_id"])
+    tasks = await task_repo.find_by_assignee(user["employee_id"], await own_work_scope(user, user["employee_id"]))
     
     return {
         "employee_id": user["employee_id"],

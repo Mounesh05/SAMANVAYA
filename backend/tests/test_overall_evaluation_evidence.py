@@ -42,15 +42,15 @@ def aggregator():
 
 @pytest.mark.anyio
 async def test_prs_are_attributed_to_their_author_and_period_only(db):
-    prs = (await aggregator()._collect_pull_requests("DEV-A", *Q3))["prs"]
-    assert [pr["number"] for pr in prs] == [1]  # not Bob's PR, not last quarter's
+    prs = await aggregator()._collect_pull_requests("DEV-A", *Q3)
+    assert [pr["pr_number"] for pr in prs] == [1]  # not Bob's PR, not last quarter's
 
 
 @pytest.mark.anyio
 async def test_reviews_match_the_github_login_and_never_an_empty_identity(db):
-    reviews = (await aggregator()._collect_code_reviews("DEV-A", *Q3))["reviews"]
-    assert {(r["pr_number"], r["reviewer"]) for r in reviews} == {(2, "alice")}  # only on Bob's PR
-    assert (await aggregator()._collect_code_reviews("DEV-C", *Q3))["reviews"] == []
+    found = await aggregator()._collect_code_reviews("DEV-A", *Q3)
+    assert found["reviewed"] == {("acme/shop", 2)}  # only on Bob's PR
+    assert await aggregator()._collect_code_reviews("DEV-C", *Q3) is None  # unknown, not zero
 
 
 @pytest.mark.anyio

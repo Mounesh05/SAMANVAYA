@@ -29,14 +29,7 @@ export const authApi = {
 
   // Logout
   logout: async () => {
-    try {
-      await apiClient.post('/auth/logout');
-    } catch {
-      // Ignore backend logout errors
-    } finally {
-      // The server clears the HttpOnly session cookie.
-      localStorage.removeItem('samanvaya_token');
-      localStorage.removeItem('samanvaya_user');
-    }
+    // Rejects when the server could not close the session; see useSignOut.
+    return apiClient.post('/auth/logout');
   },
 };

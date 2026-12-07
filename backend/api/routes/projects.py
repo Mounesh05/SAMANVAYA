@@ -87,10 +87,10 @@ async def list_projects(
         # CEO sees everything (in their organisation, checked above)
         return all_projects
     else:
-        # CR-013: PMs fall here too and see the projects they manage.
+        # CR-013: PMs see only the projects they manage, as on project detail.
         # Others see projects assigned directly or through their team.
         user_project_ids = set(user.get("project_ids", []))
-        user_team_id = user.get("team_id")
+        user_team_id = None if (user.get("role") or "").upper() == "PM" else user.get("team_id")
         filtered_projects = [
             p for p in all_projects
             if (

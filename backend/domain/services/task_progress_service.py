@@ -7,7 +7,8 @@ or description moves that task along the normal task workflow:
     pull request open (not draft)          -> review
     draft, or latest decisive review asked
     for changes                            -> in_progress
-    merged                                 -> done
+    merged by, or approved by, a teammate   -> done
+    merged by the author with no approval  -> review (QA or a Lead signs it off)
     closed without merging                 -> in_progress
 
 Safety rules:
@@ -123,6 +124,11 @@ class TaskProgressService:
             trusted.append(review)
         return trusted
 
+    async def _second_person(self, project_id: str, pr: dict, trusted: Optional[list], author_login: str) -> bool:
+        """Four-eyes on a merge: a teammate (usually the Lead) merged it or approved it."""
+        return (any(str(review.get("state", "")).upper() == "APPROVED" for review in trusted or [])
+                or bool(await self._trusted_reviews(project_id, [{"user": pr.get("merged_by")}], author_login)))
+
     async def apply(self, project_id: Optional[str], pr: dict, reviews: Optional[list] = None,
                     only_from: Optional[set] = None, source: Optional[str] = None) -> list[dict[str, Any]]:
         """Move the tasks this pull request names. Returns one entry per task:
@@ -135,6 +141,8 @@ class TaskProgressService:
         if reviews:
             reviews = await self._trusted_reviews(project_id, reviews, login)
         target = target_status(pr, reviews)
+        if target == "done" and not await self._second_person(project_id, pr, reviews, login):
+            target = "review"
         author_id = await self._author_employee_id(login)
 
         results = []
@@ -184,8 +192,8 @@ class TaskProgressService:
 
     @staticmethod
     def _describe(pr: dict, target: str) -> str:
-        if target == "done":
-            return "merged"
+        if pr.get("merged") or pr.get("merged_at"):
+            return "merged" if target == "done" else "merged without a teammate's approval; QA or a Lead signs it off"
         if pr.get("state") == "closed":
             return "closed without merging"
         if pr.get("draft"):

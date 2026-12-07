@@ -7,6 +7,7 @@ import { PageHeader } from '../../components/layout/PageHeader';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Modal } from '../../components/common/Modal';
+import { FormError } from '../../components/common/FormError';
 import { Input } from '../../components/common/Input';
 import { Select } from '../../components/common/Select';
 import { LoadingState } from '../../components/common/LoadingState';
@@ -15,14 +16,11 @@ import { Users, Building2, UserCheck, FolderGit2, Plus, ArrowRight } from 'lucid
 import { PermissionGuard } from '../../auth/PermissionGuard';
 import { PERMISSIONS } from '../../auth/permissions';
 
+const EMPTY_FORM = { team_id: '', name: '', description: '', team_lead_id: '' };
+
 export function TeamsPage() {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [formData, setFormData] = useState({
-    team_id: '',
-    name: '',
-    description: '',
-    team_lead_id: '',
-  });
+  const [formData, setFormData] = useState(EMPTY_FORM);
 
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -42,9 +40,17 @@ export function TeamsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['teams'] });
       setIsCreateModalOpen(false);
-      setFormData({ team_id: '', name: '', description: '', team_lead_id: '' });
+      setFormData(EMPTY_FORM);
     },
   });
+
+  // Closing discards the draft, but not while a save is still running.
+  const closeCreate = () => {
+    if (createMutation.isPending) return;
+    createMutation.reset();
+    setIsCreateModalOpen(false);
+    setFormData(EMPTY_FORM);
+  };
 
   const handleCreate = (e) => {
     e.preventDefault();
@@ -153,21 +159,22 @@ export function TeamsPage() {
       {/* Create Team Modal */}
       <Modal
         isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
+        onClose={closeCreate}
         title="Create Engineering Team"
         subtitle="Organize staff and assign leadership"
         footer={
           <>
-            <Button variant="secondary" onClick={() => setIsCreateModalOpen(false)}>
+            <Button variant="secondary" onClick={closeCreate}>
               Cancel
             </Button>
-            <Button variant="primary" onClick={handleCreate} isLoading={createMutation.isPending}>
+            <Button variant="primary" type="submit" form="create-team" isLoading={createMutation.isPending}>
               Create Team
             </Button>
           </>
         }
       >
-        <form onSubmit={handleCreate} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+        <form id="create-team" onSubmit={handleCreate} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          <FormError error={createMutation.error} />
           <Input
             label="Team ID"
             value={formData.team_id}

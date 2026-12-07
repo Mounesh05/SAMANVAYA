@@ -91,6 +91,7 @@ class GitHubNormalizer:
             "commit_count": commit_count,
             "created_at": created_at,
             "merged_at": merged_at,
+            "merged_by_login": (github_pr.get("merged_by") or {}).get("login"),
             # Store GitHub URL for reference
             "github_url": github_pr["html_url"],
             "github_id": github_pr["id"],
@@ -214,6 +215,7 @@ class GitHubNormalizer:
             "total_checks": total,
             "passed_checks": passed,
             "failed_checks": failed,
+            "failing_checks": [c["name"] for c in check_runs if c.get("conclusion") == "failure"][:20],
             "pending_checks": pending,
             "check_runs": [
                 {

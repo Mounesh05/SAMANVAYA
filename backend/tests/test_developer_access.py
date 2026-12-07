@@ -21,6 +21,7 @@ from domain.services.qa_service import QAService
 from domain.services.sprint_service import SprintService
 from domain.services.story_service import StoryService
 from domain.services.task_service import TaskService
+from domain.services.workflow_service import WorkflowService
 
 
 def make_user(employee_id="DEV-1", role="DEVELOPER", project_ids=None, team_id=None, **extra):
@@ -153,7 +154,7 @@ class TestDraftStories:
         with patch("core.authorization._story_repo") as story_repo, \
                 patch("core.authorization._project_repo") as project_repo, \
                 patch.object(StoryService, "get_story", new=AsyncMock(return_value=story)), \
-                patch.object(StoryService, "update_story_status", new=AsyncMock(return_value=True)) as updated:
+                patch.object(WorkflowService, "transition_story", new=AsyncMock(return_value={})) as updated:
             story_repo.find_by_id = AsyncMock(return_value=story.model_dump())
             project_repo.find_by_id = project_lookup(PROJECT_A)
             await update_story_status(story.id, status=status, user=user)
@@ -169,7 +170,7 @@ class TestDraftStories:
 
     async def test_lead_accepts_draft_into_todo(self):
         updated = await self._set_status(LEAD, self._story("draft"), "todo")
-        updated.assert_awaited_once_with("STY-1", "todo")
+        assert updated.await_args.kwargs["new_status"] == "todo"
 
     async def test_draft_must_be_accepted_before_it_moves(self):
         with pytest.raises(HTTPException) as error:
@@ -181,7 +182,25 @@ class TestDraftStories:
             await self._set_status(DEV, self._story("todo", assignee="DEV-2"), "in_progress")
         assert error.value.status_code == 403
         updated = await self._set_status(DEV, self._story("todo"), "in_progress")
-        updated.assert_awaited_once_with("STY-1", "in_progress")
+        assert updated.await_args.kwargs["new_status"] == "in_progress"
+
+    @pytest.mark.parametrize("user", [DEV, LEAD])
+    async def test_nobody_completes_their_own_story(self, user):
+        with pytest.raises(HTTPException) as error:
+            await self._set_status(user, self._story("review", assignee=user["employee_id"]), "done")
+        assert error.value.status_code == 403
+
+    async def test_story_steps_cannot_be_skipped(self):
+        from api.routes.stories import workflow_service
+        repo = AsyncMock()
+        repo.find_one = AsyncMock(return_value={"id": "STY-1", "project_id": "PRJ-A", "status": "todo"})
+        with patch("api.routes.stories.verify_story_status_update_access", new=AsyncMock()), \
+                patch.object(workflow_service, "story_repo", repo):
+            from api.routes.stories import update_story_status
+            with pytest.raises(HTTPException) as error:
+                await update_story_status("STY-1", status="done", user=LEAD)
+        assert error.value.status_code == 400
+        repo.update.assert_not_awaited()
 
     async def test_sprint_health_ignores_drafts(self):
         service = SprintService()

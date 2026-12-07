@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it } from 'vitest';
 import React from 'react';
 import { Sidebar } from './Sidebar';
+import { ToastProvider } from '../common/Toast';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useThemeStore } from '../../store/useThemeStore';
 import { ROLES } from '../../utils/constants';
@@ -35,7 +36,7 @@ describe('Sidebar Navigation Stress & Role Matrix Suite', () => {
 
     render(
       <MemoryRouter>
-        <Sidebar />
+        <ToastProvider><Sidebar /></ToastProvider>
       </MemoryRouter>
     );
 
@@ -336,7 +337,7 @@ describe('Sidebar Navigation Stress & Role Matrix Suite', () => {
 
       const { unmount } = render(
         <MemoryRouter>
-          <Sidebar />
+          <ToastProvider><Sidebar /></ToastProvider>
         </MemoryRouter>
       );
 
@@ -380,7 +381,7 @@ describe('Sidebar Navigation Stress & Role Matrix Suite', () => {
 
     render(
       <MemoryRouter>
-        <Sidebar />
+        <ToastProvider><Sidebar /></ToastProvider>
       </MemoryRouter>
     );
 
@@ -403,7 +404,7 @@ describe('Sidebar Navigation Stress & Role Matrix Suite', () => {
 
     render(
       <MemoryRouter>
-        <Sidebar />
+        <ToastProvider><Sidebar /></ToastProvider>
       </MemoryRouter>
     );
 
@@ -424,7 +425,7 @@ describe('Sidebar Navigation Stress & Role Matrix Suite', () => {
 
     render(
       <MemoryRouter>
-        <Sidebar />
+        <ToastProvider><Sidebar /></ToastProvider>
       </MemoryRouter>
     );
 
@@ -445,7 +446,7 @@ describe('Sidebar Navigation Stress & Role Matrix Suite', () => {
 
     render(
       <MemoryRouter>
-        <Sidebar />
+        <ToastProvider><Sidebar /></ToastProvider>
       </MemoryRouter>
     );
 
@@ -470,7 +471,7 @@ describe('Sidebar Navigation Stress & Role Matrix Suite', () => {
 
     render(
       <MemoryRouter>
-        <Sidebar />
+        <ToastProvider><Sidebar /></ToastProvider>
       </MemoryRouter>
     );
 

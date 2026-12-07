@@ -21,6 +21,7 @@ TASK_WORKFLOW = {
 }
 
 STORY_WORKFLOW = {
+    "draft": ["todo"],  # accepted by a Lead or PM
     "todo": ["in_progress"],
     "in_progress": ["review", "blocked", "todo"],
     "review": ["done", "in_progress"],

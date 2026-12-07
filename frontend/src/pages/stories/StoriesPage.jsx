@@ -27,6 +27,14 @@ const STORY_STATUS = {
   IN_PROGRESS: 'in_progress',
   REVIEW: 'review',
   DONE: 'done',
+  BLOCKED: 'blocked',
+};
+
+// The next step for whoever is working on the story; Review is decided by someone else.
+const NEXT_STEP = {
+  [STORY_STATUS.TODO]: { label: 'Start', status: STORY_STATUS.IN_PROGRESS },
+  [STORY_STATUS.IN_PROGRESS]: { label: 'Send to review', status: STORY_STATUS.REVIEW },
+  [STORY_STATUS.BLOCKED]: { label: 'Resume', status: STORY_STATUS.IN_PROGRESS },
 };
 
 export function StoriesPage() {
@@ -36,8 +44,10 @@ export function StoriesPage() {
   // Everyone else with CREATE_STORY proposes a draft assigned to themselves.
   const canAcceptDrafts = hasPermission(user, PERMISSIONS.ACCEPT_STORY);
   const proposesDrafts = !canAcceptDrafts;
-  // CR-002: QA passes (Review -> Done) or fails (Review -> In Progress) work.
-  const canSignOff = hasPermission(user, PERMISSIONS.SIGN_OFF_WORK);
+  // QA, or a Lead/PM, passes (Review -> Done) or fails (Review -> In Progress) work.
+  const canSignOff = canAcceptDrafts || hasPermission(user, PERMISSIONS.SIGN_OFF_WORK);
+  const isOwn = (story) => Boolean(story.assignee_id) && story.assignee_id === user?.employee_id;
+  const canAdvance = (story) => canAcceptDrafts || (isOwn(story) && hasPermission(user, PERMISSIONS.TRANSITION_TASK));
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [selectedProjectId, setSelectedProjectId] = useState('');
@@ -105,7 +115,7 @@ export function StoriesPage() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['stories'] }),
   });
 
-  const signOffMutation = useMutation({
+  const moveMutation = useMutation({
     mutationFn: ({ storyId, status }) => storiesApi.updateStatus(storyId, status),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['stories'] }),
   });
@@ -172,19 +182,31 @@ export function StoriesPage() {
       header: 'Actions',
       render: (story) => (
         <div style={{ display: 'flex', gap: '0.5rem' }}>
+          {NEXT_STEP[story.status] && canAdvance(story) && (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => moveMutation.mutate({ storyId: story.id, status: NEXT_STEP[story.status].status })}
+              isLoading={moveMutation.isPending && moveMutation.variables?.storyId === story.id}
+            >
+              {NEXT_STEP[story.status].label}
+            </Button>
+          )}
           {story.status === STORY_STATUS.REVIEW && canSignOff && (
             <>
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => signOffMutation.mutate({ storyId: story.id, status: STORY_STATUS.DONE })}
-              >
-                Pass
-              </Button>
+              {!isOwn(story) && (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => moveMutation.mutate({ storyId: story.id, status: STORY_STATUS.DONE })}
+                >
+                  Pass
+                </Button>
+              )}
               <Button
                 variant="danger"
                 size="sm"
-                onClick={() => signOffMutation.mutate({ storyId: story.id, status: STORY_STATUS.IN_PROGRESS })}
+                onClick={() => moveMutation.mutate({ storyId: story.id, status: STORY_STATUS.IN_PROGRESS })}
               >
                 Fail
               </Button>
@@ -264,6 +286,10 @@ export function StoriesPage() {
           />
         </div>
       </div>
+
+      {moveMutation.isError && (
+        <p role="alert" style={{ color: 'var(--danger)' }}>{moveMutation.error?.message || 'The story could not be moved.'}</p>
+      )}
 
       <Table
         columns={columns}
