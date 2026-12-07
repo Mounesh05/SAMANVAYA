@@ -77,6 +77,8 @@ export const rolesApi = {
   getPipelines: async (params) => {
     return apiClient.get('/role/devops/reporting/pipelines', { params });
   },
+  getWorkflowAttempt: (params) => apiClient.get('/role/devops/reporting/workflow-attempt', { params }),
+  analyzeWorkflowAttempt: (params) => apiClient.post('/role/devops/reporting/workflow-attempt/analyze', null, { params }),
   getDeployments: async (params) => {
     return apiClient.get('/role/devops/reporting/deployments', { params });
   },

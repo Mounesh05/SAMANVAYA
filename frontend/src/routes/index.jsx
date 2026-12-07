@@ -195,6 +195,9 @@ const StoriesPage = React.lazy(() =>
 );
 
 // DevOps
+const WorkflowAttemptPage = React.lazy(() => import('../components/ci/WorkflowAttemptDetails')
+  .then(module => ({ default: module.WorkflowAttemptPage })));
+
 const PipelinesPage = React.lazy(() =>
   import('../pages/pipelines/PipelinesPage').then((m) => ({
     default: m.PipelinesPage,
@@ -492,6 +495,7 @@ export function AppRoutes() {
           />
 
           {/* DevOps */}
+          <Route path="workflow-attempt" element={<RoleGuard page="workflowAttempt"><WorkflowAttemptPage /></RoleGuard>} />
           <Route
             path="pipelines"
             element={

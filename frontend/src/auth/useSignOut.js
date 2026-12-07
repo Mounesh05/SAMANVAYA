@@ -15,7 +15,7 @@ export function useSignOut() {
         return;
       }
     }
-    useAuthStore.getState().logout();
+    useAuthStore.getState().logout({ explicit: true });
     window.location.replace('/login');
   };
 }

@@ -289,6 +289,13 @@ class GitHubClient:
         response = await self._make_request('GET', f'{self.base_url}/repos/{owner}/{repo}/actions/runs/{run_id}')
         return response.json()
 
+    async def recent_completed_workflows(self, owner: str, repo: str) -> list[dict]:
+        response = await self._make_request(
+            'GET', f'{self.base_url}/repos/{owner}/{repo}/actions/runs',
+            params={'status': 'completed', 'per_page': 20},
+        )
+        return response.json()['workflow_runs']
+
     async def compare_revision_page(self, owner, repo, base, target, page, per_page):
         response = await self._make_request(
             "GET", f"{self.base_url}/repos/{owner}/{repo}/compare/{base}...{target}",
@@ -383,27 +390,35 @@ class GitHubClient:
 
     async def download_workflow_artifact(self, owner: str, repo: str, artifact_id: int) -> bytes:
         """Bounded download; never forward the GitHub token to artifact storage."""
-        from urllib.parse import urlparse
         from integrations.github.test_artifacts import MAX_ARCHIVE_BYTES
         url = f'{self.base_url}/repos/{owner}/{repo}/actions/artifacts/{artifact_id}/zip'
+        return await self._download_actions_file(url, MAX_ARCHIVE_BYTES, 'artifact')
+
+    async def download_workflow_job_log(self, owner: str, repo: str, job_id: int) -> str:
+        url = f'{self.base_url}/repos/{owner}/{repo}/actions/jobs/{job_id}/logs'
+        return (await self._download_actions_file(url, 512 * 1024, 'job log')).decode('utf-8', errors='replace')
+
+    async def _download_actions_file(self, url: str, max_bytes: int, kind: str) -> bytes:
+        from urllib.parse import urlparse
+
         async with httpx.AsyncClient(timeout=self.timeout, follow_redirects=False) as client:
-            response = await client.get(url, headers=self.headers)
-            if response.status_code not in (301, 302, 303, 307, 308):
-                response.raise_for_status()
-                raise ValueError('Expected GitHub artifact storage redirect')
-            destination = response.headers.get('location', '')
+            async with client.stream('GET', url, headers=self.headers) as response:
+                if response.status_code not in (301, 302, 303, 307, 308):
+                    response.raise_for_status()
+                    raise ValueError(f'Expected GitHub {kind} storage redirect')
+                destination = response.headers.get('location', '')
             parsed = urlparse(destination)
             if (parsed.scheme != 'https' or parsed.username or parsed.password or parsed.port not in (None, 443)
                     or not parsed.hostname or not any(parsed.hostname.endswith(suffix) for suffix in
                         ('.blob.core.windows.net', '.githubusercontent.com', '.actions.githubusercontent.com'))):
-                raise ValueError('Unsupported artifact storage host')
+                raise ValueError(f'Unsupported {kind} storage host')
             body = bytearray()
             async with client.stream('GET', destination) as download:
                 download.raise_for_status()
                 async for chunk in download.aiter_bytes():
                     body.extend(chunk)
-                    if len(body) > MAX_ARCHIVE_BYTES:
-                        raise ValueError('Artifact download exceeds bounds')
+                    if len(body) > max_bytes:
+                        raise ValueError(f'{kind.capitalize()} download exceeds bounds')
             return bytes(body)
 
     async def get_source_tree(self, owner: str, repo: str, revision: str) -> Dict[str, Any]:

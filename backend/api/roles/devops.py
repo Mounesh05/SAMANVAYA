@@ -5,12 +5,17 @@ import re
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 
 from core.authorization import get_readable_project_ids
 from core.database import col
 from core.dependencies import get_current_user, require_permission, require_roles
 from core.permissions import Permission
 from domain.services.ai_evidence_service import _repository
+from domain.services.ai_run_access import permissions
+from domain.services.qa_failure_cache import analyze_or_reuse_qa_failure, can_analyze_qa_failure, read_qa_failure_analysis
+from domain.services.qa_service import QAService
+from integrations.github.qa_failure_details import FAILED_CONCLUSIONS, get_qa_failure_details
 from repositories.pr_repository import PRRepository
 
 
@@ -40,9 +45,11 @@ def _reported_time(window):
     return {"$gte": window["start"], "$lt": window["end"], "$regex": timestamp, "$not": {"$type": "array"}}
 
 
-async def _source_scope(user):
+async def _source_scope(user, project_id=None):
     organization = user.get("org_id")
     projects = await get_readable_project_ids(user) if user.get("organization_id", organization) == organization else []
+    if project_id is not None:
+        projects = [project_id] if project_id in projects else []
     pairs = []
     for project in projects:
         try:
@@ -61,13 +68,15 @@ async def _source_scope(user):
 def _attempts(scope, window):
     run = "$payload.workflow_run"
     identity = {"$type": "number", "$gt": 0, "$not": {"$type": "array"}}
-    match = {**scope, "event_type": "workflow_run", "payload.workflow_run.id": identity,
-             "payload.workflow_run.run_attempt": identity, "payload.workflow_run.updated_at": _reported_time(window)}
+    match = {"event_type": "workflow_run", "payload.workflow_run.id": identity,
+             "payload.workflow_run.run_attempt": identity, **scope}
+    if window is not None:
+        match["payload.workflow_run.updated_at"] = _reported_time(window)
     # Prefer a completed observation on provider timestamp ties. Delivery order
     # can differ from GitHub's lifecycle order.
     return [
         {"$match": match},
-        {"$project": {"_id": 0, "repository": {"$toLower": "$payload.repository.full_name"},
+        {"$project": {"_id": 0, "project_id": 1, "repository": {"$toLower": "$payload.repository.full_name"},
                       "id": run + ".id", "attempt": run + ".run_attempt", "name": run + ".name",
                       "branch": run + ".head_branch", "sha": run + ".head_sha",
                       "status": run + ".status", "conclusion": run + ".conclusion", "updated_at": run + ".updated_at",
@@ -170,6 +179,84 @@ async def pipelines(user: dict = Depends(require_permission(Permission.VIEW_PIPE
         stages.append({"$match": {"updated_at": {"$regex": "^" + re.escape(day) + "T"}}})
     rows, pagination = await _page(stages, page, {"updated_at": -1, "repository": 1, "id": -1, "attempt": -1})
     return {"pipelines": rows, **pagination, "window": window, "linked_projects": len(scope.get("$or", [])), "insufficient_data": not pagination["total"]}
+
+
+class WorkflowAttemptQuery(BaseModel):
+    project_id: str = Field(min_length=1, max_length=100)
+    repository: str = Field(pattern=r"^[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+$", max_length=205)
+    run_id: int = Field(gt=0, le=9223372036854775807)
+    attempt: int = Field(gt=0, le=9223372036854775807)
+    sha: str = Field(pattern=r"^[a-fA-F0-9]{40}$")
+
+
+async def _workflow_attempt_data(target: WorkflowAttemptQuery, user: dict):
+    organization_id = QAService._org_id(user)
+    scalar = {'$not': {'$type': 'array'}}
+    repository = {'$regex': re.compile('^' + re.escape(target.repository) + '$', re.I), **scalar}
+    sha = {'$regex': re.compile('^' + re.escape(target.sha) + '$', re.I), **scalar}
+    workflow = None
+    if Permission.VIEW_PIPELINES in permissions(user):
+        scope, _ = await _source_scope(user, target.project_id)
+        stages = _attempts({**scope, 'payload.repository.full_name': repository,
+                            'payload.workflow_run.id': {'$eq': target.run_id, **scalar},
+                            'payload.workflow_run.run_attempt': {'$eq': target.attempt, **scalar},
+                            'payload.workflow_run.head_sha': sha}, window=None)
+        rows = await col('webhook_events').aggregate([*stages, {'$limit': 1}]).to_list(1)
+        workflow = rows[0] if rows else None
+
+    suites = None
+    reports = []
+    try:
+        await QAService().accessible_project(user, target.project_id)
+    except HTTPException as error:
+        if error.status_code not in (403, 404):
+            raise
+    else:
+        query = {**PRRepository._project_scope([target.project_id], organization_id), 'source': 'github_actions',
+                 'repository': repository, 'workflow_run_id': {'$in': [str(target.run_id), target.run_id], **scalar},
+                 'run_attempt': {'$eq': target.attempt, **scalar}, 'commit_sha': sha}
+        fields = ('id', 'test_suite', 'status', 'tests_passed', 'tests_failed', 'tests_skipped')
+        reports = await col('test_runs').find(query, {'_id': 0, 'failed_test_names': 1, **dict.fromkeys(fields, 1)}).sort(
+            [('received_at', -1), ('id', 1)],
+        ).limit(51).to_list(51)
+        suites = [{key: row[key] for key in fields if key in row} for row in reports[:50]]
+
+    if workflow is None and not reports:
+        raise HTTPException(404, 'Workflow attempt not found in this project')
+
+    failure = bool(workflow and workflow.get('conclusion') in FAILED_CONCLUSIONS) or any(
+        row.get('status') in {'failed', 'error'} for row in reports
+    )
+    failed_tests = list(dict.fromkeys(name for row in reports for name in (row.get('failed_test_names') or [])
+                                     if isinstance(name, str)))[:5]
+    run = {'project_id': target.project_id, 'repository': target.repository, 'commit_sha': target.sha,
+           'workflow_run_id': str(target.run_id), 'run_attempt': target.attempt, 'failed_test_names': failed_tests}
+    return {'workflow': workflow, 'test_suites': suites, 'suites_limited': len(reports) > 50}, run if failure else None
+
+
+@router.get('/reporting/workflow-attempt')
+async def workflow_attempt_details(target: Annotated[WorkflowAttemptQuery, Query()], user: dict = Depends(get_current_user)):
+    details, run = await _workflow_attempt_data(target, user)
+    can_analyze = bool(run and can_analyze_qa_failure(user))
+    failure = None
+    if run:
+        if can_analyze:
+            failure = await read_qa_failure_analysis(run, QAService._org_id(user))
+        if failure is None:
+            failure = await get_qa_failure_details(run)
+        failure = {**failure, 'reported_tests': run['failed_test_names']}
+    return {**details, 'failure': failure, 'can_analyze': can_analyze}
+
+
+@router.post('/reporting/workflow-attempt/analyze')
+async def analyze_workflow_attempt(target: Annotated[WorkflowAttemptQuery, Query()],
+                                   user: dict = Depends(require_permission(Permission.ANALYZE_CICD_LOGS))):
+    if not can_analyze_qa_failure(user):
+        raise HTTPException(403, 'Insufficient permissions for technical AI analysis')
+    _, run = await _workflow_attempt_data(target, user)
+    if run is None:
+        raise HTTPException(404, 'No failure recorded for this workflow attempt')
+    return await analyze_or_reuse_qa_failure(run, QAService._org_id(user))
 
 
 @router.get("/reporting/deployments")

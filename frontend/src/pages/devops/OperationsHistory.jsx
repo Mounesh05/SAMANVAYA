@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { rolesApi } from '../../api/roles.api';
 import { useSessionScope } from '../../store/useSessionScope';
+import { WorkflowAttemptButton } from '../../components/ci/WorkflowAttemptButton';
 import { Card } from '../../components/common/Card';
 import { Table } from '../../components/common/Table';
 import { Button } from '../../components/common/Button';
@@ -15,9 +16,9 @@ const number = (value) => Number.isSafeInteger(value) && value > 0;
 const safeRepository = (repo) => typeof repo === 'string' && /^[\w.-]+\/[\w.-]+$/.test(repo)
   && repo.split('/').every((segment) => !['.', '..'].includes(segment));
 
-export function AttemptLink({ run }) {
+export function AttemptLink({ run, label }) {
   const name = run.name || 'Workflow';
-  const title = `${name} #${run.id} · attempt ${run.attempt}`;
+  const title = label || `${name} #${run.id} · attempt ${run.attempt}`;
   return safeRepository(run.repository) && number(run.id) && number(run.attempt)
     ? <a href={`https://github.com/${run.repository}/actions/runs/${run.id}/attempts/${run.attempt}`} target="_blank" rel="noreferrer">{title}</a>
     : title;
@@ -78,7 +79,10 @@ export function OperationsHistory({ kind }) {
     { key: 'status', header: 'Status', render: (row) => <Result state={row.conclusion || row.status} /> },
     { key: 'updated_at', header: 'Updated (UTC)', render: (row) => utcTimestamp(row.updated_at) },
   ];
-  if (!workflows) columns.splice(3, 0, { key: 'deployed_by', header: 'Requested by' });
+  if (workflows) columns.push({ key: 'details', header: 'Details', render: (row) => row.project_id
+    ? <WorkflowAttemptButton projectId={row.project_id} repository={row.repository} runId={row.id}
+      attempt={row.attempt} sha={row.sha} /> : null });
+  else columns.splice(3, 0, { key: 'deployed_by', header: 'Requested by' });
   const go = (next) => {
     const query = new URLSearchParams(search);
     query.set('page', String(next));

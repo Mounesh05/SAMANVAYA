@@ -30,4 +30,5 @@ export const qaApi = {
     apiClient.delete(`/qa/projects/${projectId}/ci-config`, { params: { branch } }),
   getTestRuns: (projectId, filters = {}) =>
     apiClient.get('/qa/test-runs', { params: { project_id: projectId, ...filters } }),
+  syncTestResults: (projectId) => apiClient.post(`/qa/projects/${encodeURIComponent(projectId)}/sync-test-results`),
 };

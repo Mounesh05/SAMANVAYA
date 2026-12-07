@@ -7,6 +7,7 @@ import { useAuthStore } from '../store/useAuthStore';
 import { AlgorithmIntelligencePage } from '../pages/algorithm-intelligence/AlgorithmIntelligencePage';
 import { algorithmsApi } from '../api/algorithms.api';
 import { projectsApi } from '../api/projects.api';
+import { codeQualityApi } from '../api/codeQuality.api';
 
 vi.mock('../api/projects.api', () => ({ projectsApi: { list: vi.fn() } }));
 vi.mock('../api/algorithms.api', () => ({ algorithmsApi: {
@@ -46,6 +47,17 @@ it('opens a clean analyses workspace without loading advanced experiment or revi
   expect(screen.queryByLabelText('Benchmark mode')).not.toBeInTheDocument();
   expect(algorithmsApi.getContracts).not.toHaveBeenCalled();
   expect(algorithmsApi.getAvailability).not.toHaveBeenCalled();
+});
+it('links a new function-discovery run to its project-scoped report', async () => {
+  useAuthStore.setState(({ user }) => ({ user: { ...user, permissions: [...user.permissions, 'TRIGGER_CODE_ANALYSIS'] } }));
+  const startAnalysis = vi.spyOn(codeQualityApi, 'startAnalysis').mockResolvedValue({ run_id: 'RUN-new' });
+  mount();
+  await choose('Analyses');
+  fireEvent.click(screen.getByRole('button', { name: 'Start function discovery' }));
+
+  expect(await screen.findByRole('link', { name: 'Open discovery report' }))
+    .toHaveAttribute('href', '/algorithm-intelligence/discovery/RUN-new?project=p1');
+  expect(startAnalysis).toHaveBeenCalledWith(expect.objectContaining({ repository_id: 'p1', analysis_level: 'purpose_discovery' }));
 });
 it('starts experiments with one blank generic function and a selected project', async () => {
   mount(); await choose('Experiments');

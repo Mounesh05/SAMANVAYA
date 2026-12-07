@@ -277,6 +277,21 @@ it('defaults to whole-repository analysis with branch selector and supports sele
   })));
 });
 
+it('opens the report returned by a newly submitted quality analysis', async () => {
+  codeQualityApi.startAnalysis.mockResolvedValue({ run_id: 'RUN-new' });
+  codeQualityApi.getRun.mockResolvedValue({ run_id: 'RUN-new', repository_id: 'PRJ-1', status: 'pending' });
+  showHistoryPage();
+
+  await screen.findByRole('option', { name: 'Service Repo' });
+  fireEvent.click(screen.getByRole('button', { name: 'Start analysis' }));
+  fireEvent.change(screen.getByLabelText(/Analysis project/), { target: { value: 'PRJ-1' } });
+  await screen.findByText(/acme\/service/);
+  fireEvent.click(screen.getByRole('button', { name: 'Run analysis' }));
+
+  expect(await screen.findByRole('heading', { name: /Analysis Run: RUN-new/ })).toBeVisible();
+  expect(codeQualityApi.getRun).toHaveBeenCalledWith('RUN-new');
+});
+
 it('shows PR comparison scope for active/failed runs, legacy scopes, measurement gaps, and PR fetch errors', async () => {
   codeQualityApi.getHistory.mockResolvedValue({
     repository_id: 'PRJ-1',

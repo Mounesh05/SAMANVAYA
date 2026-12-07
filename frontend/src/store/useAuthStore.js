@@ -16,11 +16,12 @@ export const useAuthStore = create((set) => ({
   token: null,
   user: initialUser,
   isAuthenticated: !!initialUser,
+  signedOutExplicitly: false,
 
   // The first argument is ignored (kept so existing callers keep working).
   setAuth: (_token, user) => {
     localStorage.setItem('samanvaya_user', JSON.stringify(user));
-    set({ token: null, user, isAuthenticated: true });
+    set({ token: null, user, isAuthenticated: true, signedOutExplicitly: false });
   },
 
   setUser: (user) => {
@@ -28,9 +29,14 @@ export const useAuthStore = create((set) => ({
     set({ user });
   },
 
-  logout: () => {
+  logout: ({ explicit = false } = {}) => {
     localStorage.removeItem('samanvaya_token');
     localStorage.removeItem('samanvaya_user');
-    set({ token: null, user: null, isAuthenticated: false });
+    set((state) => ({
+      token: null,
+      user: null,
+      isAuthenticated: false,
+      signedOutExplicitly: explicit || state.signedOutExplicitly,
+    }));
   },
 }));

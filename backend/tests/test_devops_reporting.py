@@ -1,4 +1,6 @@
 ﻿"""DevOps metrics reconcile with scoped, deduplicated provider records."""
+from unittest.mock import AsyncMock
+
 import pytest
 
 from api.roles import devops
@@ -100,6 +102,70 @@ async def test_over_a_hundred_events_are_counted_and_detail_is_paginated(db):
     assert (await devops.devops_dashboard(OPS))["summary"]["workflow_attempts"] == 125
     data = await devops.pipelines(OPS, page=3)
     assert len(data["pipelines"]) == 25 and data["total"] == 125
+
+
+async def test_attempt_details_join_exact_workflow_and_test_results(db, monkeypatch):
+    from fastapi import FastAPI
+    from httpx import ASGITransport, AsyncClient
+    from core.dependencies import get_current_user
+
+    sha = 'a' * 40
+    event = workflow(19, 2, 'completed', 'failure', at='2026-10-01T12:00:00Z')
+    event['payload']['workflow_run']['head_sha'] = sha
+    rerun = workflow(19, 3, 'completed', 'success')
+    rerun['payload']['workflow_run']['head_sha'] = sha
+    await db.webhook_events.insert_many([event, rerun])
+    suite = {'project_id': 'P', 'source': 'github_actions', 'repository': 'Acme/Shop', 'workflow_run_id': '19',
+             'run_attempt': 2, 'commit_sha': sha, 'status': 'passed', 'test_suite': 'python',
+             'tests_passed': 7, 'tests_failed': 0, 'tests_skipped': 0}
+    await db.test_runs.insert_many([
+        {**suite, 'id': 'wanted'}, {**suite, 'id': 'wrong-attempt', 'run_attempt': 3},
+        {**suite, 'id': 'wrong-commit', 'commit_sha': 'b' * 40},
+        {**suite, 'id': 'wrong-org', 'org_id': 'foreign'}, {**suite, 'id': 'wrong-project', 'project_id': 'F'},
+    ])
+    fetch = AsyncMock(return_value={'status': 'available', 'jobs': [{'name': 'Build', 'failed_steps': ['Build image']}]})
+    submit = AsyncMock(return_value={'status': 'explained'})
+    monkeypatch.setattr(devops, 'get_qa_failure_details', fetch)
+    monkeypatch.setattr(devops, 'analyze_or_reuse_qa_failure', submit)
+    app = FastAPI()
+    app.include_router(devops.router)
+    app.dependency_overrides[get_current_user] = lambda: OPS
+    params = {'project_id': 'P', 'repository': 'acme/shop', 'run_id': 19, 'attempt': 2, 'sha': sha}
+    path = '/reporting/workflow-attempt'
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url='http://local') as client:
+        response = await client.get(path, params=params)
+        assert response.status_code == 200, response.text
+        result = response.json()
+        assert result['workflow']['conclusion'] == 'failure'
+        assert result['test_suites'] == [{'id': 'wanted', 'test_suite': 'python', 'status': 'passed',
+                                         'tests_passed': 7, 'tests_failed': 0, 'tests_skipped': 0}]
+        assert result['failure']['jobs'][0]['failed_steps'] == ['Build image']
+        assert result['can_analyze']
+        assert (await client.post(path + '/analyze', params=params)).json() == {'status': 'explained'}
+        assert (await client.get(path, params={**params, 'project_id': 'F'})).status_code == 404
+        assert (await client.get(path, params={**params, 'attempt': 3})).json()['failure'] is None
+
+    fetch.assert_awaited_once()
+    submit.assert_awaited_once_with({'project_id': 'P', 'repository': 'acme/shop', 'commit_sha': sha,
+                                   'workflow_run_id': '19', 'run_attempt': 2, 'failed_test_names': []}, 'O')
+
+
+async def test_attempt_details_respect_individual_source_permissions(db):
+    sha = 'a' * 40
+    event = workflow(19, 2, 'completed', 'success')
+    event['payload']['workflow_run']['head_sha'] = sha
+    await db.webhook_events.insert_one(event)
+    await db.test_runs.insert_one({'project_id': 'P', 'source': 'github_actions', 'repository': 'acme/shop',
+                                  'workflow_run_id': '19', 'run_attempt': 2, 'commit_sha': sha,
+                                  'id': 'suite', 'test_suite': 'python', 'status': 'passed'})
+    target = devops.WorkflowAttemptQuery(project_id='P', repository='acme/shop', run_id=19, attempt=2, sha=sha)
+
+    details = await devops.workflow_attempt_details(target, {**OPS, 'role': 'PM'})
+
+    assert details['workflow'] is None
+    assert details['test_suites'] == [{'id': 'suite', 'test_suite': 'python', 'status': 'passed'}]
+    assert details['failure'] is None and not details['can_analyze']
 
 
 async def test_event_history_and_reporting_routes_preserve_their_contracts(db):

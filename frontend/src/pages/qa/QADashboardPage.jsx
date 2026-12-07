@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { qaApi } from '../../api/qa.api';
 import { useAuthStore } from '../../store/useAuthStore';
 import { hasPermission, PERMISSIONS } from '../../auth/permissions';
@@ -46,10 +46,11 @@ export function ciConfigKey(config, index) {
 
 export function QADashboardPage() {
   const { user } = useAuthStore();
+  const { state } = useLocation();
   // Enable/disable CI is MANAGE_TEST_AUTOMATION (QA, PM, Lead; not the CEO since CR-007), as on the backend.
   const canManageCi = hasPermission(user, PERMISSIONS.MANAGE_TEST_AUTOMATION);
   const canManageTests = hasPermission(user, PERMISSIONS.MANAGE_TEST_CASES);
-  const [selectedProjectId, setSelectedProjectId] = useState('');
+  const [selectedProjectId, setSelectedProjectId] = useState(() => state?.projectId || '');
   const [isProvisioningModalOpen, setIsProvisioningModalOpen] = useState(false);
   const [testRunsFilter, setTestRunsFilter] = useState('github_actions'); // 'github_actions' | 'all'
 
@@ -60,7 +61,7 @@ export function QADashboardPage() {
     queryFn: qaApi.getProjects,
   });
   const projects = projectsQuery.data || EMPTY_LIST;
-  const projectId = selectedProjectId || projects[0]?.id || '';
+  const projectId = projects.find(project => project.id === selectedProjectId)?.id || projects[0]?.id || '';
 
   const dashboardQuery = useQuery({
     queryKey: ['qa-dashboard', projectId],
@@ -80,7 +81,14 @@ export function QADashboardPage() {
       source: testRunsFilter === 'all' ? undefined : testRunsFilter,
     }),
     enabled: Boolean(projectId),
+    refetchInterval: 30000,
   });
+
+  const syncMutation = useMutation({
+    mutationFn: qaApi.syncTestResults,
+    onSuccess: (_, syncedProjectId) => queryClient.invalidateQueries({ queryKey: ['qa-test-runs', syncedProjectId] }),
+  });
+  const syncResult = syncMutation.variables === projectId ? syncMutation.data : null;
 
   const provisionMutation = useMutation({
     mutationFn: ({ projectId, repository, branch }) =>
@@ -186,6 +194,8 @@ export function QADashboardPage() {
                       </button>
                     ))}
                   </div>
+                  {canManageCi && <Button variant="secondary" size="sm" isLoading={syncMutation.isPending}
+                    onClick={() => syncMutation.mutate(projectId)}>Sync project CI</Button>}
                   <Button
                     variant="secondary"
                     size="sm"
@@ -198,6 +208,10 @@ export function QADashboardPage() {
                 </div>
               }
             >
+              {syncResult && <p role="status">Imported {syncResult.imported} new test reports.
+                {syncResult.skipped > 0 && ` ${syncResult.skipped} workflow attempts could not be imported.`}
+                {syncResult.timed_out && ' Sync reached its time limit.'}</p>}
+              {syncMutation.variables === projectId && syncMutation.error && <p role="alert">{syncMutation.error.message}</p>}
               {testRunsQuery.error ? (
                 <ErrorState title="Couldn't load test runs" message={testRunsQuery.error.message} onRetry={testRunsQuery.refetch} minHeight="0" />
               ) : (

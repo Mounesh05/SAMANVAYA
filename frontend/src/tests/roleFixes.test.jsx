@@ -9,6 +9,7 @@ import { AppShell } from '../components/layout/AppShell';
 import { NotificationDrawer } from '../components/layout/NotificationDrawer';
 import { GlobalSearchModal } from '../components/layout/GlobalSearchModal';
 import { AutomatedTestRunsTable } from '../components/qa/AutomatedTestRunsTable';
+import { WorkflowAttemptPage } from '../components/ci/WorkflowAttemptDetails';
 import { RoleGuard } from '../auth/RoleGuard';
 import { ProfilePage } from '../pages/profile/ProfilePage';
 import { ProjectsPage } from '../pages/projects/ProjectsPage';
@@ -23,6 +24,7 @@ import { teamsApi } from '../api/teams.api';
 import { employeesApi } from '../api/employees.api';
 import { approvalsApi } from '../api/approvals.api';
 import { auditApi } from '../api/audit.api';
+import { rolesApi } from '../api/roles.api';
 import { useAuthStore } from '../store/useAuthStore';
 import { permissionsFor } from './utils/roleUser';
 
@@ -34,6 +36,10 @@ const show = (ui, path = '/') => render(
     <ToastProvider><MemoryRouter initialEntries={[path]}>{ui}</MemoryRouter></ToastProvider>
   </QueryClientProvider>,
 );
+const showQaRuns = runs => show(<Routes>
+  <Route path="/qa/dashboard" element={<AutomatedTestRunsTable runs={runs} />} />
+  <Route path="/workflow-attempt" element={<WorkflowAttemptPage />} />
+</Routes>, '/qa/dashboard');
 
 beforeEach(() => {
   vi.restoreAllMocks();
@@ -159,5 +165,89 @@ describe('role walkthrough fixes', () => {
     expect(screen.getByRole('link', { name: /QA #47659336651/ })).toHaveAttribute('href', 'https://github.com/acme/shop/actions/runs/47659336651/attempts/2');
     expect(screen.getByText('python')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'aaaaaaaaaaaa' })).toBeInTheDocument();
+  });
+
+  it('loads failure evidence only when an eligible GitHub Actions row is expanded', async () => {
+    signIn('QA');
+    const details = { workflow: { conclusion: 'failure' }, test_suites: [{ id: 'failed', test_suite: 'python', status: 'failed' }],
+      can_analyze: true, failure: { status: 'available', reported_tests: ['test_save'], jobs: [{
+        name: 'QA', conclusion: 'failure', failed_steps: ['Run tests'],
+      }] },
+    };
+    const saved = { status: 'explained', saved_at: '2026-12-07T12:30:00Z',
+      explanation: 'The cache uses an old schema.', recommendation: 'Invalidate the old cache.',
+      evidence: [{ job: 'QA', line: 'Cache migration found schema 3 but requires schema 4.' }],
+    };
+    const lookup = vi.spyOn(rolesApi, 'getWorkflowAttempt').mockResolvedValue(details);
+    const analyze = vi.spyOn(rolesApi, 'analyzeWorkflowAttempt').mockResolvedValue(saved);
+    const run = { project_id: 'P', source: 'github_actions', workflow_run_id: '731', run_attempt: 1,
+      repository: 'Acme/Shop', commit_sha: 'a'.repeat(40), id: 'failed', status: 'failed' };
+    const params = { project_id: 'P', run_id: 731, attempt: 1, repository: 'acme/shop', sha: 'a'.repeat(40) };
+    const rows = [run];
+    const firstView = showQaRuns(rows);
+    expect(lookup).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'View details' }));
+    expect(await screen.findByRole('heading', { name: /Workflow #731.*attempt 1/ })).toBeVisible();
+    expect(await screen.findByText('Failed steps: Run tests')).toBeVisible();
+    expect(screen.getByText('test_save')).toBeVisible();
+    expect(screen.getByRole('row', { name: /python failed/i })).toBeVisible();
+    expect(lookup).toHaveBeenCalledExactlyOnceWith(params);
+    expect(analyze).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Analyze failure with AI' }));
+    expect(await screen.findByText('The cache uses an old schema.')).toBeVisible();
+    expect(screen.getByText('Invalidate the old cache.')).toBeVisible();
+    expect(screen.getByRole('list', { name: 'Log excerpts cited by AI' })).toHaveTextContent('Cache migration found schema 3');
+    expect(analyze).toHaveBeenCalledExactlyOnceWith(params);
+
+    firstView.unmount();
+    lookup.mockResolvedValue({ ...details, failure: { ...details.failure, analysis: saved } });
+    showQaRuns(rows);
+    await userEvent.click(screen.getByRole('button', { name: 'View details' }));
+    expect(await screen.findByText('Invalidate the old cache.')).toBeVisible();
+    expect(screen.queryByText('Saved analysis')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Analyze failure with AI' })).not.toBeInTheDocument();
+    expect(analyze).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets QA retry an older saved result that did not explain the failure', async () => {
+    signIn('QA');
+    vi.spyOn(rolesApi, 'getWorkflowAttempt').mockResolvedValue({ workflow: null, test_suites: [], can_analyze: true,
+      failure: { jobs: [], analysis: { status: 'insufficient_evidence', saved_at: '2026-12-07T12:30:00Z' } },
+    });
+    const analyze = vi.spyOn(rolesApi, 'analyzeWorkflowAttempt').mockResolvedValue({ status: 'explained',
+      saved_at: '2026-12-07T12:35:00Z', explanation: 'The test tool was missing.',
+      recommendation: 'Install the test dependency.', evidence: [],
+    });
+    showQaRuns([{ id: 'failed', project_id: 'P', source: 'github_actions',
+      workflow_run_id: '731', run_attempt: 1, repository: 'acme/shop', commit_sha: 'a'.repeat(40), status: 'failed' }]);
+
+    await userEvent.click(screen.getByRole('button', { name: 'View details' }));
+    const retry = await screen.findByRole('button', { name: 'Retry AI analysis' });
+    expect(screen.queryByText('Saved analysis')).not.toBeInTheDocument();
+    expect(analyze).not.toHaveBeenCalled();
+    await userEvent.click(retry);
+    expect(await screen.findByText('The test tool was missing.')).toBeVisible();
+    expect(screen.getByText('Install the test dependency.')).toBeVisible();
+    expect(analyze).toHaveBeenCalledExactlyOnceWith({ project_id: 'P', repository: 'acme/shop', run_id: 731, attempt: 1, sha: 'a'.repeat(40) });
+  });
+
+  it('offers a suggested fix when a saved diagnosis has none', async () => {
+    signIn('QA');
+    const saved = { status: 'explained', explanation: 'Pytest is missing.', saved_at: '2026-12-07T12:30:00Z', evidence: [] };
+    vi.spyOn(rolesApi, 'getWorkflowAttempt').mockResolvedValue({ test_suites: [], can_analyze: true, failure: { analysis: saved } });
+    const analyze = vi.spyOn(rolesApi, 'analyzeWorkflowAttempt').mockResolvedValue({ ...saved, recommendation: 'Install pytest.' });
+    showQaRuns([{ id: 'failed', project_id: 'P', source: 'github_actions', workflow_run_id: '731',
+      run_attempt: 1, repository: 'acme/shop', commit_sha: 'a'.repeat(40), status: 'failed' }]);
+
+    await userEvent.click(screen.getByRole('button', { name: 'View details' }));
+    const button = await screen.findByRole('button', { name: 'Generate suggested fix' });
+    expect(analyze).not.toHaveBeenCalled();
+    await userEvent.click(button);
+    expect(await screen.findByText('Install pytest.')).toBeVisible();
+    expect(screen.getByText('Pytest is missing.')).toBeVisible();
+    expect(screen.getByText('AI advisory')).toBeVisible();
+    expect(screen.getByText('Possible cause', { exact: true })).toBeVisible();
+    expect(screen.getByText('Suggested fix', { exact: true })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Generate suggested fix' })).not.toBeInTheDocument();
   });
 });

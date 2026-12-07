@@ -96,7 +96,7 @@ async def verify_trusted_run(client, owner, name, repository_id, target_sha, run
 
 
 async def artifact_inventory(client, owner, name, repository_id, target_sha, run, *, first_attempt_names=(),
-                             listing=None, maximum=20):
+                             attempt_window_names=(), listing=None, maximum=20):
     """Normalize GitHub-reported artifacts scoped to the current attempt window."""
     run_id, attempt = run["id"], run["run_attempt"]
     started, updated = _time(run.get("run_started_at")), _time(run.get("updated_at"))
@@ -112,7 +112,9 @@ async def artifact_inventory(client, owner, name, repository_id, target_sha, run
     for item in artifacts:
         item_name = item.get("name")
         if not isinstance(item_name, str) or not (item_name.endswith(f"-{run_id}-{attempt}")
-                or attempt == 1 and item_name in first_attempt_names):
+                or attempt == 1 and item_name in first_attempt_names or item_name in attempt_window_names):
+            continue
+        if item_name in attempt_window_names and not started <= _time(item.get('created_at')) <= updated:
             continue
         metadata = item.get("workflow_run") or {}
         digest = item.get("digest")
@@ -125,7 +127,7 @@ async def artifact_inventory(client, owner, name, repository_id, target_sha, run
                 or not isinstance(digest, str) or not digest.startswith("sha256:") or not _DIGEST.fullmatch(digest[7:])
                 or not started <= _time(item.get("created_at")) <= updated):
             raise ValueError("Workflow artifact identity, attempt or digest is invalid")
-        if first_attempt_names and item_name in names:
+        if (first_attempt_names or attempt_window_names) and item_name in names:
             raise ValueError("Ambiguous workflow artifact name")
         seen.add(item["id"])
         names.add(item_name)

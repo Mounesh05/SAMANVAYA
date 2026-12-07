@@ -1,4 +1,5 @@
 import React from 'react';
+import { WorkflowAttemptButton } from '../ci/WorkflowAttemptButton';
 import { Table } from '../common/Table';
 import { StatusBadge } from '../common/StatusBadge';
 import { AttemptLink, CommitLink, utcTimestamp } from '../../pages/devops/OperationsHistory';
@@ -13,11 +14,16 @@ export function AutomatedTestRunsTable({ runs = [], isLoading = false }) {
         : r.workflow_run_id || r.id),
     },
     { key: 'test_suite', header: 'Suite', render: (r) => r.test_suite || '—' },
+    { key: 'report_source', header: 'Report source', render: (r) => r.ingestion_provenance === 'project_workflow_artifact'
+      ? 'Project CI artifact' : r.workflow_name === 'Samanvaya QA' ? 'Samanvaya QA · supplemental' : null },
     { key: 'status', header: 'Status', render: (r) => <StatusBadge status={String(r.status || '').toLowerCase()} /> },
     { key: 'repository', header: 'Repository', render: (r) => r.repository || '—' },
     { key: 'branch', header: 'Branch', render: (r) => r.branch || '—' },
     { key: 'commit_sha', header: 'Commit', render: (r) => <CommitLink repository={r.repository} sha={r.commit_sha} /> },
     { key: 'received_at', header: 'Received (UTC)', render: (r) => utcTimestamp(r.received_at || r.created_at) },
+    { key: 'details', header: 'Details', render: (r) => r.source === 'github_actions' && r.project_id
+      ? <WorkflowAttemptButton projectId={r.project_id} repository={r.repository} runId={r.workflow_run_id}
+        attempt={r.run_attempt} sha={r.commit_sha} /> : null },
   ];
 
   if (isLoading) {

@@ -29,6 +29,7 @@ from repositories.user_repository import UserRepository
 from domain.services.github_sync_service import GitHubSyncService
 from domain.services.ai_evidence_service import _repository
 from domain.services.task_progress_service import apply_task_progress, apply_verification, start_tasks_from_push
+from domain.services.qa_project_ci import import_completed_workflow
 from domain.services.production_evidence import scoped_production_status
 from domain.services.enhanced_notification_service import EnhancedNotificationService as NotificationService
 from domain.services.traceability_service import TraceabilityService
@@ -739,6 +740,15 @@ class WebhookEventProcessor:
         risks_detected = []
         
         triggers = ["ci_tracking"]
+        try:
+            if await import_completed_workflow(event):
+                triggers.append('qa_test_results_imported')
+        except (httpx.HTTPError, TimeoutError, PyMongoError):
+            if event.retry_count < 3:
+                raise
+            logger.warning('QA test report import exhausted retries for webhook %s', event.id)
+        except (HTTPException, ValueError, KeyError):
+            logger.warning('QA test report import could not verify evidence for webhook %s', event.id)
         if conclusion == "failure":
             risks_detected.append(f"ci-failure-{uuid.uuid4().hex[:8]}")
         if conclusion in ("success", "failure") and event.project_id and (

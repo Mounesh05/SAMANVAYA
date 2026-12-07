@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import json
 from datetime import datetime, timezone
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field, model_validator
@@ -43,6 +44,9 @@ class TestRunSubmission(BaseModel):
     tests_skipped: int = Field(default=0, ge=0)
     duration_seconds: float | None = Field(default=None, ge=0)
     status: str = Field(..., pattern="^(passed|failed|error|cancelled|skipped)$")
+    failed_test_names: list[Annotated[str, Field(pattern=r'^[A-Za-z_][A-Za-z0-9_.-]{0,119}$')]] = Field(
+        default_factory=list, max_length=5,
+    )
     created_at: datetime | None = None
     
     # GitHub Actions metadata
@@ -59,6 +63,8 @@ class TestRunSubmission(BaseModel):
         if self.status == "passed" and self.tests_failed:
             # v4 CI-11: a report cannot claim success while counting failures.
             raise ValueError("passed status cannot report failed tests")
+        if self.failed_test_names and not self.tests_failed:
+            raise ValueError('Failed test names require a failed test count')
         return self
 
 
@@ -123,7 +129,8 @@ async def submit_test_run(
         )
 
     now = datetime.now(timezone.utc)
-    document = submission.model_dump(mode="json")
+    empty_fields = set() if submission.failed_test_names else {'failed_test_names'}
+    document = submission.model_dump(mode="json", exclude=empty_fields)
     document["id"] = _record_id(submission)
     document["created_at"] = (
         submission.created_at.isoformat() if submission.created_at else now.isoformat()
@@ -140,7 +147,7 @@ async def submit_test_run(
                                submission.workflow_run_id, submission.run_attempt, submission.test_suite,
                                submission.commit_sha if not submission.workflow_run_id else None])
         document["id"] = hashlib.sha256(identity.encode()).hexdigest()
-        record = submission.model_dump(mode="json", exclude={"created_at"})
+        record = submission.model_dump(mode="json", exclude={"created_at", *empty_fields})
         record["repository"] = submission.repository.casefold()
         digest = hashlib.sha256(json.dumps(record, sort_keys=True).encode()).hexdigest()
         try:
@@ -180,6 +187,56 @@ async def list_test_runs(
     if branch:
         query["branch"] = branch
     runs = await (
-        col("test_runs").find(query, {"_id": 0}).sort("received_at", -1).limit(limit).to_list(length=limit)
+        col("test_runs").find(query, {"_id": 0, "failed_test_names": 0}).sort("received_at", -1).limit(limit).to_list(length=limit)
     )
     return {"project_id": project_id, "runs": runs, "count": len(runs)}
+
+
+@router.post('/projects/{project_id}/sync-test-results')
+async def sync_test_results(project_id: str, user: dict = Depends(require_permission(Permission.MANAGE_TEST_AUTOMATION))):
+    from domain.services.qa_project_ci import sync_project_test_results
+
+    return await sync_project_test_results(project_id, user)
+
+
+async def _failed_github_run(record_id: str, project_id: str, user: dict) -> tuple[dict, str]:
+    from domain.services.qa_service import QAService
+
+    await QAService().accessible_project(user, project_id)
+    run = await col('test_runs').find_one({
+        'id': record_id, 'project_id': project_id, 'source': 'github_actions',
+        'status': {'$in': ['failed', 'error']},
+    })
+    if not run:
+        raise HTTPException(404, 'Failed GitHub Actions result not found')
+    return run, QAService._org_id(user)
+
+
+@router.get('/test-runs/{record_id}/failure-details')
+async def test_run_failure_details(
+    record_id: str,
+    project_id: str = Query(..., min_length=1),
+    user: dict = Depends(get_current_user),
+):
+    from domain.services.qa_failure_cache import can_analyze_qa_failure, read_qa_failure_analysis
+    from integrations.github.qa_failure_details import get_qa_failure_details
+
+    run, organization_id = await _failed_github_run(record_id, project_id, user)
+    details = await read_qa_failure_analysis(run, organization_id) if can_analyze_qa_failure(user) else None
+    if details is None:
+        details = await get_qa_failure_details(run)
+    return {**details, 'reported_tests': run.get('failed_test_names', [])}
+
+
+@router.post('/test-runs/{record_id}/failure-details/analyze')
+async def analyze_test_run_failure(
+    record_id: str,
+    project_id: str = Query(..., min_length=1),
+    user: dict = Depends(require_permission(Permission.ANALYZE_CICD_LOGS)),
+):
+    from domain.services.qa_failure_cache import analyze_or_reuse_qa_failure, can_analyze_qa_failure
+
+    if not can_analyze_qa_failure(user):
+        raise HTTPException(403, 'Insufficient permissions for technical AI analysis')
+    run, organization_id = await _failed_github_run(record_id, project_id, user)
+    return await analyze_or_reuse_qa_failure(run, organization_id)

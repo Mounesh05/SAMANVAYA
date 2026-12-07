@@ -18,7 +18,7 @@ import { ROLES, ROLE_LABELS } from '../../utils/constants';
 import './Shell.css';
 
 const ACRONYM_SEGMENTS = new Set(['HR', 'CEO', 'QA', 'PM']);
-const SEGMENT_LABELS = { devops: 'DevOps', github: 'GitHub', 'cicd-logs': 'CI/CD log AI', 'pull-requests': 'Pull requests', 'code-quality': 'Code quality' };
+const SEGMENT_LABELS = { devops: 'DevOps', github: 'GitHub', 'cicd-logs': 'CI/CD log AI', 'pull-requests': 'Pull requests', 'code-quality': 'Code quality', 'algorithm-intelligence': 'Algorithm Intelligence' };
 
 export function TopBar() {
   const { user } = useAuthStore();
@@ -35,6 +35,20 @@ export function TopBar() {
   const getBreadcrumbs = () => {
     const rawSegments = location.pathname.split('/').filter((x) => x);
     if (rawSegments.length === 0) return [];
+
+    const [workspace, reportKind, runId] = rawSegments;
+    if (rawSegments.length === 3 && (
+      (workspace === 'code-quality' && reportKind === 'runs') ||
+      (workspace === 'algorithm-intelligence' && ['pr', 'discovery'].includes(reportKind))
+    )) {
+      // The report kind is part of the detail route and has no page of its own.
+      const project = new URLSearchParams(location.search).get('project');
+      const workspacePath = `/${workspace}${project ? `?${new URLSearchParams({ project })}` : ''}`;
+      return [
+        { label: SEGMENT_LABELS[workspace], to: workspacePath },
+        { label: runId, to: location.pathname, isLast: true },
+      ];
+    }
 
     // Role dashboards (e.g. /hr/dashboard, /ceo/dashboard, /developer/dashboard)
     const roleKeys = Object.keys(ROLES).map((k) => k.toLowerCase());

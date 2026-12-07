@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import re
 import sys
 import urllib.parse
 import urllib.request
@@ -93,6 +94,18 @@ def main() -> int:
         # v4 CI-09: a report in which nothing passed is not a pass.
         "status": "failed" if tests_failed else ("passed" if tests_passed else "skipped"),
     }
+    if tests_failed and payload['test_suite'] != 'workflow':
+        failed_names = []
+        for case in root.iter('testcase'):
+            if case.find('failure') is None and case.find('error') is None:
+                continue
+            name = case.get('name', '').split('[', 1)[0]
+            if re.fullmatch(r'[A-Za-z_][A-Za-z0-9_.-]{0,119}', name) and name not in failed_names:
+                failed_names.append(name)
+                if len(failed_names) == 5:
+                    break
+        if failed_names:
+            payload['failed_test_names'] = failed_names
     payload.update(_github_metadata())
     request = urllib.request.Request(
         api_url + "/api/qa/test-runs",

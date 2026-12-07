@@ -1,15 +1,17 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { OperationsHistory } from './OperationsHistory';
+import { WorkflowAttemptPage } from '../../components/ci/WorkflowAttemptDetails';
 import { rolesApi } from '../../api/roles.api';
 import { IncidentsPage } from '../incidents/IncidentsPage';
 import { incidentsApi } from '../../api/incidents.api';
 import { useAuthStore } from '../../store/useAuthStore';
 import { roleUser } from '../../tests/utils/roleUser';
 
-vi.mock('../../api/roles.api', () => ({ rolesApi: { getPipelines: vi.fn(), getDeployments: vi.fn() } }));
+vi.mock('../../api/roles.api', () => ({ rolesApi: { getPipelines: vi.fn(), getDeployments: vi.fn(), getWorkflowAttempt: vi.fn() } }));
 vi.mock('../../api/incidents.api', () => ({ incidentsApi: { list: vi.fn() } }));
 vi.mock('../../api/projects.api', () => ({ projectsApi: { list: async () => [] } }));
 
@@ -18,6 +20,7 @@ function openHistory(path) {
   render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}>
     <Routes>
       <Route path="/pipelines" element={<OperationsHistory kind="pipelines" />} />
+      <Route path="/workflow-attempt" element={<WorkflowAttemptPage />} />
       <Route path="/deployments/:owner?/:repo?" element={<OperationsHistory kind="deployments" />} />
       <Route path="/incidents" element={<IncidentsPage />} />
     </Routes>
@@ -37,6 +40,30 @@ it('keeps the selected day and outcome when paging and opens the exact GitHub at
   expect(await screen.findByRole('link', { name: 'CI #19 · attempt 2' })).toHaveAttribute('href',
     'https://github.com/acme/shop/actions/runs/19/attempts/2');
   expect(rolesApi.getPipelines).toHaveBeenLastCalledWith({ day: '2026-11-22', outcome: 'failed', page: 2 });
+});
+
+it('shows a passing test suite and a later build failure in the same attempt details', async () => {
+  useAuthStore.setState({ user: roleUser('DEVOPS') });
+  const sha = 'a'.repeat(40);
+  rolesApi.getPipelines.mockResolvedValue({ pipelines: [{ id: 19, attempt: 2, project_id: 'P', repository: 'acme/shop',
+    sha, name: 'CI', status: 'completed', conclusion: 'failure' }], total: 1, page_size: 50 });
+  rolesApi.getWorkflowAttempt.mockResolvedValue({ workflow: { conclusion: 'failure' }, can_analyze: true,
+    test_suites: [{ id: 'S', test_suite: 'python', status: 'passed', tests_passed: 7, tests_failed: 0, tests_skipped: 0 }],
+    failure: { status: 'available', jobs: [{ name: 'Build', conclusion: 'failure', failed_steps: ['Build image'] }] },
+  });
+  openHistory('/pipelines?outcome=failed');
+  const button = await screen.findByRole('button', { name: 'View details' });
+  expect(rolesApi.getWorkflowAttempt).not.toHaveBeenCalled();
+  await userEvent.click(button);
+  expect(await screen.findByRole('heading', { name: /Workflow #19.*attempt 2/ })).toBeVisible();
+  expect(await screen.findByText('Failed steps: Build image')).toBeVisible();
+  expect(screen.getByRole('row', { name: /python passed 7 0 0/i })).toBeVisible();
+  expect(screen.getByText('Workflow status')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Analyze failure with AI' })).toBeVisible();
+  expect(rolesApi.getWorkflowAttempt).toHaveBeenCalledExactlyOnceWith({ project_id: 'P', repository: 'acme/shop', run_id: 19, attempt: 2, sha });
+  await userEvent.click(screen.getByRole('button', { name: 'Back to Pipelines' }));
+  expect(await screen.findByRole('heading', { name: 'Workflow attempts' })).toBeVisible();
+  expect(rolesApi.getPipelines).toHaveBeenLastCalledWith({ page: 1, day: undefined, outcome: 'failed' });
 });
 
 it('resolves a failed deployment notification to the exact repository, deployment, and commit', async () => {
