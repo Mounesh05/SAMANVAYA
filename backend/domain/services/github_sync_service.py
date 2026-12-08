@@ -89,7 +89,6 @@ class GitHubSyncService:
         
         file_stats = self.normalizer.normalize_pr_files(files)
         ci_data = self.normalizer.normalize_ci_evidence(check_runs, github_data.get("actions_ci"))
-        pr_age_hours = self.normalizer.calculate_pr_age_hours(github_pr["created_at"])
         
         # Update PR with file stats and CI status
         normalized_pr.update({
@@ -107,18 +106,22 @@ class GitHubSyncService:
         # Step 3: Analyze risk
         risk_evidence = await self.analysis_service.analyze_risk(
             pr_id=normalized_pr["id"],
-            files_changed=file_stats["files_changed"],
-            lines_added=file_stats["lines_added"],
-            lines_deleted=file_stats["lines_deleted"],
+            files_changed=file_stats["review_files"],
+            lines_added=file_stats["review_lines_added"],
+            lines_deleted=file_stats["review_lines_deleted"],
             changed_files=file_stats["changed_files"],
             commit_count=len(commits),
-            pr_age_hours=pr_age_hours,
+            ci_status=ci_data["ci_status"],
+            files_truncated=(github_pr.get("changed_files") or 0) > len(files),
         )
         
         # Add risk analysis to PR
         normalized_pr.update({
             "risk_score": risk_evidence["risk_score"],
             "risk_level": risk_evidence["risk_level"],
+            "risk_factors": risk_evidence.get("risk_factors", []),
+            "merge_gate": risk_evidence.get("merge_gate"),
+            "missing_evidence": risk_evidence.get("missing_evidence", []),
         })
         
         # Step 4: Store PR in database

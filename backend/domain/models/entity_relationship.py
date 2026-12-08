@@ -194,7 +194,6 @@ class BlastRadius(BaseModel):
     # Risk metrics
     total_affected_entities: int = Field(default=0)
     high_risk_entities: int = Field(default=0, description="Hotspot files, critical services")
-    risk_score: int = Field(default=0, description="Overall blast radius risk")
 
 
 class HotspotFile(BaseModel):

@@ -14,12 +14,12 @@ function show() {
 }
 
 it('shows invalid model output as failed without hiding the deterministic result', async () => {
-  cicdLogsApi.analyzeLog.mockResolvedValue({ log_type: 'build', risk_score: 10, risk_level: 'LOW',
+  cicdLogsApi.analyzeLog.mockResolvedValue({ log_type: 'build', risk_level: 'LOW',
     ai_status: 'failed', ai_errors: ['INVALID_MODEL_RESPONSE'], root_cause: null });
   show();
   expect(await screen.findByRole('alert')).toHaveTextContent('AI analysis failed');
   expect(screen.getByRole('alert')).toHaveTextContent('INVALID_MODEL_RESPONSE');
-  expect(screen.getByText(/10/)).toBeInTheDocument();
+  expect(screen.getByText('Low')).toBeInTheDocument();
   expect(screen.getByText(/Deterministic log risk/)).toBeInTheDocument();
 });
 
@@ -30,7 +30,7 @@ it('shows request failures instead of retaining an apparent successful diagnosis
 });
 
 it('labels successful model interpretation as advisory', async () => {
-  cicdLogsApi.analyzeLog.mockResolvedValue({ log_type: 'build', risk_score: 10, risk_level: 'LOW',
+  cicdLogsApi.analyzeLog.mockResolvedValue({ log_type: 'build', risk_level: 'LOW',
     ai_status: 'completed', root_cause: 'Synthetic compilation failure', fix_recommendations: ['Declare the missing name'] });
   show();
   expect(await screen.findByText(/AI-assisted advisory interpretation/)).toBeInTheDocument();

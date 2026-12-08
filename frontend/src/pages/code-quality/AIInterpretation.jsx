@@ -248,7 +248,7 @@ export function RiskExplanation({ run }) {
   });
   const points = value => value == null ? '—' : Number(value.toFixed(4));
   return <details style={{ marginBottom: 24 }}>
-    <summary>How the risk score was calculated</summary>
+    <summary>How the supporting risk index was calculated</summary>
     <p>Base risk {explanation?.base_risk ?? policy?.base_risk}. Each signal contributes its weight multiplied by the signal divided by 100.</p>
     <div style={{ overflowX: 'auto' }}><table>
       <thead><tr>{['Dimension', 'Measurement', 'Weight', 'Signal', 'Risk points'].map(label =>
@@ -257,7 +257,8 @@ export function RiskExplanation({ run }) {
         <td>{RISK_DIMENSIONS[row.dimension]?.[0] || row.dimension}</td>
         <td>{row.dimension === 'dependency_vulnerabilities' && run.dependency_advisory_provenance?.scope === 'partial'
           ? 'Partially measured' : row.measured ? 'Measured' : 'Not measured'}
-          {row.dimension === 'test_coverage_gap' && !row.measured ? ' (policy fallback estimate, not an observed metric)' : ''}
+          {row.dimension === 'test_coverage_gap' && !row.measured
+            ? row.contribution ? ' (policy fallback estimate, not an observed metric)' : ' (no risk points added)' : ''}
           {row.dimension === 'dependency_vulnerabilities' && !row.measured ? ' (no contribution under policy; not a zero-vulnerability result)' : ''}</td>
         <td>{row.configured_weight}</td><td>{points(row.signal)}</td><td>{points(row.contribution)}</td>
       </tr>)}</tbody>

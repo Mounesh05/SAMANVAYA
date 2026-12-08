@@ -37,7 +37,8 @@ class GitHubAnalysisService:
         lines_deleted: int,
         changed_files: list[str],
         commit_count: int,
-        pr_age_hours: float,
+        ci_status: str = None,
+        files_truncated: bool = False,
     ) -> Dict[str, Any]:
         """
         Analyze PR risk using Intelligence Engine.
@@ -49,10 +50,11 @@ class GitHubAnalysisService:
             lines_deleted: Lines deleted
             changed_files: List of file paths
             commit_count: Number of commits
-            pr_age_hours: PR age in hours
+            ci_status: Overall CI status for the head commit, None when unknown
+            files_truncated: True when GitHub returned only part of the file list
         
         Returns:
-            Risk analysis with score, level, and factors
+            Review priority, merge gate, factors and missing evidence
         """
         return await self.risk_engine.analyze_pull_request(
             pr_id=pr_id,
@@ -61,7 +63,8 @@ class GitHubAnalysisService:
             lines_deleted=lines_deleted,
             changed_files=changed_files,
             commit_count=commit_count,
-            pr_age_hours=pr_age_hours,
+            ci_status=ci_status,
+            files_truncated=files_truncated,
         )
 
     async def analyze_with_ai(

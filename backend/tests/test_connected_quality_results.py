@@ -120,7 +120,7 @@ async def test_pr_quality_delta_uses_each_revision_and_replays_without_work(mock
 
 
 @pytest.mark.anyio
-async def test_risk_level_uses_the_adjusted_score(monkeypatch):
+async def test_low_confidence_and_missing_coverage_add_no_risk_points(monkeypatch):
     from domain.models.risk_configuration import RiskConfiguration
     from domain.services.risk_config_service import get_risk_config_service
     from intelligence.risk_engine import RiskEngine
@@ -129,10 +129,10 @@ async def test_risk_level_uses_the_adjusted_score(monkeypatch):
     monkeypatch.setattr(get_risk_config_service(), "get_configuration", AsyncMock(return_value=config))
     evidence = CodeQualityEvidence(repository_id="P", primary_language="python")
     evidence.analysis_quality.confidence = 0.5
-    evidence.testing.coverage_percentage = 90
+    assert evidence.testing.coverage_percentage is None
     result = await RiskEngine().analyze_evidence(evidence)
-    assert result["risk_score"] == 33
-    assert result["risk_level"] == "MEDIUM"
+    assert (result["risk_score"], result["risk_level"]) == (28, "LOW")
+    assert result["dimension_scores"]["test_coverage_gap"] is None and "No test coverage data available" in result["risk_factors"]
 
 
 @pytest.mark.anyio

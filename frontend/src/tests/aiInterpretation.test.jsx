@@ -87,7 +87,7 @@ describe('AI interpretation card', () => {
     render(<RiskExplanation run={{ testing: { coverage_percentage: null }, risk_policy: {
       base_risk: 10, weights: { delta_missing_tests: 18 },
     }, risk_dimensions: { test_coverage_gap: 70 } }} />);
-    fireEvent.click(screen.getByText('How the risk score was calculated'));
+    fireEvent.click(screen.getByText('How the supporting risk index was calculated'));
     expect(screen.getByText('Not measured (policy fallback estimate, not an observed metric)')).toBeVisible();
     expect(screen.getByText('12.6')).toBeVisible();
   });

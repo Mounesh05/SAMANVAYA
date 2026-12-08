@@ -314,7 +314,7 @@ async def test_cicd_uncaught_provider_error_is_sanitized_and_retains_log_measure
     assert response.ai_status == "failed" and response.ai_run_id is None
     assert response.ai_analysis is None and "PRIVATE_PROVIDER_DATA" not in str(response)
     baseline = await cicd_logs.analyze_cicd_log(cicd_logs.LogAnalysisRequest(log_content="ERROR: failed", log_type="build", use_ai=False), user)
-    assert (response.error_count, response.risk_score, response.risk_level) == (baseline.error_count, baseline.risk_score, baseline.risk_level)
+    assert (response.error_count, response.risk_level) == (baseline.error_count, baseline.risk_level)
 
 
 @pytest.mark.parametrize("field", ["testing", "architecture"])

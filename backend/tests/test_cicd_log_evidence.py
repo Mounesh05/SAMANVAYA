@@ -46,12 +46,29 @@ def test_test_counts_come_from_the_log_summary_when_not_supplied():
     evidence = LogAnalyzer.analyze_test_log(PYTEST_LOG, 0, 0, 0, 1.2)
     assert (evidence['tests_run'], evidence['tests_passed'], evidence['tests_failed']) == (12, 10, 2)
     supplied = LogAnalyzer.analyze_test_log(PYTEST_LOG, 12, 10, 2, 1.2)
-    assert evidence['risk_score'] == supplied['risk_score']
+    assert evidence['risk_level'] == supplied['risk_level'] == 'HIGH'
 
 
 def test_unknown_counts_do_not_count_as_a_zero_pass_rate():
     evidence = LogAnalyzer.analyze_test_log("FAILED test_a - boom\n", 0, 0, 0, 1.0)
-    assert evidence['test_pass_rate'] is None and evidence['risk_score'] < 50
+    assert evidence['test_pass_rate'] is None
+
+
+@pytest.mark.parametrize('status,environment,log,level', [
+    ('failed', 'production', '', 'CRITICAL'), ('failed', 'staging', '', 'HIGH'),
+    ('rolled_back', 'production', '', 'HIGH'), ('rolled_back', 'staging', '', 'MEDIUM'),
+    ('success', 'production', '', 'LOW'), ('success', 'staging', 'health check failed', 'MEDIUM'),
+    ('unknown', 'production', '', 'UNKNOWN'),
+])
+def test_deployment_priority_is_impact_times_urgency(status, environment, log, level):
+    assert LogAnalyzer.analyze_deployment_log(log, status, environment, 1.0)['risk_level'] == level
+
+
+@pytest.mark.parametrize('exit_code,log,level', [
+    (1, '', 'HIGH'), (None, 'ERROR: boom', 'HIGH'), (0, 'ERROR: retried', 'MEDIUM'), (0, 'done', 'LOW'), (None, 'done', 'UNKNOWN'),
+])
+def test_a_build_log_without_an_exit_code_is_not_a_success(exit_code, log, level):
+    assert LogAnalyzer.analyze_build_log(log, exit_code, 1.0)['risk_level'] == level
 
 
 @pytest.mark.asyncio

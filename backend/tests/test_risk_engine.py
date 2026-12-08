@@ -2,7 +2,13 @@
 Tests for the Risk Engine.
 """
 
+from datetime import date
+
 import pytest
+from integrations.github.normalizer import GitHubNormalizer
+from intelligence import sprint_risk
+from intelligence.pr_risk import assess, sensitive_areas
+from intelligence.quality_engine import QualityEngine
 from intelligence.risk_engine import RiskEngine
 from intelligence.rules.risk_rules import RiskRules
 
@@ -73,111 +79,125 @@ class TestDetermineActionRequired:
 
 
 class TestPRRisk:
-    """Test PR risk evidence building."""
+    """Review priority comes from the likelihood x impact matrix; CI is a separate gate."""
 
-    @pytest.fixture
-    def engine(self):
-        return RiskEngine()
+    @pytest.mark.parametrize("files,lines,paths,level", [
+        (2, 400, ["src/app.py"], "LOW"),
+        (2, 401, ["src/app.py"], "MEDIUM"),
+        (10, 50, ["src/app.py"], "LOW"),
+        (11, 50, ["src/app.py"], "MEDIUM"),
+        (2, 1000, ["src/app.py"], "MEDIUM"),
+        (2, 1001, ["src/app.py"], "HIGH"),
+        (49, 50, ["src/app.py"], "MEDIUM"),
+        (50, 50, ["src/app.py"], "HIGH"),
+        (1, 5, ["api/auth/login.py"], "MEDIUM"),
+        (12, 640, ["backend/migrations/seed.py"], "HIGH"),
+        (2, 1001, ["src/loginForm.jsx"], "CRITICAL"),
+        (1, 5, [".github/workflows/ci.yml"], "MEDIUM"),
+        (2, 401, ["README.md", "src/auth.test.js"], "LOW"),
+        (2, 1001, ["README.md"], "MEDIUM"),
+        (12, 640, ["src/app.py"], "MEDIUM"),
+    ])
+    def test_matrix(self, files, lines, paths, level):
+        assert assess(files, lines, paths)["risk_level"] == level
 
-    def test_large_pr_risk(self, engine):
+    def test_sensitive_words_match_whole_words_only(self):
+        assert sensitive_areas(["src/author.py", "src/pages/workflows/Board.jsx", "tests/test_auth.py"]) == []
+
+    @pytest.mark.parametrize("ci,gate", [
+        ("failing", "blocked"), ("pending", "waiting"), ("passing", "passed"), ("unknown", "unverified"), (None, "unverified"),
+    ])
+    def test_ci_sets_the_gate_and_never_the_priority(self, ci, gate):
+        result = assess(2, 20, ["src/app.py"], ci)
+        assert (result["merge_gate"], result["risk_level"]) == (gate, "LOW")
+        assert ("CI result" in result["missing_evidence"]) == (gate in ("waiting", "unverified"))
+
+    def test_partial_or_absent_file_data_is_reported_not_treated_as_low(self):
+        partial = assess(100, 10, ["README.md"], files_truncated=True)
+        assert partial["risk_level"] == "HIGH" and "Complete changed-file list" in partial["missing_evidence"]
+        absent = assess(None, None, [])
+        assert absent["risk_level"] == "MEDIUM" and "Change size" in absent["missing_evidence"]
+
+    def test_engine_maps_test_counts_to_the_gate(self):
         import asyncio
-        result = asyncio.run(engine._build_simple_pr_evidence(
-            pr_id="PR-1",
-            files_changed=25,
-            lines_added=100,
-            lines_deleted=50,
-            commit_count=5,
-        ))
-        assert result["risk_score"] > 20
-        assert any("Large PR" in f for f in result["risk_factors"])
+        result = asyncio.run(RiskEngine().analyze_pull_request(
+            "PR-1", files_changed=1, lines_added=5, lines_deleted=0, changed_files=["a.py"], tests_passed=9, tests_failed=1))
+        assert result["merge_gate"] == "blocked" and result["risk_score"] is None
 
-    def test_small_pr_no_size_penalty(self, engine):
-        import asyncio
-        result = asyncio.run(engine._build_simple_pr_evidence(
-            pr_id="PR-2",
-            files_changed=2,
-            lines_added=10,
-            lines_deleted=5,
-            commit_count=1,
-        ))
-        assert not any("Large PR" in f or "Medium PR" in f for f in result["risk_factors"])
-
-    def test_failing_tests_high_risk(self, engine):
-        import asyncio
-        result = asyncio.run(engine._build_simple_pr_evidence(
-            pr_id="PR-3",
-            files_changed=3,
-            lines_added=20,
-            lines_deleted=10,
-            commit_count=1,
-            tests_failed=5,
-        ))
-        assert result["risk_score"] >= 25
-        assert any("failing tests" in f for f in result["risk_factors"])
-
-    def test_coverage_decrease_risk(self, engine):
-        import asyncio
-        result = asyncio.run(engine._build_simple_pr_evidence(
-            pr_id="PR-4",
-            files_changed=3,
-            lines_added=20,
-            lines_deleted=10,
-            commit_count=1,
-            previous_coverage=80.0,
-            current_coverage=70.0,
-        ))
-        assert any("Coverage decreased" in f for f in result["risk_factors"])
-
-    def test_stale_pr_risk(self, engine):
-        import asyncio
-        result = asyncio.run(engine._build_simple_pr_evidence(
-            pr_id="PR-5",
-            files_changed=3,
-            lines_added=20,
-            lines_deleted=10,
-            commit_count=1,
-            pr_age_hours=200,
-        ))
-        assert any("stale" in f for f in result["risk_factors"])
+    def test_generated_and_deleted_files_do_not_inflate_review_size(self):
+        stats = GitHubNormalizer.normalize_pr_files([
+            {"filename": "package-lock.json", "additions": 9000, "deletions": 10, "status": "modified"},
+            {"filename": "old.py", "additions": 0, "deletions": 800, "status": "removed"},
+            {"filename": "app.py", "additions": 5, "deletions": 2, "status": "modified"},
+        ])
+        assert (stats["review_files"], stats["review_lines_added"], stats["review_lines_deleted"]) == (2, 5, 3)
+        assert stats["files_changed"] == 3 and stats["lines_added"] == 9005
 
 
 class TestSprintRisk:
-    """Test sprint risk evidence building."""
+    """Sprint risk is the earned-value schedule index, raised one level by blocked work."""
 
-    @pytest.fixture
-    def engine(self):
-        return RiskEngine()
+    @pytest.mark.parametrize("done,blocked,elapsed,spi,level", [
+        (10, 0, 0.5, 1.0, "LOW"),
+        (9, 0, 0.5, 0.9, "MEDIUM"),
+        (8, 0, 0.5, 0.8, "MEDIUM"),
+        (7, 0, 0.5, 0.7, "HIGH"),
+        (10, 1, 0.5, 1.0, "MEDIUM"),
+        (5, 2, 0.5, 0.5, "CRITICAL"),
+        (0, 0, None, None, "LOW"),
+    ])
+    def test_levels(self, done, blocked, elapsed, spi, level):
+        result = sprint_risk.assess(done, 20, blocked, elapsed)
+        assert (result["schedule_performance_index"], result["risk_level"]) == (spi, level)
+        assert bool(result["missing_evidence"]) == (spi is None)
 
-    def test_blocked_sprint_high_risk(self, engine):
+    @pytest.mark.parametrize("today,status,share", [
+        (date(2026, 12, 1), "active", None),  # first day: nothing can be late yet
+        (date(2026, 12, 6), "active", 0.5),
+        (date(2026, 12, 10), "active", 0.9),  # the last day is not over
+        (date(2026, 12, 20), "active", 1.0),
+        (date(2026, 12, 6), "planning", None),
+        (date(2026, 12, 6), "completed", 1.0),
+    ])
+    def test_elapsed_share(self, today, status, share):
+        assert sprint_risk.elapsed_share("2026-12-01", "2026-12-10T00:00:00Z", status, today) == share
+
+    def test_empty_sprint_has_no_index(self):
+        assert sprint_risk.assess(0, 0, 0, 0.5)["schedule_performance_index"] is None
+
+
+class TestDeploymentRisk:
+    @pytest.mark.parametrize("failed,rollbacks,level", [(10, 4, "LOW"), (11, 0, "MEDIUM"), (15, 0, "MEDIUM"), (3, 16, "HIGH")])
+    def test_change_fail_rate(self, failed, rollbacks, level):
         import asyncio
-        result = asyncio.run(engine._build_simple_sprint_evidence(
-            sprint_id="S-1",
-            total_stories=10,
-            completed_stories=2,
-            in_progress_stories=3,
-            blocked_stories=3,
-            total_points=50,
-            completed_points=10,
-            original_points=50,
-            days_elapsed=7,
-            sprint_duration_days=14,
-        ))
-        assert result["risk_score"] >= 15
-        assert any("blocked" in f for f in result["risk_factors"])
+        result = asyncio.run(RiskEngine().analyze_deployment(
+            "D-1", {"builds_total": 0, "builds_passed": 0, "builds_failed": 0},
+            {"deployments_total": 100, "deployments_successful": 100 - failed, "deployments_failed": failed, "rollbacks": rollbacks}))
+        assert result["risk_level"] == level and result["metrics"]["change_fail_rate"] == max(failed, rollbacks)
 
-    def test_on_track_sprint_low_risk(self, engine):
-        import asyncio
-        result = asyncio.run(engine._build_simple_sprint_evidence(
-            sprint_id="S-2",
-            total_stories=10,
-            completed_stories=5,
-            in_progress_stories=3,
-            blocked_stories=0,
-            total_points=50,
-            completed_points=25,
-            original_points=50,
-            days_elapsed=7,
-            sprint_duration_days=14,
-        ))
-        assert result["risk_score"] < 30
-        assert result["risk_level"] in ["LOW", "MEDIUM"]
+
+class TestQualityGate:
+    def _gate(self, **changes):
+        from intelligence.evidence.models import CodeQualityEvidence
+        evidence = CodeQualityEvidence(repository_id="P", primary_language="python", files_analyzed=1,
+                                       tools_executed=["ruff"], detected_languages=["python"])
+        evidence.testing.coverage_percentage = changes.get("coverage", 80.0)
+        evidence.duplication.duplication_percentage = changes.get("duplication", 3.0)
+        evidence.security.high_count = changes.get("high", 0)
+        evidence.security.dependency_advisory_provenance = {"scope": changes.get("scope", "complete")}
+        evidence.security.dependency_vulnerabilities = [{"severity": s} for s in changes.get("vulnerable", [])]
+        return QualityEngine().gate(evidence)["status"]
+
+    @pytest.mark.parametrize("changes,status", [
+        ({}, "passed"),
+        ({"coverage": 79.9}, "failed"),
+        ({"duplication": 3.1}, "failed"),
+        ({"high": 1}, "failed"),
+        ({"coverage": None}, "not_verified"),
+        ({"coverage": None, "high": 1}, "failed"),
+        ({"scope": "partial"}, "not_verified"),
+        ({"scope": "partial", "vulnerable": ["high"]}, "failed"),
+        ({"vulnerable": ["low"]}, "passed"),
+    ])
+    def test_status(self, changes, status):
+        assert self._gate(**changes) == status

@@ -275,7 +275,7 @@ async def compare_revisions(api, project_id, owner, repo, pr, files, triggered_b
                    "quality_comparison": {"base_score": scores[0], "head_score": scores[1],
                        **comparable_delta(before, after, truncated=pr.get("changed_files", len(files)) > len(files)),
                        "base_status": outcomes[0], "head_status": outcomes[1]}}
-        summary.update({k: after.get(k) for k in ("quality_score", "quality_grade", "risk_score", "risk_level")})
+        summary.update({k: after.get(k) for k in ("quality_score", "quality_grade", "quality_gate", "risk_score", "risk_level")})
         # CQ-03: new / existing / resolved findings across the two revisions.
         renames = rename_map(files)
         # v4 CQ-14: classify only when both revisions were measured alike (same tools run and skipped).

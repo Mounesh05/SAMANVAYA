@@ -404,10 +404,9 @@ class WebhookEventProcessor:
             # Step 2: Extract risk information
             pr_data = sync_result["pr"]
             risk_analysis = sync_result["risk_analysis"]
-            ai_analysis = sync_result.get("ai_analysis", {})
+            ai_analysis = sync_result.get("ai_analysis") or {}
             
-            risk_level = risk_analysis.get("risk_level", "unknown")
-            risk_score = risk_analysis.get("risk_score", 0)
+            risk_level = str(risk_analysis.get("risk_level") or "unknown").lower()
             
             # â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             # NEW: Phase 1.2 - Build Evidence Graph
@@ -459,7 +458,7 @@ class WebhookEventProcessor:
             # â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             
             # Step 3: Determine if risks warrant notification
-            if risk_level in ("high", "critical") or (risk_score is not None and risk_score >= 70):
+            if risk_level in ("high", "critical"):
                 risks_detected.append(f"PR-{pr_data['id']}-risk")
                 
                 # Step 4: Generate role-aware recommendations (Phase 1.3)
@@ -482,7 +481,7 @@ class WebhookEventProcessor:
                 notifications = await self._notify_pr_risks(
                     pr_data=pr_data,
                     risk_level=risk_level,
-                    risk_score=risk_score,
+                    risk_factors=risk_analysis.get("risk_factors", []),
                     action=action,
                     ai_analysis=ai_analysis,
                     project_id=event.project_id
@@ -852,7 +851,7 @@ class WebhookEventProcessor:
         self,
         pr_data: Dict[str, Any],
         risk_level: str,
-        risk_score: int,
+        risk_factors: List[str],
         action: str,
         ai_analysis: Dict[str, Any],
         project_id: str
@@ -869,12 +868,11 @@ class WebhookEventProcessor:
         team_lead_id = await self._get_project_team_lead(project_id)
         
         critical_issues = ai_analysis.get("critical_issues", [])
-        risk_factors = ai_analysis.get("risk_factors", [])
         
         emoji = "🔴" if risk_level == "critical" else "🟡"
         
         body_parts = [
-            f"Risk Score: {risk_score}/100",
+            f"Review priority: {risk_level}",
         ]
         
         if critical_issues:
@@ -888,7 +886,7 @@ class WebhookEventProcessor:
             notification = await self.notification_service.notify(
                 user_id=team_lead_id,
                 notification_type="pr_high_risk",
-                title=f"{emoji} High Risk PR #{pr_data.get('number')}",
+                title=f"{emoji} High Risk PR #{pr_data.get('pr_number')}",
                 body=" | ".join(body_parts),
                 link=f"/pr/{pr_data['id']}"
             )
@@ -937,7 +935,7 @@ class WebhookEventProcessor:
             notification = await self.notification_service.notify(
                 user_id=team_lead_id,
                 notification_type=category,
-                title=f"New PR #{pr_data.get('number')} opened",
+                title=f"New PR #{pr_data.get('pr_number')} opened",
                 body=f"{risk_emoji.get(risk_level, '⚪')} Risk: {risk_level} | {pr_data.get('title', 'Untitled')}",
                 link=f"/pr/{pr_data['id']}"
             )

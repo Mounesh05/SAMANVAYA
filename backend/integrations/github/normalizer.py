@@ -3,9 +3,10 @@ GitHub Data Normalizer.
 Converts raw GitHub API responses to Samanvaya domain models.
 """
 
-from datetime import datetime
 from typing import Dict, Any, List
 import uuid
+
+from intelligence.pr_risk import is_generated
 
 
 class GitHubNormalizer:
@@ -115,6 +116,10 @@ class GitHubNormalizer:
         total_deletions = sum(f.get("deletions", 0) for f in github_files)
         total_changes = sum(f.get("changes", 0) for f in github_files)
         
+        # Review effort: generated files are skipped and a deleted file counts as one line.
+        review = [f for f in github_files if not is_generated(f["filename"])]
+        review_deletions = sum(1 if f.get("status") == "removed" else f.get("deletions", 0) for f in review)
+
         # Extract file paths
         changed_files = [f["filename"] for f in github_files]
         
@@ -132,6 +137,9 @@ class GitHubNormalizer:
             "lines_deleted": total_deletions,
             "total_changes": total_changes,
             "changed_files": changed_files,
+            "review_files": len(review),
+            "review_lines_added": sum(f.get("additions", 0) for f in review),
+            "review_lines_deleted": review_deletions,
             "new_files": len(additions_only),
             "deleted_files": len(deletions_only),
             "modified_files": len(modifications),
@@ -292,22 +300,3 @@ class GitHubNormalizer:
             "created_at": github_repo["created_at"],
             "updated_at": github_repo["updated_at"],
         }
-
-    @staticmethod
-    def calculate_pr_age_hours(created_at: str) -> float:
-        """
-        Calculate PR age in hours from creation timestamp.
-        
-        Args:
-            created_at: ISO 8601 timestamp
-        
-        Returns:
-            Age in hours
-        """
-        try:
-            created = datetime.fromisoformat(created_at.replace("Z", "+00:00"))
-            now = datetime.now(created.tzinfo)
-            age = (now - created).total_seconds() / 3600
-            return round(age, 2)
-        except Exception:
-            return 0.0

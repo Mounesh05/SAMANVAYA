@@ -10,6 +10,8 @@ import re
 from typing import Dict, Any, List
 from datetime import datetime, timezone
 
+from intelligence.pr_risk import MATRIX
+
 
 class LogAnalyzer:
     """
@@ -70,7 +72,7 @@ class LogAnalyzer:
     @staticmethod
     def analyze_build_log(
         log_content: str,
-        exit_code: int,
+        exit_code: int | None,
         duration_seconds: float,
         build_step: str = "unknown",
     ) -> Dict[str, Any]:
@@ -99,14 +101,6 @@ class LogAnalyzer:
         # Classify failure type
         failure_type = LogAnalyzer._classify_failure_type(log_content, failure_patterns)
         
-        # Calculate risk score
-        risk_score = LogAnalyzer._calculate_log_risk_score(
-            error_count=error_count,
-            exit_code=exit_code,
-            failure_type=failure_type,
-            duration_seconds=duration_seconds,
-        )
-        
         return {
             "log_type": "build",
             "exit_code": exit_code,
@@ -117,8 +111,9 @@ class LogAnalyzer:
             "failure_patterns": failure_patterns,
             "failure_type": failure_type,
             "log_excerpt": error_excerpt,
-            "risk_score": risk_score,
-            "risk_level": LogAnalyzer._classify_risk_level(risk_score),
+            "risk_level": LogAnalyzer._priority(
+                "HIGH" if exit_code or (exit_code is None and error_count)
+                else "MEDIUM" if error_count else None if exit_code is None else "LOW"),
             "timestamp": datetime.now(timezone.utc).isoformat(),
         }
 
@@ -160,11 +155,6 @@ class LogAnalyzer:
 
         # Calculate test health score; unknown counts are not a 0% pass rate
         test_pass_rate = (tests_passed / tests_run) * 100 if tests_run else None
-        risk_score = LogAnalyzer._calculate_test_risk_score(
-            test_pass_rate=test_pass_rate,
-            tests_failed=tests_failed,
-            has_flaky_indicators=len(flaky_indicators) > 0,
-        )
         
         return {
             "log_type": "test",
@@ -176,8 +166,9 @@ class LogAnalyzer:
             "flaky_indicators": flaky_indicators,
             "duration_seconds": duration_seconds,
             "log_excerpt": error_excerpt,
-            "risk_score": risk_score,
-            "risk_level": LogAnalyzer._classify_risk_level(risk_score),
+            "risk_level": LogAnalyzer._priority(
+                "HIGH" if tests_failed or (not tests_run and failed_tests)
+                else None if not tests_run else "MEDIUM" if flaky_indicators else "LOW"),
             "timestamp": datetime.now(timezone.utc).isoformat(),
         }
 
@@ -206,13 +197,6 @@ class LogAnalyzer:
         # Extract error context
         error_excerpt = LogAnalyzer._extract_error_context(log_content, lines=75)
         
-        # Calculate deployment risk
-        risk_score = LogAnalyzer._calculate_deployment_risk_score(
-            deployment_status=deployment_status,
-            environment=environment,
-            issue_count=len(deployment_issues),
-        )
-        
         return {
             "log_type": "deployment",
             "deployment_status": deployment_status,
@@ -220,8 +204,10 @@ class LogAnalyzer:
             "duration_seconds": duration_seconds,
             "deployment_issues": deployment_issues,
             "log_excerpt": error_excerpt,
-            "risk_score": risk_score,
-            "risk_level": LogAnalyzer._classify_risk_level(risk_score),
+            "risk_level": LogAnalyzer._priority(
+                {"failed": "HIGH", "rolled_back": "MEDIUM"}.get(deployment_status)
+                or ("MEDIUM" if deployment_issues else "LOW" if deployment_status == "success" else None),
+                "HIGH" if environment == "production" else "MEDIUM"),
             "timestamp": datetime.now(timezone.utc).isoformat(),
         }
 
@@ -359,104 +345,11 @@ class LogAnalyzer:
         return issues
 
     @staticmethod
-    def _calculate_log_risk_score(
-        error_count: int,
-        exit_code: int,
-        failure_type: str,
-        duration_seconds: float,
-    ) -> int:
-        """Calculate risk score based on log analysis."""
-        risk_score = 0
-        
-        # Exit code
-        if exit_code != 0:
-            risk_score += 30
-        
-        # Error count
-        if error_count > 10:
-            risk_score += 30
-        elif error_count > 5:
-            risk_score += 20
-        elif error_count > 0:
-            risk_score += 10
-        
-        # Failure type
-        if failure_type in ["memory_issue", "timeout"]:
-            risk_score += 25
-        elif failure_type in ["test_failure", "compilation_error"]:
-            risk_score += 15
-        
-        # Duration (very slow builds are risky)
-        if duration_seconds > 1800:  # 30 minutes
-            risk_score += 15
-        
-        return min(risk_score, 100)
+    def _priority(urgency: str | None, impact: str = "MEDIUM") -> str:
+        """Incident priority from impact x urgency. Only production has high impact.
 
-    @staticmethod
-    def _calculate_test_risk_score(
-        test_pass_rate: float,
-        tests_failed: int,
-        has_flaky_indicators: bool,
-    ) -> int:
-        """Calculate risk score for test failures."""
-        risk_score = 0
-        
-        # Pass rate (None = unknown, adds no risk)
-        if test_pass_rate is None:
-            pass
-        elif test_pass_rate < 70:
-            risk_score += 50
-        elif test_pass_rate < 85:
-            risk_score += 30
-        elif test_pass_rate < 95:
-            risk_score += 15
-        
-        # Failed count
-        if tests_failed > 10:
-            risk_score += 30
-        elif tests_failed > 5:
-            risk_score += 20
-        elif tests_failed > 0:
-            risk_score += 10
-        
-        # Flaky indicators
-        if has_flaky_indicators:
-            risk_score += 20
-        
-        return min(risk_score, 100)
-
-    @staticmethod
-    def _calculate_deployment_risk_score(
-        deployment_status: str,
-        environment: str,
-        issue_count: int,
-    ) -> int:
-        """Calculate risk score for deployment."""
-        risk_score = 0
-        
-        # Status
-        if deployment_status == "failed":
-            risk_score += 60
-        elif deployment_status == "rolled_back":
-            risk_score += 50
-        
-        # Environment
-        if environment == "production":
-            risk_score += 20  # Production failures are more critical
-        
-        # Issue count
-        risk_score += issue_count * 10
-        
-        return min(risk_score, 100)
-
-    @staticmethod
-    def _classify_risk_level(risk_score: int) -> str:
-        """Classify numeric risk score into level."""
-        if risk_score >= 70:
-            return "CRITICAL"
-        elif risk_score >= 50:
-            return "HIGH"
-        elif risk_score >= 30:
-            return "MEDIUM"
-        else:
-            return "LOW"
+        urgency: HIGH = failed, MEDIUM = restored or suspicious, LOW = clean, None = the log does not say.
+        """
+        if urgency is None:
+            return "UNKNOWN"
+        return "LOW" if urgency == "LOW" else MATRIX[urgency, impact]

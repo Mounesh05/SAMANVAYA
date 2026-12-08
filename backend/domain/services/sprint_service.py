@@ -10,6 +10,7 @@ from repositories.sprint_repository import SprintRepository
 from repositories.story_repository import StoryRepository
 from repositories.task_repository import TaskRepository
 from domain.models.sprint import SprintCreate, Sprint
+from intelligence import sprint_risk
 
 # A sprint only moves forward, one step at a time.
 NEXT_STATUS = {"planning": "active", "active": "completed"}
@@ -162,30 +163,6 @@ class SprintService:
             (completed_points / total_points * 100) if total_points > 0 else 0
         )
 
-        # Risk assessment (Layer 5 Intelligence - rule-based)
-        risk_score = 0
-        risk_factors = []
-
-        if completion_pct < 30 and sprint.status == "active":
-            risk_score += 25
-            risk_factors.append("Low completion percentage")
-
-        if len(blocked) > 0:
-            risk_score += 15 * len(blocked)
-            risk_factors.append(f"{len(blocked)} stories blocked")
-
-        if len(in_progress) > 5:
-            risk_score += 10
-            risk_factors.append("Too many stories in progress simultaneously")
-
-        risk_level = "LOW"
-        if risk_score > 70:
-            risk_level = "CRITICAL"
-        elif risk_score > 50:
-            risk_level = "HIGH"
-        elif risk_score > 30:
-            risk_level = "MEDIUM"
-
         return {
             "sprint_id": sprint_id,
             "sprint_name": sprint.name,
@@ -197,9 +174,8 @@ class SprintService:
             "completion_pct": round(completion_pct, 2),
             "in_progress": len(in_progress),
             "blocked": len(blocked),
-            "risk_score": risk_score,
-            "risk_level": risk_level,
-            "risk_factors": risk_factors,
+            **sprint_risk.assess(completed_points, total_points, len(blocked),
+                                 sprint_risk.elapsed_share(sprint.start_date, sprint.end_date, sprint.status)),
         }
 
     async def update_sprint_status(self, sprint_id: str, status: str) -> bool:

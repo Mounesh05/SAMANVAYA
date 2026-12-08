@@ -70,6 +70,7 @@ async def measure_quality(evidence, paths, baseline=None):
         "status": "completed" if measured else state, "analysis_scope": "code_quality",
         "quality_analysis_status": state, "quality_unavailable_reason": reason,
         "quality_score": quality.get("quality_score"), "quality_grade": quality.get("quality_grade"),
+        "quality_gate": engine.gate(evidence) if measured else None,
         "risk_score": risk.get("risk_score"), "risk_level": risk.get("risk_level"),
         "quality_dimensions": quality.get("dimension_scores", {}), "risk_dimensions": risk.get("dimension_scores", {}),
         "risk_factors": risk.get("risk_factors", []), "commit_sha": evidence.commit_sha,

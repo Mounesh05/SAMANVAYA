@@ -462,11 +462,8 @@ class TraceabilityService:
             elif entity_type == EntityType.BUG:
                 related_bugs.append(node)
         
-        # Calculate risk score based on blast radius
         total_affected = len(affected)
         high_risk_count = len([f for f in affected_files if f.metadata.get("is_hotspot")])
-        
-        risk_score = min(100, total_affected * 5 + high_risk_count * 10)
         
         return BlastRadius(
             center_entity=center,
@@ -478,7 +475,6 @@ class TraceabilityService:
             related_bugs=related_bugs,
             total_affected_entities=total_affected,
             high_risk_entities=high_risk_count,
-            risk_score=risk_score
         )
     
     # â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•

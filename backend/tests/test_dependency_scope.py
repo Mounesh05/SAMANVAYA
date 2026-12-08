@@ -261,7 +261,7 @@ def default_policy(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_scores_reproduce_history_and_follow_the_applicable_scope(receipt_db, default_policy):
-    """Independent reconciliation: RUN-094AA4D42BE4 (88/34) and the corrected backend score."""
+    """Independent reconciliation: RUN-094AA4D42BE4 and the corrected backend score."""
     from domain.services.quality_run_results import measure_quality
     await seed(receipt_db)
     static, security = taskflow_findings()
@@ -270,10 +270,10 @@ async def test_scores_reproduce_history_and_follow_the_applicable_scope(receipt_
     components = result["score_explanation"]["static_security_components"]
     assert components == {"static_findings": 10, "security_findings": 4, "dependency_exposures": 22}
     assert result["score_explanation"]["weighted_penalty"] == 12.0
-    assert (result["quality_score"], result["risk_score"]) == (88, 34)
+    assert (result["quality_score"], result["risk_score"]) == (88, 21)  # 34 when missing coverage still added 12.6
     explanation = result["risk_score_explanation"]
     contributions = {row["dimension"]: round(row["contribution"], 2) for row in explanation["dimensions"]}
-    assert contributions["dependency_vulnerabilities"] == 9.0 and contributions["test_coverage_gap"] == 12.6
+    assert contributions["dependency_vulnerabilities"] == 9.0 and contributions["test_coverage_gap"] == 0
     assert contributions["security_findings"] == 2.5 and explanation["base_risk"] == 10
     assert result["measurement_status"]["dependency_evidence"]["state"] == "partial"
 
@@ -285,7 +285,8 @@ async def test_scores_reproduce_history_and_follow_the_applicable_scope(receipt_
                  if row["dimension"] == "dependency_vulnerabilities")
     assert gamma["measured"] is False and gamma["contribution"] == 0  # unmeasured, not a measured zero
     assert result["risk_dimensions"]["dependency_vulnerabilities"] is None
-    assert result["risk_score"] == 22  # base 10 + documented coverage policy fallback 12.6, truncated
+    assert result["risk_score"] == 10  # base only: missing coverage is not scored
+    assert result["quality_gate"]["status"] == "not_verified"
     assert result["measurement_status"]["dependency_evidence"] == {
         "state": "unmeasured", "scope_state": "unmeasured", "applicable_components": 2, "measured_components": 0,
         "unmeasured_reasons": ["no_exact_python_pins"], "unsupported_inputs": [], "ungoverned_count": 0,

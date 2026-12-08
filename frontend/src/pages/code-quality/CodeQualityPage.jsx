@@ -13,7 +13,6 @@ import { Button } from '../../components/common/Button';
 import { Modal } from '../../components/common/Modal';
 import { Input } from '../../components/common/Input';
 import { Select } from '../../components/common/Select';
-import { RiskBadge } from '../../components/common/RiskBadge';
 import { LoadingState } from '../../components/common/LoadingState';
 import { ErrorState } from '../../components/common/ErrorState';
 import { Play, ArrowRight, FolderTree, GitBranch, GitPullRequest } from 'lucide-react';
@@ -251,9 +250,9 @@ function QualityHistory({ prior, user }) {
       ),
     },
     {
-      key: 'risk_level',
-      header: 'Risk',
-      render: (r) => r.risk_score != null ? <RiskBadge level={r.risk_level} score={r.risk_score} /> : <span>Not measured</span>,
+      key: 'quality_gate',
+      header: 'Quality gate',
+      render: (r) => <span>{{ passed: 'Passed', failed: 'Failed', not_verified: 'Not verified' }[r.quality_gate?.status] || 'Not measured'}</span>,
     },
     {
       key: 'status',

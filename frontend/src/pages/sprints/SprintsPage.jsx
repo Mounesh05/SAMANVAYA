@@ -278,7 +278,11 @@ export function SprintsPage() {
                   RISK ASSESSMENT
                 </span>
                 <div style={{ marginTop: '0.4rem' }}>
-                  <RiskBadge level={sprintHealth.risk_level || 'LOW'} score={sprintHealth.risk_score} size="md" />
+                  <RiskBadge level={sprintHealth.risk_level || 'LOW'} size="md" />
+                </div>
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.35rem' }}>
+                  {sprintHealth.schedule_performance_index == null ? 'Schedule index not measurable yet'
+                    : `Schedule index (SPI) ${sprintHealth.schedule_performance_index.toFixed(2)}; below 1 is behind`}
                 </div>
               </div>
             </div>

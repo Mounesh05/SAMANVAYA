@@ -501,7 +501,7 @@ async def get_run_history(
         await collection.find(
             {"repository_id": {"$eq": repository_id, "$not": {"$type": "array"}}, **code_quality_tenant_filter(user)},
             {"_id": 0, "run_id": 1, "created_at": 1, "language": 1,
-             "quality_score": 1, "quality_grade": 1, "risk_score": 1,
+             "quality_score": 1, "quality_grade": 1, "quality_gate.status": 1, "risk_score": 1,
              "risk_level": 1, "status": 1, "pr_number": 1,
              "analysis_level": 1, "analysis_scope": 1, "quality_analysis_status": 1,
              "file_scope": 1, "repository_ref": 1, "commit_sha": 1, "is_truncated": 1,

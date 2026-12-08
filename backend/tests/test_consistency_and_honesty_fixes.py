@@ -79,7 +79,7 @@ async def test_a_blocked_task_makes_its_open_story_count_as_blocked_once(db):
     await _sprint_work(db)
     health = await SprintService().calculate_sprint_health("SPR-1")
     assert (health["total_stories"], health["blocked"], health["completed_points"]) == (4, 2, 3)
-    assert "2 stories blocked" in health["risk_factors"]
+    assert "2 items blocked" in health["risk_factors"]
 
 
 async def test_a_blocked_task_without_its_own_sprint_id_still_blocks_its_story(db):

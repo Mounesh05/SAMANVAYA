@@ -430,3 +430,15 @@ it('shows only contextual diagnostics without implying clean code', async () => 
   show();
   expect(await screen.findByText(/No actionable findings were recorded by the checks that ran. This is not proof/)).toBeVisible();
 });
+
+it('shows a failed quality gate and its unmeasured conditions beside a high score', async () => {
+  codeQualityApi.getRun.mockResolvedValue({ run_id: 'fixture', status: 'completed', quality_analysis_status: 'partial',
+    tools_executed: ['ruff'], language: 'python', quality_score: 92, quality_grade: 'A', quality_gate: { status: 'failed', conditions: [
+      { condition: 'Critical and high findings', limit: '0', value: 2, status: 'failed' },
+      { condition: 'Test coverage (%)', limit: 'at least 80', value: null, status: 'not_measured' } ] } });
+  codeQualityApi.getRunFindings.mockResolvedValue({ total: 0, findings: [] });
+  show();
+  expect(await screen.findByText('Quality gate conditions')).toBeVisible();
+  expect(screen.getAllByText('Failed')).toHaveLength(2);
+  expect(screen.getByText('Not measured')).toBeVisible();
+});

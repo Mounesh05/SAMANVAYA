@@ -125,7 +125,7 @@ export function CicdLogsPage() {
                       {analysisResult.failure_type || analysisResult.log_type}
                     </div>
                   </div>
-                  <RiskBadge level={analysisResult.risk_level || 'HIGH'} score={analysisResult.risk_score} size="md" />
+                  <RiskBadge level={analysisResult.risk_level || 'UNKNOWN'} size="md" />
                 </div>
                 <p style={{ marginTop: 12, fontSize: '0.8125rem', color: 'var(--text-muted)' }}>
                   Deterministic log risk is separate from AI availability and does not establish that the build passed.

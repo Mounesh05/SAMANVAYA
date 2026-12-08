@@ -54,7 +54,6 @@ class LogAnalysisResponse(BaseModel):
     """CI/CD log analysis result."""
     # Layer 5 (Intelligence Engine) output
     log_type: str
-    risk_score: int
     risk_level: str
     error_count: int | None = None
     warning_count: int | None = None
@@ -109,7 +108,7 @@ async def analyze_cicd_log(
     if request.log_type == "build":
         evidence = log_analyzer.analyze_build_log(
             log_content=request.log_content,
-            exit_code=request.exit_code or 0,
+            exit_code=request.exit_code,
             duration_seconds=request.duration_seconds or 0,
             build_step=request.build_step or "unknown",
         )
@@ -134,7 +133,6 @@ async def analyze_cicd_log(
     # Prepare response with Layer 5 results
     response_data = {
         "log_type": evidence["log_type"],
-        "risk_score": evidence["risk_score"],
         "risk_level": evidence["risk_level"],
         "error_count": evidence.get("error_count"),
         "warning_count": evidence.get("warning_count"),

@@ -49,6 +49,7 @@ class QualityEngine:
     MAX_COMPLEXITY = 50             # avg complexity that triggers max penalty
     MAX_DUPLICATION = 30.0          # duplication % that triggers max penalty
     MAX_ARCH_VIOLATIONS = 10
+    GATE_MAX_DUPLICATION = 3.0      # SonarQube "Sonar way"
     
     def __init__(self):
         self._config_service = get_risk_config_service()
@@ -114,6 +115,40 @@ class QualityEngine:
             return None
         return self._static_security_components(evidence)
 
+    def gate(self, evidence: CodeQualityEvidence) -> dict:
+        """Pass/fail gate modelled on SonarQube's "Sonar way", applied to the analysed files.
+
+        Sonar allows no new issue of any severity; only critical and high ones fail here, because
+        whole files are analysed and not only new lines. An unmeasured condition never passes.
+        """
+        missing = self._missing_dimensions(evidence)
+        severe = {SeverityEnum.CRITICAL, SeverityEnum.HIGH}
+        security = evidence.security
+        issues = (sum(f.severity in severe for f in self._scored_static_findings(evidence))
+                  + security.critical_count + security.high_count)
+        vulnerable = sum(str(item.get("severity")).lower() in ("critical", "high")
+                         for item in security.dependency_vulnerabilities)
+        coverage, duplication = evidence.testing.coverage_percentage, evidence.duplication.duplication_percentage
+
+        def condition(name, limit, value, measured, passed):
+            return {"condition": name, "limit": limit, "value": value if measured else None,
+                    "status": "not_measured" if not measured else "passed" if passed else "failed"}
+
+        conditions = [
+            condition("Critical and high findings", "0", issues, "static_security" not in missing, issues == 0),
+            # A known vulnerability fails even when only part of the dependencies could be checked.
+            condition("Critical and high dependency vulnerabilities", "0", vulnerable,
+                      bool(vulnerable) or security.dependency_advisory_provenance.get("scope") == "complete",
+                      vulnerable == 0),
+            condition("Test coverage (%)", f"at least {self.MIN_COVERAGE_THRESHOLD:g}", coverage,
+                      "testing" not in missing, coverage is not None and coverage >= self.MIN_COVERAGE_THRESHOLD),
+            condition("Duplicated code (%)", f"at most {self.GATE_MAX_DUPLICATION:g}", duplication,
+                      "duplication" not in missing, duplication <= self.GATE_MAX_DUPLICATION),
+        ]
+        states = {item["status"] for item in conditions}
+        return {"status": "failed" if "failed" in states else "not_verified" if "not_measured" in states else "passed",
+                "conditions": conditions}
+
     @staticmethod
     def _weights(config) -> dict:
         return {
@@ -167,13 +202,17 @@ class QualityEngine:
         """
         return min(100.0, sum(self._static_security_components(evidence).values()))
 
-    def _static_security_components(self, evidence: CodeQualityEvidence) -> dict:
+    @staticmethod
+    def _scored_static_findings(evidence: CodeQualityEvidence) -> list:
         findings = evidence.static_findings
         if evidence.execution_provenance.get("method") == "quality-snapshot-v1":
             findings = [f for f in findings if not snapshot_context_diagnostic(f.source_tool, f.rule_id)]
         # Secrets sit in both static_findings and security; the security counts below already score them.
         security_ids = {f.id for f in evidence.security.findings}
-        findings = [f for f in findings if f.id not in security_ids]
+        return [f for f in findings if f.id not in security_ids]
+
+    def _static_security_components(self, evidence: CodeQualityEvidence) -> dict:
+        findings = self._scored_static_findings(evidence)
         critical = sum(1 for f in findings if f.severity == SeverityEnum.CRITICAL)
         high     = sum(1 for f in findings if f.severity == SeverityEnum.HIGH)
         medium   = sum(1 for f in findings if f.severity == SeverityEnum.MEDIUM)

@@ -135,3 +135,21 @@ async def test_ai_review_sends_work_back_only_for_grounded_high_risk_findings(en
     processor.traceability_service.link_pr_to_tasks = AsyncMock(return_value=[])
     await send("pull_request", {"action": "synchronize", "number": 8, "pull_request": pr})
     assert await status("TSK-BBBBBBBB") == ("changes_requested" if sent_back else "review")
+
+
+async def test_high_review_priority_alerts_without_an_ai_review(env):
+    send, _, _, _ = env
+    from api.routes import webhooks
+    processor = webhooks.event_processor
+    pr = {"number": 8, "state": "open", "draft": False, "title": "Work", "body": "",
+          "head": {"ref": "feature/other", "sha": "c" * 40}, "user": {"login": "qa-gh"}}
+    processor.github_service.sync_pull_request = AsyncMock(return_value={
+        "pr": {"id": "PR-8", "pr_number": 8}, "ai_analysis": None,
+        "risk_analysis": {"risk_level": "HIGH", "risk_score": None, "risk_factors": ["Touches access control"]}})
+    processor.traceability_service.link_pr_to_tasks = AsyncMock(return_value=[])
+    processor.recommendation_engine.generate_pr_recommendations = AsyncMock(return_value=[])
+    processor._get_project_team_lead = AsyncMock(return_value="lead")
+    processor.notification_service.notify = AsyncMock(return_value={"id": "N-1"})
+    await send("pull_request", {"action": "synchronize", "number": 8, "pull_request": pr})
+    sent = processor.notification_service.notify.await_args.kwargs
+    assert "#8" in sent["title"] and sent["body"] == "Review priority: high | Risk Factors: Touches access control"

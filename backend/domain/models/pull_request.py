@@ -40,8 +40,11 @@ class PullRequest(PRCreate):
     
     # AI-calculated fields (from Layer 5 Intelligence + Layer 6 Agents)
     alignment_score: Optional[int] = None  # 0-100
-    risk_score: Optional[int] = None  # 0-100
-    risk_level: Optional[str] = None  # LOW|MEDIUM|HIGH|CRITICAL
+    risk_score: Optional[int] = None  # Only on PRs synced before the review-priority matrix
+    risk_level: Optional[str] = None  # Review priority: LOW|MEDIUM|HIGH|CRITICAL
+    risk_factors: list[str] = []
+    merge_gate: Optional[str] = None  # blocked|waiting|unverified|passed, from CI only
+    missing_evidence: list[str] = []
     
     # GitHub metadata
     files_changed_count: Optional[int] = None

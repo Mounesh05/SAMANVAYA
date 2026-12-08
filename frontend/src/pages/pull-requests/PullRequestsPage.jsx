@@ -22,6 +22,18 @@ import { hasPermission, PERMISSIONS } from '../../auth/permissions';
 import { formatDate, timeAgo } from '../../utils/dates';
 import { PRAlgorithmIntelligencePanel } from '../code-quality/PRAlgorithmIntelligencePanel';
 
+const MERGE_CHECK = { blocked: 'hold', waiting: 'wait', unverified: 'not verified', passed: 'passed' };
+
+function MergeCheck({ pr }) {
+  if (pr.status !== 'open' || !MERGE_CHECK[pr.merge_gate]) return null;
+  const missing = (pr.missing_evidence || []).filter((item) => item !== 'CI result');
+  return (
+    <small style={{ display: 'block', color: 'var(--text-muted)' }}>
+      Merge check: {MERGE_CHECK[pr.merge_gate]}{missing.length > 0 && `. Missing: ${missing.join(', ').toLowerCase()}`}
+    </small>
+  );
+}
+
 export function PullRequestsPage() {
   const sessionScope = useSessionScope();
   const { user } = useAuthStore();
@@ -116,6 +128,7 @@ export function PullRequestsPage() {
           <div title="GitHub-reported workflow/job outcome. Not independent test verification or proof of correctness.">
             <span>Actions: {actions.reported_outcome || 'unknown'}{actions.status === 'partial' ? ' (partial)' : ''}</span>
             <small style={{ display: 'block', color: 'var(--text-muted)' }}>Other check providers unavailable</small>
+            <MergeCheck pr={pr} />
           </div>
         );
       }
@@ -125,6 +138,7 @@ export function PullRequestsPage() {
           {pr.failing_checks?.length > 0 && (
             <small style={{ display: 'block', color: 'var(--danger)' }}>{pr.failing_checks.join(', ')}</small>
           )}
+          <MergeCheck pr={pr} />
         </span>
       );
     } },
@@ -142,8 +156,13 @@ export function PullRequestsPage() {
     },
     {
       key: 'risk_level',
-      header: 'Risk',
-      render: (pr) => pr.risk_level ? <RiskBadge level={pr.risk_level} size="sm" /> : '—',
+      header: 'Review priority',
+      render: (pr) => pr.risk_level ? (
+        <div>
+          <RiskBadge level={pr.risk_level} size="sm" />
+          {pr.risk_factors?.length > 0 && <small style={{ display: 'block', color: 'var(--text-muted)' }}>{pr.risk_factors.join('; ')}</small>}
+        </div>
+      ) : '—',
     },
     {
       key: 'created_at',

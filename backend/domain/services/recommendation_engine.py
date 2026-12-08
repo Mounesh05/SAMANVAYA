@@ -40,12 +40,10 @@ class RecommendationEngine:
         """
         recommendations = []
         
-        risk_level = risk_analysis.get("risk_level", "unknown").lower()
-        risk_score = risk_analysis.get("risk_score")  # Preserve None
+        risk_level = str(risk_analysis.get("risk_level") or "unknown").lower()
         
         # 1. Risk-based recommendations
-        # Guard against None risk_score — engine returns None when data is insufficient
-        if risk_level in ("high", "critical") or (risk_score is not None and risk_score >= 70):
+        if risk_level in ("high", "critical"):
             recommendations.extend(
                 await self._generate_high_risk_recommendations(
                     pr_id, pr_data, risk_analysis, project_id

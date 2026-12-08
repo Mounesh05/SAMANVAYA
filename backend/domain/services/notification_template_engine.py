@@ -44,7 +44,7 @@ class NotificationTemplateEngine:
         NotificationTemplate.PR_HIGH_RISK: {
             "developer": {
                 "title": "⚠️ Your PR #{pr_number} has {risk_level} risk",
-                "body": "Risk score: {risk_score}/100\n\n{top_issue}\n\nAction needed: {primary_recommendation}",
+                "body": "{top_issue}\n\nAction needed: {primary_recommendation}",
                 "priority": NotificationPriority.HIGH,
                 "channels": [NotificationChannel.IN_APP],
                 "include_recommendations": True

@@ -204,7 +204,7 @@ class TestDraftStories:
 
     async def test_sprint_health_ignores_drafts(self):
         service = SprintService()
-        service.get_sprint = AsyncMock(return_value=type("S", (), {"name": "Sprint 1", "status": "active"})())
+        service.get_sprint = AsyncMock(return_value=type("S", (), {"name": "Sprint 1", "status": "active", "start_date": "2026-12-01", "end_date": "2026-12-14"})())
         service.story_repo = AsyncMock()
         service.story_repo.find_by_sprint = AsyncMock(return_value=[
             {"id": "1", "status": "done", "points": 3}, {"id": "2", "status": "draft", "points": 8}])

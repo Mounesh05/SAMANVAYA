@@ -10,25 +10,8 @@ For DEEP ANALYSIS, use EvidenceBuilder + CodeAgent directly (see github_service.
 """
 
 from typing import Dict, Any, Optional, TYPE_CHECKING
-from datetime import datetime, timezone
-from intelligence.rules.risk_rules import (
-    RiskRules,
-    PR_SIZE_LARGE_THRESHOLD, PR_SIZE_MEDIUM_THRESHOLD, PR_SIZE_SMALL_THRESHOLD,
-    PR_SIZE_LARGE_RISK, PR_SIZE_MEDIUM_RISK, PR_SIZE_SMALL_RISK,
-    CHURN_HIGH_THRESHOLD, CHURN_MEDIUM_THRESHOLD, CHURN_HIGH_RISK, CHURN_MEDIUM_RISK,
-    TEST_FAILURE_RISK, TEST_NONE_PASSING_RISK,
-    COVERAGE_DECREASE_RISK,
-    PR_STALE_THRESHOLD_HOURS, PR_STALE_RISK,
-    SPRINT_BLOCKED_HIGH_PCT, SPRINT_BLOCKED_HIGH_RISK, SPRINT_BLOCKED_LOW_RISK,
-    SPRINT_BEHIND_SCHEDULE_RISK, SPRINT_SLIGHT_BEHIND_RISK,
-    SPRINT_SCOPE_CREEP_HIGH_PCT, SPRINT_SCOPE_CREEP_HIGH_RISK, SPRINT_SCOPE_CREEP_LOW_RISK,
-    SPRINT_LOW_COMPLETION_RISK, SPRINT_LOW_COMPLETION_PCT, SPRINT_TIME_ELAPSED_PCT,
-    DEPLOY_BUILD_FAILURE_HIGH_PCT, DEPLOY_BUILD_FAILURE_LOW_PCT,
-    DEPLOY_BUILD_FAILURE_HIGH_RISK, DEPLOY_BUILD_FAILURE_LOW_RISK,
-    DEPLOY_DEPLOY_FAILURE_HIGH_PCT, DEPLOY_DEPLOY_FAILURE_LOW_PCT,
-    DEPLOY_DEPLOY_FAILURE_HIGH_RISK, DEPLOY_DEPLOY_FAILURE_LOW_RISK,
-    DEPLOY_ROLLBACK_HIGH_PCT, DEPLOY_ROLLBACK_HIGH_RISK, DEPLOY_ROLLBACK_LOW_RISK,
-)
+from intelligence.pr_risk import assess
+from intelligence.rules.risk_rules import DORA_2023_HIGH_PERFORMER_PCT, DORA_2023_MEDIUM_PERFORMER_PCT
 from repositories.pr_repository import PRRepository
 from repositories.sprint_repository import SprintRepository
 from repositories.story_repository import StoryRepository
@@ -112,122 +95,32 @@ class RiskEngine:
         lines_deleted: int = None,
         changed_files: list[str] = None,
         commit_count: int = None,
-        pr_age_hours: float = None,
         tests_passed: int = 0,
         tests_failed: int = 0,
         previous_coverage: float = None,
         current_coverage: float = None,
+        ci_status: str = None,
+        files_truncated: bool = False,
     ) -> Dict[str, Any]:
-        """
-        Analyze a pull request and return risk evidence.
-        
-        If data is not provided, attempts to fetch from database.
-        
-        Args:
-            pr_id: Pull request ID
-            ... (metrics - if None, fetched from DB)
-        
-        Returns:
-            Evidence package with risk score and factors
-        """
-        # Fetch PR data if not provided
+        """Review priority, merge gate and missing evidence for a pull request (see intelligence/pr_risk.py)."""
         if files_changed is None:
             pr_data = await self.pr_repo.find_by_id(pr_id)
             if pr_data:
-                files_changed = pr_data.get("files_changed_count")  # Preserve None
-                commit_count = pr_data.get("commit_count")  # Preserve None
-                # Other fields would come from GitHub integration
-        
-        # For simple formula path: use 0 as fallback ONLY if still None
-        # This is OK because simple path doesn't distinguish missing from zero
-        # Real evidence path (analyze_evidence) handles None properly
-        files_changed = files_changed if files_changed is not None else 0
-        lines_added = lines_added if lines_added is not None else 0
-        lines_deleted = lines_deleted if lines_deleted is not None else 0
-        changed_files = changed_files if changed_files is not None else []
-        commit_count = commit_count if commit_count is not None else 1
-        
-        # Build evidence using SIMPLE formulas (not deep analysis)
-        evidence = await self._build_simple_pr_evidence(
-            pr_id=pr_id,
-            files_changed=files_changed,
-            lines_added=lines_added,
-            lines_deleted=lines_deleted,
-            commit_count=commit_count,
-            pr_age_hours=pr_age_hours,
-            tests_passed=tests_passed,
-            tests_failed=tests_failed,
-            previous_coverage=previous_coverage,
-            current_coverage=current_coverage,
-        )
-        
-        return evidence
-    
-    async def _build_simple_pr_evidence(
-        self,
-        pr_id: str,
-        files_changed: int,
-        lines_added: int,
-        lines_deleted: int,
-        commit_count: int,
-        pr_age_hours: float = None,
-        tests_passed: int = 0,
-        tests_failed: int = 0,
-        previous_coverage: float = None,
-        current_coverage: float = None,
-    ) -> Dict[str, Any]:
-        """Build simple PR evidence using formulas (no tools)."""
-        risk_score = 0
-        risk_factors = []
-        
-        # Factor 1: Size (max 30 points)
-        if files_changed > PR_SIZE_LARGE_THRESHOLD:
-            risk_score += PR_SIZE_LARGE_RISK
-            risk_factors.append(f"Large PR (>{PR_SIZE_LARGE_THRESHOLD} files)")
-        elif files_changed > PR_SIZE_MEDIUM_THRESHOLD:
-            risk_score += PR_SIZE_MEDIUM_RISK
-            risk_factors.append(f"Medium PR ({PR_SIZE_MEDIUM_THRESHOLD}-{PR_SIZE_LARGE_THRESHOLD} files)")
-        elif files_changed > PR_SIZE_SMALL_THRESHOLD:
-            risk_score += PR_SIZE_SMALL_RISK
-        
-        # Factor 2: Churn (max 20 points)
-        # Measures volume of code change (lines added + deleted)
-        # High churn = more surface area for bugs
-        lines_total = lines_added + lines_deleted
-        if lines_total > CHURN_HIGH_THRESHOLD:
-            risk_score += CHURN_HIGH_RISK
-            risk_factors.append(f"High code churn (>{CHURN_HIGH_THRESHOLD} lines)")
-        elif lines_total > CHURN_MEDIUM_THRESHOLD:
-            risk_score += CHURN_MEDIUM_RISK
-        
-        # Factor 3: Tests (max 25 points)
-        if tests_failed > 0:
-            risk_score += TEST_FAILURE_RISK
-            risk_factors.append(f"{tests_failed} failing tests")
-        elif tests_passed == 0:
-            risk_score += TEST_NONE_PASSING_RISK
-            risk_factors.append("No passing tests")
-        
-        # Factor 4: Coverage (max 15 points)
-        if current_coverage is not None and previous_coverage is not None:
-            if current_coverage < previous_coverage:
-                risk_score += COVERAGE_DECREASE_RISK
-                risk_factors.append("Coverage decreased")
-        
-        # Factor 5: PR age (max 10 points)
-        if pr_age_hours and pr_age_hours > PR_STALE_THRESHOLD_HOURS:
-            risk_score += PR_STALE_RISK
-            risk_factors.append(f"PR is stale (>{PR_STALE_THRESHOLD_HOURS // 24} week)")
-        
-        # Cap at 100
-        risk_score = min(risk_score, 100)
-        risk_level = await self._classify_risk_level(risk_score)
-        
+                files_changed = pr_data.get("files_changed_count")
+                commit_count = pr_data.get("commit_count")
+
+        if tests_failed:
+            ci_status = "failing"
+        elif ci_status is None and tests_passed:
+            ci_status = "passing"
+        lines = None if lines_added is None and lines_deleted is None else (lines_added or 0) + (lines_deleted or 0)
+        result = assess(files_changed, lines, changed_files or [], ci_status,
+                        coverage_known=current_coverage is not None, files_truncated=files_truncated)
+        if None not in (previous_coverage, current_coverage) and current_coverage < previous_coverage:
+            result["risk_factors"].append("Coverage decreased")
         return {
             "pr_id": pr_id,
-            "risk_score": risk_score,
-            "risk_level": risk_level,
-            "risk_factors": risk_factors,
+            **result,
             "metrics": {
                 "files_changed": files_changed,
                 "lines_added": lines_added,
@@ -235,7 +128,7 @@ class RiskEngine:
                 "commit_count": commit_count,
                 "tests_passed": tests_passed,
                 "tests_failed": tests_failed,
-            }
+            },
         }
 
     async def analyze_sprint(
@@ -279,107 +172,22 @@ class RiskEngine:
             total_points, completed_points = work_points(items), work_points(done)
             original_points = sprint.get("original_points") or total_points
         
-        # Calculate elapsed days from sprint start_date
-        start_date_str = sprint.get("start_date")
-        end_date_str = sprint.get("end_date")
-        now = datetime.now(timezone.utc)
-        
-        if start_date_str and end_date_str:
-            start_dt = datetime.fromisoformat(start_date_str.replace("Z", "+00:00"))
-            end_dt = datetime.fromisoformat(end_date_str.replace("Z", "+00:00"))
-            # Sprint dates are stored without a time zone.
-            start_dt, end_dt = (d if d.tzinfo else d.replace(tzinfo=timezone.utc) for d in (start_dt, end_dt))
-            days_elapsed = max(0, (now - start_dt).days)
-            sprint_duration_days = max(1, (end_dt - start_dt).days)
-        else:
-            # Fallback: use sprint duration_days field or sensible minimum
-            sprint_duration_days = sprint.get("duration_days", 14)
-            days_elapsed = sprint_duration_days // 2  # assume midpoint if dates missing
-        
-        evidence = await self._build_simple_sprint_evidence(
-            sprint_id=sprint_id,
-            total_stories=total_stories,
-            completed_stories=completed_stories,
-            in_progress_stories=in_progress_stories,
-            blocked_stories=blocked_stories,
-            total_points=total_points,
-            completed_points=completed_points,
-            original_points=original_points,
-            days_elapsed=days_elapsed,
-            sprint_duration_days=sprint_duration_days,
-        )
-        
-        return evidence
-    
-    async def _build_simple_sprint_evidence(
-        self,
-        sprint_id: str,
-        total_stories: int,
-        completed_stories: int,
-        in_progress_stories: int,
-        blocked_stories: int,
-        total_points: int,
-        completed_points: int,
-        original_points: int,
-        days_elapsed: int,
-        sprint_duration_days: int,
-    ) -> Dict[str, Any]:
-        """Build simple sprint evidence using formulas."""
-        risk_score = 0
-        risk_factors = []
-        
-        # Factor 1: Blocked stories (max 30 points)
-        if blocked_stories > 0:
-            blocked_pct = (blocked_stories / total_stories) * 100
-            if blocked_pct > SPRINT_BLOCKED_HIGH_PCT:
-                risk_score += SPRINT_BLOCKED_HIGH_RISK
-                risk_factors.append(f"{blocked_pct:.0f}% stories blocked")
-            else:
-                risk_score += SPRINT_BLOCKED_LOW_RISK
-                risk_factors.append(f"{blocked_stories} blocked stories")
-        
-        # Factor 2: Progress vs time (max 40 points)
-        time_pct = (days_elapsed / sprint_duration_days) * 100
-        progress_pct = (completed_points / total_points) * 100 if total_points > 0 else 0
-        
-        if progress_pct < (time_pct - 20):
-            risk_score += SPRINT_BEHIND_SCHEDULE_RISK
-            risk_factors.append(f"Behind schedule ({progress_pct:.0f}% vs {time_pct:.0f}% time)")
-        elif progress_pct < time_pct:
-            risk_score += SPRINT_SLIGHT_BEHIND_RISK
-        
-        # Factor 3: Scope creep (max 20 points)
-        if total_points > original_points:
-            scope_increase = ((total_points - original_points) / original_points) * 100
-            if scope_increase > SPRINT_SCOPE_CREEP_HIGH_PCT:
-                risk_score += SPRINT_SCOPE_CREEP_HIGH_RISK
-                risk_factors.append(f"Scope increased {scope_increase:.0f}%")
-            else:
-                risk_score += SPRINT_SCOPE_CREEP_LOW_RISK
-        
-        # Factor 4: Completion rate (max 10 points)
-        completion_rate = (completed_stories / total_stories) * 100 if total_stories > 0 else 0
-        if completion_rate < SPRINT_LOW_COMPLETION_PCT and time_pct > SPRINT_TIME_ELAPSED_PCT:
-            risk_score += SPRINT_LOW_COMPLETION_RISK
-            risk_factors.append("Low completion rate")
-        
-        risk_score = min(risk_score, 100)
-        risk_level = await self._classify_risk_level(risk_score)
-        
+        from intelligence import sprint_risk
+        elapsed = sprint_risk.elapsed_share(sprint.get("start_date"), sprint.get("end_date"), sprint.get("status") or "planning")
+        result = sprint_risk.assess(completed_points, total_points, blocked_stories, elapsed)
+        if original_points and total_points > original_points:
+            result["risk_factors"].append(f"Scope increased {(total_points - original_points) / original_points:.0%}")
         return {
             "sprint_id": sprint_id,
-            "risk_score": risk_score,
-            "risk_level": risk_level,
-            "risk_factors": risk_factors,
+            **result,
             "metrics": {
                 "total_stories": total_stories,
                 "completed_stories": completed_stories,
+                "in_progress_stories": in_progress_stories,
                 "blocked_stories": blocked_stories,
                 "total_points": total_points,
                 "completed_points": completed_points,
-                "progress_pct": progress_pct,
-                "time_pct": time_pct,
-            }
+            },
         }
 
     async def analyze_deployment(
@@ -459,54 +267,28 @@ class RiskEngine:
                 }
             }
         
-        risk_score = 0
-        risk_factors = []
-        
-        # Factor 1: Build failures (max 30 points)
-        build_failure_rate = (builds_failed / builds_total) * 100 if builds_total > 0 else 0
-        if build_failure_rate > DEPLOY_BUILD_FAILURE_HIGH_PCT:
-            risk_score += DEPLOY_BUILD_FAILURE_HIGH_RISK
-            risk_factors.append(f"High build failure rate ({build_failure_rate:.0f}%)")
-        elif build_failure_rate > DEPLOY_BUILD_FAILURE_LOW_PCT:
-            risk_score += DEPLOY_BUILD_FAILURE_LOW_RISK
-        
-        # Factor 2: Deployment failures (max 40 points)
-        deploy_failure_rate = (deployments_failed / deployments_total) * 100 if deployments_total > 0 else 0
-        if deploy_failure_rate > DEPLOY_DEPLOY_FAILURE_HIGH_PCT:
-            risk_score += DEPLOY_DEPLOY_FAILURE_HIGH_RISK
-            risk_factors.append(f"High deployment failure rate ({deploy_failure_rate:.0f}%)")
-        elif deploy_failure_rate > DEPLOY_DEPLOY_FAILURE_LOW_PCT:
-            risk_score += DEPLOY_DEPLOY_FAILURE_LOW_RISK
-        
-        # Factor 3: Rollbacks (max 30 points)
-        if rollbacks > 0:
-            rollback_rate = (rollbacks / deployments_total) * 100 if deployments_total > 0 else 0
-            if rollback_rate > DEPLOY_ROLLBACK_HIGH_PCT:
-                risk_score += DEPLOY_ROLLBACK_HIGH_RISK
-                risk_factors.append(f"{rollbacks} rollbacks ({rollback_rate:.0f}%)")
-            else:
-                risk_score += DEPLOY_ROLLBACK_LOW_RISK
-                risk_factors.append(f"{rollbacks} rollbacks")
-        
-        risk_score = min(risk_score, 100)
-        risk_level = await self._classify_risk_level(risk_score)
-        
+        # DORA change fail rate: deployments that needed immediate intervention. A rollback is usually
+        # also counted as a failed deployment, so the larger count is used, not the sum.
+        change_fail_rate = max(deployments_failed, rollbacks) / deployments_total * 100
+        risk_level = ("LOW" if change_fail_rate <= DORA_2023_HIGH_PERFORMER_PCT
+                      else "MEDIUM" if change_fail_rate <= DORA_2023_MEDIUM_PERFORMER_PCT else "HIGH")
         return {
             "deployment_id": deployment_id,
-            "risk_score": risk_score,
+            "risk_score": None,
             "risk_level": risk_level,
-            "risk_factors": risk_factors,
+            "risk_factors": [] if risk_level == "LOW" else [f"Change fail rate {change_fail_rate:.0f}%"],
             "metrics": {
                 "builds_total": builds_total,
                 "builds_passed": builds_passed,
                 "builds_failed": builds_failed,
-                "build_failure_rate": build_failure_rate,
+                "build_failure_rate": builds_failed / builds_total * 100 if builds_total else None,
                 "deployments_total": deployments_total,
                 "deployments_successful": deployments_successful,
                 "deployments_failed": deployments_failed,
-                "deploy_failure_rate": deploy_failure_rate,
+                "deploy_failure_rate": deployments_failed / deployments_total * 100,
+                "change_fail_rate": change_fail_rate,
                 "rollbacks": rollbacks,
-            }
+            },
         }
 
     async def classify_risk(self, risk_score: int) -> str:
@@ -527,7 +309,7 @@ class RiskEngine:
         config = await get_risk_config_service().get_configuration(project_id=evidence.repository_id)
         return {"weights": _risk_weights(config), "base_risk": config.base_risk,
                 "thresholds": _plain(getattr(config, "risk_thresholds", None)),
-                "baseline": "repository" if baseline else "fallback"}
+                "baseline": "repository" if baseline else "fallback", "missing_evidence": "not_scored"}
 
     async def analyze_evidence(
         self,
@@ -584,7 +366,8 @@ class RiskEngine:
         dimension_scores["size_deviation"] = round(alpha_score, 1)
         if z_size > 2.0:
             risk_factors.append(
-                f"PR is {z_size:.1f}x larger than this repo's normal size"
+                f"PR is {z_size:.1f}x larger than this repo's normal size" if baseline
+                else f"Large change ({lines_changed} lines)"
             )
 
         # ── 2. Hotspot weight (beta) ──────────────────────────────────────────
@@ -608,7 +391,7 @@ class RiskEngine:
         # ── 4. Missing test weight (delta) ────────────────────────────────────
         coverage = evidence.testing.coverage_percentage
         if coverage is None:
-            delta_score = 70.0
+            delta_score = 0.0  # unmeasured is reported, never scored
             risk_factors.append("No test coverage data available")
         elif coverage < 60.0:
             delta_score = 100.0
@@ -618,7 +401,7 @@ class RiskEngine:
             risk_factors.append(f"Test coverage below threshold: {coverage:.0f}%")
         else:
             delta_score = 0.0
-        dimension_scores["test_coverage_gap"] = round(delta_score, 1)
+        dimension_scores["test_coverage_gap"] = None if coverage is None else round(delta_score, 1)
 
         # ── 5. Security score (epsilon) ───────────────────────────────────────
         sec = evidence.security
@@ -675,10 +458,8 @@ class RiskEngine:
         )
 
         risk_score = int(min(100, max(0, BASE_RISK + weighted + bonus + cicd_bonus)))
-        # Confidence adjustment — if evidence is degraded, widen uncertainty
         confidence_note = ""
         if evidence.analysis_quality.confidence < 0.7:
-            risk_score = min(100, risk_score + 5)  # slight conservative bump
             confidence_note = f" (confidence: {evidence.analysis_quality.confidence:.1f})"
 
         dimensions = [
@@ -695,11 +476,11 @@ class RiskEngine:
         ]
         return {
             "risk_score": risk_score,
-            "risk_level": RiskRules.classify_risk_level(risk_score),
+            "risk_level": await self._classify_risk_level(risk_score, evidence.repository_id),
             "risk_factors": risk_factors,
             "dimension_scores": dimension_scores,
             "confidence_note": confidence_note,
             "explanation": {"base_risk": BASE_RISK, "weighted_points": weighted, "dimensions": dimensions,
                             "change_points": bonus, "ci_points": cicd_bonus,
-                            "confidence_points": 5 if confidence_note else 0},
+                            "confidence_points": 0},
         }

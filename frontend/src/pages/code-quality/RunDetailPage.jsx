@@ -6,7 +6,6 @@ import { PageHeader } from '../../components/layout/PageHeader';
 import { Card } from '../../components/common/Card';
 import { Table } from '../../components/common/Table';
 import { Button } from '../../components/common/Button';
-import { RiskBadge } from '../../components/common/RiskBadge';
 import { Select } from '../../components/common/Select';
 import { LoadingState } from '../../components/common/LoadingState';
 import { ErrorState } from '../../components/common/ErrorState';
@@ -134,6 +133,27 @@ function Tabs({ active, onChange }) {
   );
 }
 
+const GATE_STATUS = { passed: 'Passed', failed: 'Failed', not_verified: 'Not verified', not_measured: 'Not measured' };
+
+function QualityGate({ gate }) {
+  if (!gate) return null;
+  return (
+    <Card title="Quality gate conditions"
+      subtitle="Adapted from SonarQube's Sonar way and applied to the analysed files" style={{ marginBottom: 24 }}>
+      <div style={{ overflowX: 'auto' }}><table style={{ borderCollapse: 'collapse', minWidth: 420 }}>
+        <thead><tr>{['Condition', 'Required', 'Measured', 'Result'].map((label) =>
+          <th key={label} scope="col" style={{ textAlign: 'left', padding: '0.25rem 1.25rem 0.25rem 0' }}>{label}</th>)}</tr></thead>
+        <tbody>{gate.conditions.map((item) => <tr key={item.condition}>
+          <td style={{ padding: '0.25rem 1.25rem 0.25rem 0' }}>{item.condition}</td>
+          <td>{item.limit}</td>
+          <td>{item.value == null ? '—' : Number(item.value.toFixed(1))}</td>
+          <td>{GATE_STATUS[item.status]}</td>
+        </tr>)}</tbody>
+      </table></div>
+    </Card>
+  );
+}
+
 function ScoreCards({ run, findingsTotal, qualityRan, findingsError }) {
   const isCompleted = run?.status === 'completed';
   const qualityGrade = isCompleted ? (run?.quality_grade || '—') : '—';
@@ -154,9 +174,11 @@ function ScoreCards({ run, findingsTotal, qualityRan, findingsError }) {
         {run?.quality_comparison && <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.8125rem' }}>Head revision</p>}
       </Card>
       <Card padding="md">
-        <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-muted)' }}>Risk (separate from quality)</span>
+        <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-muted)' }}>Quality gate</span>
         <div style={{ marginTop: '0.5rem' }}>
-          {isCompleted && run?.risk_score != null ? <RiskBadge level={run?.risk_level} score={run?.risk_score} size="md" /> : (
+          {isCompleted && run?.quality_gate ? (
+            <span style={{ fontSize: '1.5rem', fontWeight: 600, color: 'var(--text-primary)' }}>{GATE_STATUS[run.quality_gate.status]}</span>
+          ) : (
             <span style={{ color: 'var(--text-muted)', fontSize: '0.875rem' }}>
               {ACTIVE.includes(run?.status) ? 'Available after analysis completes' : 'Not measured in this run'}
             </span>
@@ -193,7 +215,7 @@ function RevisionComparison({ run, navigate }) {
         {' '}Quality score: {comparison[side + '_score'] ?? 'Not measured'}
         {' · '}{SIDE_STATUS[comparison[side + '_status']] || comparison[side + '_status'] || 'status not recorded'}
       </p>)}
-      <p>Displayed quality and risk scores use the head revision.</p>
+      <p>The displayed quality score and gate use the head revision.</p>
       <p>Quality score change: {comparison.delta ?? 'Not comparable'}
         {comparison.delta == null && WITHHELD_REASONS[comparison.delta_withheld_reason]
           ? ` (${WITHHELD_REASONS[comparison.delta_withheld_reason]})` : ''}</p>
@@ -462,6 +484,7 @@ export function RunDetailPage() {
 
       {tab === 'overview' && <div role="tabpanel" id="panel-overview" aria-labelledby="tab-overview">
         <ScoreCards run={run} findingsTotal={findingsData?.total ?? topData?.total} qualityRan={qualityRan} findingsError={findingsError} />
+        <QualityGate gate={run?.quality_gate} />
         {run?.quality_comparison && <RevisionComparison run={run} navigate={navigate} />}
         {run?.finding_changes && <FindingChanges changes={run.finding_changes} />}
         {findingsEnabled && <Card title="Highest-priority findings" style={{ marginBottom: 24 }}>
