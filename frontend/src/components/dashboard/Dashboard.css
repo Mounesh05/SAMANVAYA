@@ -4,7 +4,7 @@
 .dash {
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
+  gap: 24px;
   max-width: 1440px;
 }
 
@@ -21,7 +21,7 @@
 .dash-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1.5rem;
+  gap: 24px;
   align-items: stretch;
 }
 
@@ -45,7 +45,7 @@
 .dash-stack {
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
+  gap: 24px;
 }
 
 /* A sub-heading inside a panel, between two charts. */
@@ -98,7 +98,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-  margin-top: 1rem;
 }
 
 /* A compact list of recent items (events, executions). */

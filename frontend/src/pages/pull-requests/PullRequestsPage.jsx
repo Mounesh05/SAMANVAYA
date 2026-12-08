@@ -118,9 +118,15 @@ export function PullRequestsPage() {
     {
       key: 'title',
       header: 'Title',
-      render: (pr) => <span style={{ fontWeight: '600' }}>{pr.title}</span>,
+      render: (pr) => (
+        <div style={{ minWidth: '13rem' }}>
+          <span style={{ fontWeight: '600' }}>{pr.title}</span>
+          <span className="cell-sub">
+            <span>{pr.author_login || pr.author || '—'}</span> · <span title={formatDate(pr.created_at)}>{timeAgo(pr.created_at)}</span>
+          </span>
+        </div>
+      ),
     },
-    { key: 'author', header: 'Author', render: (pr) => pr.author_login || pr.author || '—' },
     { key: 'ci_status', header: 'CI', render: (pr) => {
       const actions = pr.github_actions_ci;
       if (!pr.ci_status && actions?.runs?.length) {
@@ -133,7 +139,7 @@ export function PullRequestsPage() {
         );
       }
       return (
-        <span title={pr.ci_unavailable_reason || ''}>
+        <span title={pr.ci_unavailable_reason || ''} style={{ display: 'block', minWidth: '11rem' }}>
           {pr.ci_evidence_status === 'unavailable' ? 'Unavailable' : pr.ci_status || 'No check evidence'}
           {pr.failing_checks?.length > 0 && (
             <small style={{ display: 'block', color: 'var(--danger)' }}>{pr.failing_checks.join(', ')}</small>
@@ -144,34 +150,23 @@ export function PullRequestsPage() {
     } },
     {
       key: 'status',
-      header: 'Status',
-      render: (pr) => <StatusBadge status={pr.status} />,
-    },
-    {
-      key: 'review_status',
-      header: 'Review',
+      header: 'Status / review',
       render: (pr) => (
-        <StatusBadge status={pr.review_status || 'pending'} />
+        <div style={{ display: 'grid', gap: 4, justifyItems: 'start' }}>
+          <StatusBadge status={pr.status} />
+          <StatusBadge status={pr.review_status || 'pending'} />
+        </div>
       ),
     },
     {
       key: 'risk_level',
       header: 'Review priority',
       render: (pr) => pr.risk_level ? (
-        <div>
+        <div style={{ minWidth: '9rem' }}>
           <RiskBadge level={pr.risk_level} size="sm" />
           {pr.risk_factors?.length > 0 && <small style={{ display: 'block', color: 'var(--text-muted)' }}>{pr.risk_factors.join('; ')}</small>}
         </div>
       ) : '—',
-    },
-    {
-      key: 'created_at',
-      header: 'Created',
-      render: (pr) => (
-        <span title={formatDate(pr.created_at)}>
-          {timeAgo(pr.created_at)}
-        </span>
-      ),
     },
     {
       key: 'actions',
@@ -233,7 +228,7 @@ export function PullRequestsPage() {
         </p>
       )}
       {/* Summary Cards */}
-      <div className="work-grid" style={{ '--column-min': '9rem', gap: 16, marginBottom: 24 }}>
+      <div className="work-grid" style={{ '--column-min': '9rem', }}>
         <MetricCard title="Total PRs" value={prs.length} />
         <MetricCard title="Open" value={prs.filter((pr) => pr.status === 'open').length} />
         <MetricCard

@@ -5,6 +5,8 @@ import { codeQualityApi } from '../../api/codeQuality.api';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Card } from '../../components/common/Card';
 import { Table } from '../../components/common/Table';
+import { Badge } from '../../components/common/Badge';
+import { MetricCard } from '../../components/common/MetricCard';
 import { Button } from '../../components/common/Button';
 import { Select } from '../../components/common/Select';
 import { LoadingState } from '../../components/common/LoadingState';
@@ -14,6 +16,7 @@ import { getGradeColor } from '../../utils/formatters';
 import { PermissionGuard } from '../../auth/PermissionGuard';
 import { PERMISSIONS } from '../../auth/permissions';
 import { fileScopeLabel, qualityStatus, qualityTone } from './qualityStatus';
+import './CodeQuality.css';
 
 const TONE_COLOR = { success: 'var(--success)', warning: 'var(--warning)', danger: 'var(--danger)', active: 'var(--text-secondary)' };
 import { DiscoveredFunctions } from './DiscoveredFunctions';
@@ -135,70 +138,49 @@ function Tabs({ active, onChange }) {
 
 const GATE_STATUS = { passed: 'Passed', failed: 'Failed', not_verified: 'Not verified', not_measured: 'Not measured' };
 
+const GATE_TONE = { passed: 'success', failed: 'danger', not_verified: 'warning' };
+const GATE_COLUMNS = [
+  { key: 'condition', header: 'Condition', width: '46%', render: (item) => <>{item.condition}</> },
+  { key: 'status', header: 'Result', width: '18%', render: (item) => <Badge variant={GATE_TONE[item.status]}>{GATE_STATUS[item.status]}</Badge> },
+  { key: 'limit', header: 'Required', width: '18%' },
+  { key: 'value', header: 'Measured', width: '18%', render: (item) => (item.value == null ? '—' : Number(item.value.toFixed(1))) },
+];
+
 function QualityGate({ gate }) {
   if (!gate) return null;
   return (
     <Card title="Quality gate conditions"
       subtitle="Adapted from SonarQube's Sonar way and applied to the analysed files" style={{ marginBottom: 24 }}>
-      <div style={{ overflowX: 'auto' }}><table style={{ borderCollapse: 'collapse', minWidth: 420 }}>
-        <thead><tr>{['Condition', 'Required', 'Measured', 'Result'].map((label) =>
-          <th key={label} scope="col" style={{ textAlign: 'left', padding: '0.25rem 1.25rem 0.25rem 0' }}>{label}</th>)}</tr></thead>
-        <tbody>{gate.conditions.map((item) => <tr key={item.condition}>
-          <td style={{ padding: '0.25rem 1.25rem 0.25rem 0' }}>{item.condition}</td>
-          <td>{item.limit}</td>
-          <td>{item.value == null ? '—' : Number(item.value.toFixed(1))}</td>
-          <td>{GATE_STATUS[item.status]}</td>
-        </tr>)}</tbody>
-      </table></div>
+      <Table columns={GATE_COLUMNS} data={gate.conditions} keyExtractor={(item) => item.condition} />
     </Card>
   );
 }
 
 function ScoreCards({ run, findingsTotal, qualityRan, findingsError }) {
   const isCompleted = run?.status === 'completed';
-  const qualityGrade = isCompleted ? (run?.quality_grade || '—') : '—';
+  const gate = isCompleted && run?.quality_gate;
+  const hasTotal = !findingsError && qualityRan && isCompleted && findingsTotal != null;
+  const languages = run?.detected_languages?.length ? run.detected_languages.join(', ')
+    : run?.language && run.language !== 'unknown' ? run.language : 'Undetermined';
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: '1.25rem', marginBottom: 24 }}>
-      <Card padding="md">
-        <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-muted)' }}>Quality score</span>
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.5rem', marginTop: '0.35rem' }}>
-          <span style={{ fontSize: '2.25rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-            {run?.quality_score != null ? run.quality_score : '—'}
-          </span>
-          <span style={{ fontSize: '1rem', color: 'var(--text-muted)' }}>/ 100</span>
-          <span style={{ fontSize: '1rem', fontWeight: 600, color: getGradeColor(qualityGrade), marginLeft: '0.35rem' }}>
-            {isCompleted && run?.quality_grade && `(${qualityGrade})`}
-          </span>
-        </div>
-        {run?.quality_score == null && <p>Quality score unavailable</p>}
-        {run?.quality_comparison && <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.8125rem' }}>Head revision</p>}
-      </Card>
-      <Card padding="md">
-        <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-muted)' }}>Quality gate</span>
-        <div style={{ marginTop: '0.5rem' }}>
-          {isCompleted && run?.quality_gate ? (
-            <span style={{ fontSize: '1.5rem', fontWeight: 600, color: 'var(--text-primary)' }}>{GATE_STATUS[run.quality_gate.status]}</span>
-          ) : (
-            <span style={{ color: 'var(--text-muted)', fontSize: '0.875rem' }}>
-              {ACTIVE.includes(run?.status) ? 'Available after analysis completes' : 'Not measured in this run'}
-            </span>
-          )}
-        </div>
-      </Card>
-      <Card padding="md">
-        <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-muted)' }}>Detected languages</span>
-        <div style={{ fontSize: '1.25rem', fontWeight: 600, color: 'var(--text-primary)', marginTop: '0.35rem', textTransform: 'capitalize' }}>
-          {run?.detected_languages?.length ? run.detected_languages.join(', ')
-            : run?.language && run.language !== 'unknown' ? run.language : 'Undetermined'}
-        </div>
-        {run?.detected_languages?.length > 1 && run.language !== 'unknown' && <small>Primary language: {run.language}</small>}
-      </Card>
-      {!run?.quality_comparison && <Card padding="md">
-        <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-muted)' }}>Total findings</span>
-        <div style={{ fontSize: '1.5rem', fontWeight: 600, color: 'var(--text-primary)', marginTop: '0.35rem' }}>
-          {findingsError ? 'Retrieval failed' : qualityRan && isCompleted && findingsTotal != null ? `${findingsTotal} recorded findings` : 'Quality checks not established'}
-        </div>
-      </Card>}
+    <div className="work-grid" style={{ '--column-min': '12rem', marginBottom: 24 }}>
+      <MetricCard title="Quality score"
+        value={<>
+          <span>{run?.quality_score ?? '—'}</span>
+          {run?.quality_score != null && <span style={{ fontSize: '1rem', fontWeight: 400, color: 'var(--text-muted)' }}> / 100</span>}
+        </>}
+        subtitle={<>
+          {run?.quality_score == null && <span>Quality score unavailable</span>}
+          {isCompleted && run?.quality_grade && <span style={{ fontWeight: 600, color: getGradeColor(run.quality_grade) }}>Grade {run.quality_grade}</span>}
+          {run?.quality_comparison && <span> Head revision</span>}
+        </>} />
+      <MetricCard title="Quality gate" value={gate ? GATE_STATUS[gate.status] : '—'}
+        subtitle={gate ? `${gate.conditions.filter((item) => item.status === 'passed').length} of ${gate.conditions.length} conditions passed`
+          : ACTIVE.includes(run?.status) ? 'Available after analysis completes' : 'Not measured in this run'} />
+      <MetricCard title="Detected languages" value={<span style={{ textTransform: 'capitalize' }}>{languages}</span>}
+        subtitle={run?.detected_languages?.length > 1 && run.language !== 'unknown' && `Primary language: ${run.language}`} />
+      {!run?.quality_comparison && <MetricCard title="Total findings" value={hasTotal ? findingsTotal : '—'}
+        subtitle={findingsError ? 'Retrieval failed' : hasTotal ? 'Recorded by the checks that ran' : 'Quality checks not established'} />}
     </div>
   );
 }
@@ -482,7 +464,7 @@ export function RunDetailPage() {
       </p>
       <Tabs active={tab} onChange={setTab} />
 
-      {tab === 'overview' && <div role="tabpanel" id="panel-overview" aria-labelledby="tab-overview">
+      {tab === 'overview' && <div className="run-panel" role="tabpanel" id="panel-overview" aria-labelledby="tab-overview">
         <ScoreCards run={run} findingsTotal={findingsData?.total ?? topData?.total} qualityRan={qualityRan} findingsError={findingsError} />
         <QualityGate gate={run?.quality_gate} />
         {run?.quality_comparison && <RevisionComparison run={run} navigate={navigate} />}
@@ -491,13 +473,16 @@ export function RunDetailPage() {
           {topData?.actionable_total === 0 && topData?.contextual_total > 0 &&
             <p>No actionable findings were recorded by the checks that ran. This is not proof the code is defect-free.
               {' '}{topData.contextual_total} contextual diagnostic(s) are listed for review and excluded from scoring.</p>}
-          {topError ? <ErrorState message={topError.message} /> : topData?.findings?.length ? <ol style={{ paddingLeft: '1.25rem', lineHeight: 1.6, marginTop: 0 }}>
+          {topError ? <ErrorState message={topError.message} /> : topData?.findings?.length ? <ol className="finding-list">
             {topData.findings.map((f) => <li key={f.id || `${f.file_path}:${f.line_number}:${f.rule_id}`}>
               {f.scope === 'project_context'
                 ? <span style={{ fontWeight: 600, fontSize: '0.75rem' }}>Contextual</span>
                 : <Severity value={f.severity} />}
-              {' · '}<Location finding={f} /> · {f.message}
-              {f.scope === 'project_context' && <small> · Contextual diagnostic (reported {f.severity}), likely caused by the isolated analysis environment; excluded from scoring</small>}
+              <div>
+                <div>{f.message}</div>
+                <Location finding={f} />
+                {f.scope === 'project_context' && <small className="cell-sub">Contextual diagnostic (reported {f.severity}), likely caused by the isolated analysis environment; excluded from scoring</small>}
+              </div>
             </li>)}
           </ol> : <p>{emptyMessage}</p>}
           {topData?.total > (topData?.findings?.length || 0) &&
@@ -514,7 +499,7 @@ export function RunDetailPage() {
             }}})}>Reanalyze revision</Button></PermissionGuard>}
       </div>}
 
-      {tab === 'findings' && <div role="tabpanel" id="panel-findings" aria-labelledby="tab-findings">
+      {tab === 'findings' && <div className="run-panel" role="tabpanel" id="panel-findings" aria-labelledby="tab-findings">
         {run?.quality_comparison ? <>
           {run?.finding_changes && <FindingChanges changes={run.finding_changes} />}
           <p>Each revision's complete findings are in its own report: use the base and head links in the Overview tab.</p>
@@ -548,7 +533,7 @@ export function RunDetailPage() {
         </Card>}
       </div>}
 
-      {tab === 'metrics' && <div role="tabpanel" id="panel-metrics" aria-labelledby="tab-metrics">
+      {tab === 'metrics' && <div className="run-panel" role="tabpanel" id="panel-metrics" aria-labelledby="tab-metrics">
         {run?.complexity ? <Card title="Source metrics" style={{ marginBottom: 24 }}>
           <p>Average cyclomatic complexity: {run.complexity.average_complexity ?? 'Not measured'}</p>
           <p>Maximum cyclomatic complexity: {run.complexity.max_complexity ?? 'Not measured'}</p>
@@ -561,7 +546,7 @@ export function RunDetailPage() {
         <RiskExplanation run={run} />
       </div>}
 
-      {tab === 'evidence' && <div role="tabpanel" id="panel-evidence" aria-labelledby="tab-evidence">
+      {tab === 'evidence' && <div className="run-panel" role="tabpanel" id="panel-evidence" aria-labelledby="tab-evidence">
         {!run?.quality_comparison && <AnalysisScope run={run} />}
         {run?.quality_comparison && <RevisionComparison run={run} navigate={navigate} />}
         <AIProvenance run={run} />

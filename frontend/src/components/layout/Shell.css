@@ -306,8 +306,7 @@
   justify-content: space-between;
   gap: 1rem;
   padding: 0 2rem;
-  background: color-mix(in srgb, var(--bg-primary) 88%, transparent);
-  backdrop-filter: saturate(1.4) blur(10px);
+  background: var(--bg-primary);
   border-bottom: 1px solid var(--border-subtle);
 }
 
@@ -630,10 +629,24 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  align-items: flex-end;
-  gap: 16px;
+  align-items: center;
+  gap: 16px 24px;
   margin-bottom: 24px;
 }
+
+.page-header > div:first-child { flex: 1 1 22rem; min-width: 0; }
+
+/* One vertical rhythm for every page: 24px between sections, 16px between a filter row and its table.
+   Pages carry their own inline margins, hence !important. */
+.app-main > div:has(> .page-header) {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.app-main > div:has(> .page-header) > * { margin-block: 0 !important; min-width: 0; }
+.app-main > div:has(> .page-header) > .button { align-self: flex-start; }
+.app-main > div:has(> .page-header) > :not(.page-header, .work-grid, .card) + .table-container { margin-top: -8px !important; }
 
 .page-header-title,
 .page-header-actions {
@@ -652,7 +665,8 @@
 }
 
 .page-header-description {
-  max-width: 70ch;
+  max-width: 96ch;
+  text-wrap: pretty;
   margin-top: 6px;
   font-size: 0.9375rem;
   color: var(--text-secondary);

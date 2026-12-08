@@ -20,6 +20,7 @@ import { formatDate } from '../../utils/dates';
 import { getGradeColor } from '../../utils/formatters';
 import { PermissionGuard } from '../../auth/PermissionGuard';
 import { PERMISSIONS } from '../../auth/permissions';
+import { missingEvidence } from './AIInterpretation';
 import { fileScopeLabel, isQualityActive, qualityStatus, qualityTone } from './qualityStatus';
 import './CodeQuality.css';
 
@@ -220,47 +221,46 @@ function QualityHistory({ prior, user }) {
   const runs = historyData?.history || [];
 
   const columns = [
-    { key: 'run_id', header: 'Run ID', render: (r) => <span className="font-mono">{r.run_id}</span> },
-    { key: 'file_scope', header: 'Scope', render: fileScopeLabel },
+    { key: 'run_id', header: 'Run', render: (r) => <><strong>{fileScopeLabel(r)}</strong> <span className="cell-sub font-mono">{r.run_id}</span></> },
     {
       key: 'target',
-      header: 'Branch / PR',
-      render: (r) => r.pr_number
+      header: 'Branch / PR, language',
+      render: (r) => <>{r.pr_number
         ? <span>PR #{r.pr_number}</span>
         : r.repository_ref
           ? <code>{r.repository_ref}</code>
           : r.commit_sha
             ? <code title={r.commit_sha}>{r.commit_sha.slice(0, 8)}</code>
-            : <span className="cq-note">Default</span>,
+            : <span className="cq-note">Default</span>}{' '}
+        <span className="cell-sub" style={{ textTransform: 'capitalize' }}>{r.language && r.language !== 'unknown' ? r.language : 'Undetermined'}</span></>,
     },
-    { key: 'language', header: 'Language', render: (r) => <span style={{ textTransform: 'capitalize', fontWeight: '600' }}>{r.language && r.language !== 'unknown' ? r.language : 'Undetermined'}</span> },
     {
       key: 'quality_score',
       header: 'Quality score',
-      render: (r) => (
-        r.quality_score != null ? (
+      render: (r) => (<>
+        {r.quality_score != null ? (
           <span style={{ fontWeight: '600', color: r.quality_grade ? getGradeColor(r.quality_grade) : 'var(--text-primary)' }}>
             {r.quality_score}/100
           </span>
         ) : (
-          <span style={{ color: 'var(--text-muted)', fontSize: '0.8125rem' }}>
+          <span style={{ color: 'var(--text-muted)', fontSize: '0.8125rem', whiteSpace: 'nowrap' }}>
             {isQualityActive(r) ? 'Pending' : 'Not measured'}
           </span>
-        )
-      ),
-    },
-    {
-      key: 'quality_gate',
-      header: 'Quality gate',
-      render: (r) => <span>{{ passed: 'Passed', failed: 'Failed', not_verified: 'Not verified' }[r.quality_gate?.status] || 'Not measured'}</span>,
+        )}
+        {r.quality_gate?.status && <span className="cell-sub">
+          Gate: {{ passed: 'passed', failed: 'failed', not_verified: 'not verified' }[r.quality_gate.status]}</span>}
+      </>),
     },
     {
       key: 'status',
       header: 'Status',
       render: (r) => (
-        <span className="cq-status" data-tone={qualityTone(r)}>
-          {qualityStatus(r)}
-        </span>
+        <>
+          <span className="cq-status" data-tone={qualityTone(r)}>
+            {qualityStatus(r)}
+          </span>{' '}
+          {missingEvidence(r) && <span className="cell-sub">Not measured: {missingEvidence(r)}</span>}
+        </>
       ),
     },
     { key: 'created_at', header: 'Date', render: (r) => formatDate(r.created_at) },

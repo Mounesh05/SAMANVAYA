@@ -121,7 +121,7 @@ export function TransferRequestsPage() {
       />
 
       {/* Status Filters */}
-      <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1.5rem' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1.5rem' }}>
         {Object.entries(STATUS_FILTERS).map(([status, label]) => (
           <Button
             key={status}

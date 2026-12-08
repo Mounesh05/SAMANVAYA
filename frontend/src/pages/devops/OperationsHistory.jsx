@@ -18,7 +18,7 @@ const safeRepository = (repo) => typeof repo === 'string' && /^[\w.-]+\/[\w.-]+$
 
 export function AttemptLink({ run, label }) {
   const name = run.name || 'Workflow';
-  const title = label || `${name} #${run.id} · attempt ${run.attempt}`;
+  const title = label || <>{name} <span className="cell-sub">#{run.id} · attempt {run.attempt}</span></>;
   return safeRepository(run.repository) && number(run.id) && number(run.attempt)
     ? <a href={`https://github.com/${run.repository}/actions/runs/${run.id}/attempts/${run.attempt}`} target="_blank" rel="noreferrer">{title}</a>
     : title;
@@ -33,6 +33,11 @@ export function DeploymentLink({ row, children }) {
 export function utcTimestamp(value) {
   const timestamp = Date.parse(value);
   return Number.isFinite(timestamp) ? new Date(timestamp).toISOString().replace('T', ' ').slice(0, 19) : '—';
+}
+
+export function UtcTime({ value }) {
+  const [day, time] = utcTimestamp(value).split(' ');
+  return <span style={{ whiteSpace: 'nowrap' }}>{day} {time && <span className="cell-sub">{time}</span>}</span>;
 }
 
 function Result({ state }) {
@@ -73,11 +78,12 @@ export function OperationsHistory({ kind }) {
     workflows
       ? { key: 'name', header: 'Workflow', render: (row) => <AttemptLink run={row} /> }
       : { key: 'id', header: 'Deployment', render: (row) => params.deployment_id ? `#${row.id}` : <DeploymentLink row={row}>#{row.id}</DeploymentLink> },
-    { key: 'repository', header: 'Repository' },
-    workflows ? { key: 'branch', header: 'Branch' } : { key: 'environment', header: 'Environment' },
+    ...(workflows
+      ? [{ key: 'branch', header: 'Branch and repository', render: (row) => <div style={{ minWidth: '15rem' }}>{row.branch || '—'} <span className="cell-sub">{row.repository}</span></div> }]
+      : [{ key: 'repository', header: 'Repository' }, { key: 'environment', header: 'Environment' }]),
     { key: 'sha', header: 'Commit', render: (row) => <CommitLink repository={row.repository} sha={row.sha} /> },
     { key: 'status', header: 'Status', render: (row) => <Result state={row.conclusion || row.status} /> },
-    { key: 'updated_at', header: 'Updated (UTC)', render: (row) => utcTimestamp(row.updated_at) },
+    { key: 'updated_at', header: 'Updated (UTC)', render: (row) => <UtcTime value={row.updated_at} /> },
   ];
   if (workflows) columns.push({ key: 'details', header: 'Details', render: (row) => row.project_id
     ? <WorkflowAttemptButton projectId={row.project_id} repository={row.repository} runId={row.id}

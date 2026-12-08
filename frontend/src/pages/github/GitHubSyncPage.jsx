@@ -234,7 +234,7 @@ export function GitHubSyncPage() {
             {mappings.map((m, i) => {
               const n = mappings.length > 1 ? ` (developer ${i + 1})` : '';
               const rowFilled = Object.values(m).some((v) => v.trim());
-              return <div key={i} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr)) auto', gap: '0.75rem', alignItems: 'end' }}>
+              return <div key={i} className="mapping-row">
                 <Input label={`Employee ID${n}`} value={m.employee_id} required={rowFilled} onChange={(e) => updateMapping(i, 'employee_id', e.target.value)} />
                 <Input label={`GitHub Username${n}`} value={m.github_username} required={rowFilled} onChange={(e) => updateMapping(i, 'github_username', e.target.value)} />
                 <Input label={`Developer Branch${n}`} value={m.branch} required={rowFilled} onChange={(e) => updateMapping(i, 'branch', e.target.value)} />
@@ -244,7 +244,7 @@ export function GitHubSyncPage() {
             })}
             <div><Button type="button" variant="secondary" size="sm" onClick={() => setMappings([...mappings, blankMapping])}>Add developer</Button></div>
           </fieldset>
-          <Button type="submit" variant="primary" isLoading={projectConfigMutation.isPending}
+          <Button type="submit" variant="primary" isLoading={projectConfigMutation.isPending} style={{ gridColumn: '1 / -1', justifySelf: 'start' }}
             disabled={incompleteMapping || duplicateMapping || configUnknown}>
             Validate & Save Configuration
           </Button>

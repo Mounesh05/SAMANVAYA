@@ -49,12 +49,43 @@ const ENVIRONMENT_SKIPS = {
   'npm-audit:package-manifest-unavailable': 'dependency_unmeasured',
 };
 
+// "kind:detail", where the detail itself may contain colons (npm-audit:package-manifest-unavailable).
+const splitReason = (reason) => {
+  const [kind, ...detail] = String(reason).split(':');
+  return [kind, detail.join(':')];
+};
+
+// Runs saved without a composite report status (PR revisions, older runs) still record what was skipped.
+const isPartialWithoutReport = (run) => !run?.report_status && run?.status === 'completed' && run.quality_analysis_status === 'partial';
+
+function recordedReasons(run) {
+  if (run?.report_incomplete_reasons || !isPartialWithoutReport(run)) return run?.report_incomplete_reasons || [];
+  return [
+    ...(run.tools_skipped?.length ? ['static_tools_skipped:' + run.tools_skipped.join(',')] : []),
+    ...['base', 'head'].filter((side) => run.quality_comparison?.[side + '_status'] === 'partial')
+      .map((side) => side + '_revision_partially_measured'),
+    ...(run.is_truncated ? ['scope_truncated'] : []),
+  ];
+}
+
+const SHORT_GAPS = { coverage_unmeasured: 'test coverage', coverage_partial: 'some test coverage',
+  dependency_unmeasured: 'dependencies', dependency_evidence_partial: 'some dependencies' };
+
+/** Short list of unmeasured evidence for the run history, e.g. "test coverage, dependencies". */
+export function missingEvidence(run) {
+  if (run?.status !== 'completed' || run.quality_analysis_status !== 'partial') return '';
+  return reportReasons(run).map((reason) => {
+    const [kind, detail] = splitReason(reason);
+    return kind === 'static_tools_skipped' ? detail.split(',').map((tool) => tool.split(':')[0]).join(', ') : SHORT_GAPS[kind];
+  }).filter(Boolean).join(', ');
+}
+
 /** Human-readable, de-duplicated report reasons (historical reports are translated, not changed). */
 export function reportReasons(run) {
   const partialDependencies = run?.dependency_advisory_provenance?.scope === 'partial';
   const out = [];
-  for (const reason of run?.report_incomplete_reasons || []) {
-    const [kind, detail] = String(reason).split(':');
+  for (const reason of recordedReasons(run)) {
+    const [kind, detail] = splitReason(reason);
     if (kind !== 'static_tools_skipped') { out.push(reason); continue; }
     const tools = (detail || '').split(',').filter(Boolean);
     const remaining = tools.filter(tool => !ENVIRONMENT_SKIPS[tool]);
@@ -79,7 +110,7 @@ export function dependencyAuditLabel(status) {
 }
 
 function reasonLabel(reason) {
-  const [kind, detail] = String(reason).split(':');
+  const [kind, detail] = splitReason(reason);
   if (kind.startsWith('ai_interpretation_')) {
     const codes = (detail || '').split(',').filter(Boolean);
     return `the AI interpretation is ${kind.replace('ai_interpretation_', '')}`
@@ -90,7 +121,7 @@ function reasonLabel(reason) {
 
 /** Composite report status: shown in words, never by colour alone. */
 export function ReportStatusNotice({ run }) {
-  const status = run?.report_status;
+  const status = run?.report_status || (isPartialWithoutReport(run) ? 'partial' : null);
   // A discovery-only run is not a quality report; its status line already says quality was not run.
   if (!status || status === 'complete' || status === 'not_a_quality_report') return null;
   const reasons = reportReasons(run);
@@ -250,7 +281,7 @@ export function RiskExplanation({ run }) {
   return <details style={{ marginBottom: 24 }}>
     <summary>How the supporting risk index was calculated</summary>
     <p>Base risk {explanation?.base_risk ?? policy?.base_risk}. Each signal contributes its weight multiplied by the signal divided by 100.</p>
-    <div style={{ overflowX: 'auto' }}><table>
+    <div className="table-container"><table className="work-table">
       <thead><tr>{['Dimension', 'Measurement', 'Weight', 'Signal', 'Risk points'].map(label =>
         <th key={label} scope="col">{label}</th>)}</tr></thead>
       <tbody>{dimensions.map(row => <tr key={row.dimension}>
@@ -285,14 +316,14 @@ export function ScoreExplanation({ explanation, policyDigest }) {
       <p style={{ lineHeight: 1.5 }}>{explanation.formula}.
         {explanation.renormalized && ' Some dimensions were not measured, so the weights of the measured ones were rescaled to add up to 1.'}
       </p>
-      <div style={{ overflowX: 'auto' }}>
-        <table style={{ borderCollapse: 'collapse', minWidth: 420 }}>
+      <div className="table-container">
+        <table className="work-table">
           <thead><tr>
             {['Dimension', 'Measured', 'Configured weight', 'Effective weight', 'Penalty', 'Score'].map((h) =>
-              <th key={h} scope="col" style={{ textAlign: 'left', padding: '0.25rem 0.75rem 0.25rem 0' }}>{h}</th>)}
+              <th key={h} scope="col">{h}</th>)}
           </tr></thead>
           <tbody>{explanation.dimensions.map((d) => <tr key={d.dimension}>
-            <td style={{ padding: '0.25rem 0.75rem 0.25rem 0' }}>{DIMENSION_LABELS[d.dimension] || d.dimension}</td>
+            <td>{DIMENSION_LABELS[d.dimension] || d.dimension}</td>
             <td>{d.measured ? 'Yes' : 'Not measured'}</td>
             <td>{d.configured_weight}</td>
             <td>{d.effective_weight ?? '—'}</td>

@@ -134,7 +134,7 @@ export function AIEvaluationPage() {
         subtitle="Evaluate developer contributions across public or private GitHub repositories using AI synthesis."
       />
 
-      <div className="work-grid" style={{ '--column-min': '420px' }}>
+      <div className="work-grid" style={{ '--column-min': '420px', alignItems: 'start' }}>
         {/* Input Form Card */}
         <Card title="Evaluation Parameters" subtitle="GitHub repository & developer details">
           <form onSubmit={handleEvaluate} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
@@ -171,7 +171,7 @@ export function AIEvaluationPage() {
               />
             </div>
 
-            <div className="form-columns">
+            <div className="form-columns" style={{ alignItems: 'end' }}>
               <Input
                 label="PR Number"
                 type="number"
@@ -219,21 +219,21 @@ export function AIEvaluationPage() {
           ) : evalResult ? (
             <div className="report-body">
               {evalResult.duplicate && (
-                <div style={{ padding: '0.75rem', color: 'var(--warning)', backgroundColor: 'var(--bg-elevated)' }}>
+                <div style={{ padding: '0.75rem', color: 'var(--warning)', backgroundColor: 'var(--bg-secondary)' }}>
                   This PR head already has a validated evaluation. Showing {evalResult.evaluation_id}.
                 </div>
               )}
               {evalResult.is_preliminary && evalResult.status !== 'completed' && (
-                <div style={{ padding: '0.75rem', color: 'var(--warning)', backgroundColor: 'var(--bg-elevated)' }}>
+                <div style={{ padding: '0.75rem', color: 'var(--warning)', backgroundColor: 'var(--bg-secondary)' }}>
                   Preliminary evaluation. Review evidence coverage before using this result.
                 </div>
               )}
               {evalResult.unsupported_references?.length > 0 && (
-                <div style={{ padding: '0.75rem', color: 'var(--danger)', backgroundColor: 'var(--bg-elevated)' }}>
+                <div style={{ padding: '0.75rem', color: 'var(--danger)', backgroundColor: 'var(--bg-secondary)' }}>
                   Evidence validation warning: {evalResult.unsupported_references.length} unsupported reference(s) were detected.
                 </div>
               )}
-              <div style={{ padding: '0.75rem', backgroundColor: 'var(--bg-elevated)', borderRadius: 'var(--radius-md)' }}>
+              <div style={{ padding: '0.75rem', backgroundColor: 'var(--bg-secondary)', borderRadius: 'var(--radius-md)' }}>
                 <strong>
                   {evalResult.is_preliminary && evalResult.status !== 'completed'
                     ? 'Preliminary PR-scoped evaluation'
@@ -250,8 +250,9 @@ export function AIEvaluationPage() {
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
+                  gap: '24px',
                   padding: '1rem',
-                  backgroundColor: 'var(--bg-elevated)',
+                  backgroundColor: 'var(--bg-secondary)',
                   borderRadius: 'var(--radius-md)',
                 }}
               >
@@ -263,7 +264,7 @@ export function AIEvaluationPage() {
                     {evalResult.overall_score == null ? 'Overall score unavailable' : `${evalResult.overall_score} / 10`}
                   </div>
                 </div>
-                <div style={{ textAlign: 'right' }}>
+                <div style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                   <div style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)' }}>
                     Human Baseline: <strong>{evalResult.human_score ?? '—'}</strong>
                   </div>

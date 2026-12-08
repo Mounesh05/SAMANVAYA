@@ -147,26 +147,25 @@ function AnalysisForm({ user }) {
     if (!current.isError && current.data?.report_available) await report.refetch();
   }
 
-  return <Card title="Manual PR analysis" style={{ marginTop: '1.5rem' }}>
-    <p>AI-assisted advisory analysis for review. Select a project’s connected repository and a pull request.</p>
+  return <Card title="Manual PR analysis" subtitle="AI-assisted advisory analysis for review. Select a project’s connected repository and a pull request.">
     <form aria-label="Manual PR analysis" onSubmit={submit} noValidate
-      style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem', alignItems: 'end', margin: '1rem 0' }}>
+      style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '16px', alignItems: 'end', marginBottom: '20px' }}>
       <Select label="Analysis project" value={project} options={options} disabled={start.isPending || projects.isPending || projects.isError}
         onChange={(event) => { setProject(event.target.value); setJobId(''); start.reset(); imported.reset(); setValidation(''); }} required />
       <Input label="Pull request number" type="number" min="1" value={pr} disabled={start.isPending}
         onChange={(event) => setPr(event.target.value)} required />
       <Button type="submit" disabled={start.isPending || projects.isPending || projects.isError}>Start advisory analysis</Button>
     </form>
-    {hasPermission(user, PERMISSIONS.MANAGE_TEST_AUTOMATION) && <section aria-label="Published QA evidence">
+    {hasPermission(user, PERMISSIONS.MANAGE_TEST_AUTOMATION) && <section aria-label="Published QA evidence" className="panel-section">
       <p>Import existing GitHub Actions JUnit and coverage artifacts before starting a new analysis. This reads published reports; it does not run tests or change GitHub. Existing immutable reports are not rewritten.</p>
-      <Input label="GitHub Actions run ID" value={workflowRun} inputMode="numeric" onChange={(event) => setWorkflowRun(event.target.value)} />
+      <div className="inline-form"><Input label="GitHub Actions run ID" value={workflowRun} inputMode="numeric" onChange={(event) => setWorkflowRun(event.target.value)} />
       <Button variant="secondary" disabled={imported.isPending || !project || !pr} onClick={() => {
         const number = Number(pr), run = Number(workflowRun);
         if (!Number.isSafeInteger(number) || number < 1 || !Number.isSafeInteger(run) || run < 1) {
           setValidation('Enter a positive PR number and GitHub Actions run ID.'); return;
         }
         setValidation(''); imported.mutate({ pr_number: number, workflow_run_id: run });
-      }}>Import published QA results</Button>
+      }}>Import published QA results</Button></div>
       {imported.isPending && <p role="status">Verifying published QA artifacts…</p>}
       {imported.isError && <p role="alert">{imported.error?.message || 'Published QA reports unavailable.'}</p>}
       {imported.data && <p role="status">
@@ -180,9 +179,9 @@ function AnalysisForm({ user }) {
     {projects.isError && <p role="alert">{errorMessage(projects.error)}</p>}
     {projects.data?.truncated && <p>Showing the first 100 authorized projects.</p>}
     {start.isPending && <p role="status">Preparing the pinned analysis…</p>}
-    <details>
+    <details className="panel-section">
       <summary>Open a previous analysis</summary>
-      <form onSubmit={(event) => {
+      <form className="inline-form" onSubmit={(event) => {
         event.preventDefault();
         if (!/^[a-f0-9]{64}$/.test(existingId.trim())) { setValidation('Enter a valid analysis ID.'); return; }
         setValidation(''); start.reset(); setJobId(existingId.trim());

@@ -213,7 +213,7 @@ export function IncidentsPage() {
 
       {/* Summary Metrics */}
       {(hasNextPage || statusFilter || search || severityFilter) && <p>Counts below cover the matching incidents loaded so far.</p>}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
+      <div className="work-grid" style={{ '--column-min': '9rem' }}>
         <MetricCard
           title="Active Incidents"
           value={filteredIncidents.filter((i) => i.status === 'open' || i.status === 'investigating').length}

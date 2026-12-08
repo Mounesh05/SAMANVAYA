@@ -205,10 +205,10 @@ export function PerformancePage() {
         }
       />
 
-      <p><Link to="/performance/assessments">Governed assessment records</Link></p>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '12px 24px' }}>
       {/* Engineer / Employee Selector */}
       {(visibleEmployees.length > 1 || seesEveryone) && visibleEmployees.length > 0 && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '1.5rem' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 16px' }}>
           <span style={{ fontSize: '0.875rem', fontWeight: '600', color: 'var(--text-muted)' }}>
             Select {isHRView ? 'Employee' : 'Engineer'}:
           </span>
@@ -224,6 +224,8 @@ export function PerformancePage() {
           </div>
         </div>
       )}
+        <Link to="/performance/assessments">Governed assessment records</Link>
+      </div>
 
       {!selectedDevId || isLoading ? (
         <LoadingState message="Loading performance evaluation data..." />
@@ -241,7 +243,7 @@ export function PerformancePage() {
         />
       ) : isHRView ? (
         /* ==================== HR-SAFE PERFORMANCE VIEW ==================== */
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.75rem' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
           {/* Main Score Card for HR */}
           <ScoreCard
             title={`${curr?.developer_name || selectedDevId} — Approved Performance`}
@@ -355,7 +357,7 @@ export function PerformancePage() {
         </div>
       ) : (
         /* ==================== ENGINEERING / LEADERSHIP VIEW ==================== */
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.75rem' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
           {/* Main Score Card */}
           <ScoreCard
             title={`${curr?.developer_name || selectedDevId} — Performance`}
@@ -465,7 +467,7 @@ export function PerformancePage() {
             </Card>
 
             {/* AI Insights, Strengths & Growth Areas */}
-            <Card title="Strengths & Growth Areas" subtitle="AI explanation of the contribution credit (advisory)">
+            {(aiEval?.strengths?.length > 0 || aiEval?.recommendations?.length > 0) && <Card title="Strengths & Growth Areas" subtitle="AI explanation of the contribution credit (advisory)">
               <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
                 {aiEval?.strengths && aiEval.strengths.length > 0 && (
                   <div>
@@ -493,7 +495,7 @@ export function PerformancePage() {
                   </div>
                 )}
               </div>
-            </Card>
+            </Card>}
           </div>
 
           {/* Historical Trend Table */}

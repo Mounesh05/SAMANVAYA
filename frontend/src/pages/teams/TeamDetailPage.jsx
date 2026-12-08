@@ -5,13 +5,14 @@ import { teamsApi } from '../../api/teams.api';
 import { employeesApi } from '../../api/employees.api';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { Card } from '../../components/common/Card';
+import { MetricCard } from '../../components/common/MetricCard';
 import { Table } from '../../components/common/Table';
 import { Button } from '../../components/common/Button';
 import { Modal } from '../../components/common/Modal';
 import { Select } from '../../components/common/Select';
 import { LoadingState } from '../../components/common/LoadingState';
 import { ErrorState } from '../../components/common/ErrorState';
-import { Users, UserCheck, ArrowLeft, MessageSquareQuote, Award, UserPlus } from 'lucide-react';
+import { ArrowLeft, MessageSquareQuote, Award, UserPlus } from 'lucide-react';
 import { ROLE_LABELS } from '../../utils/constants';
 import { useAuthStore } from '../../store/useAuthStore';
 import { canOpenPage } from '../../routes/access';
@@ -160,43 +161,10 @@ export function TeamDetailPage() {
         }
       />
 
-      {/* Team Info Cards */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))',
-          gap: '1.25rem',
-          marginBottom: '1.75rem',
-        }}
-      >
-        <Card padding="md">
-          <span style={{ fontSize: '0.8125rem', fontWeight: '600', color: 'var(--text-muted)' }}>Team Lead</span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.4rem' }}>
-            <UserCheck size={18} style={{ color: 'var(--purple)' }} />
-            <strong style={{ fontSize: '1.1rem', color: 'var(--text-primary)' }}>
-              {team?.team_lead_name || 'Unassigned'}
-            </strong>
-          </div>
-        </Card>
-
-        <Card padding="md">
-          <span style={{ fontSize: '0.8125rem', fontWeight: '600', color: 'var(--text-muted)' }}>Engineers</span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.4rem' }}>
-            <Users size={18} style={{ color: 'var(--cyan)' }} />
-            <strong style={{ fontSize: '1.1rem', color: 'var(--text-primary)' }}>
-              {members.length} members
-            </strong>
-          </div>
-        </Card>
-
-        <Card padding="md">
-          <span style={{ fontSize: '0.8125rem', fontWeight: '600', color: 'var(--text-muted)' }}>Assigned Projects</span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.4rem' }}>
-            <strong style={{ fontSize: '1.1rem', color: 'var(--text-primary)' }}>
-              {team?.project_ids?.length || 0} active
-            </strong>
-          </div>
-        </Card>
+      <div className="work-grid" style={{ '--column-min': '12rem' }}>
+        <MetricCard title="Team Lead" value={team?.team_lead_name || 'Unassigned'} />
+        <MetricCard title="Engineers" value={`${members.length} members`} />
+        <MetricCard title="Assigned Projects" value={`${team?.project_ids?.length || 0} active`} />
       </div>
 
       {/* Team Members Table */}

@@ -1,6 +1,6 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { AIInterpretation, ReportStatusNotice, RiskExplanation, dependencyAuditLabel } from '../pages/code-quality/AIInterpretation';
+import { AIInterpretation, ReportStatusNotice, missingEvidence, RiskExplanation, dependencyAuditLabel } from '../pages/code-quality/AIInterpretation';
 
 const completed = {
   status: 'completed', analysis: 'One unused import was added.', errors: [],
@@ -107,6 +107,18 @@ describe('AI interpretation card', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Report incomplete');
     expect(dependencyAuditLabel('not_checked_offline')).toMatch(/^not checked/);
     expect(dependencyAuditLabel('checked')).toBe('checked');
+  });
+
+  it('names the unmeasured evidence of a partial run saved without a report status', () => {
+    const run = { status: 'completed', quality_analysis_status: 'partial',
+      tools_skipped: ['coverage', 'npm-audit:package-manifest-unavailable', 'tsc:configuration-unavailable'] };
+    render(<ReportStatusNotice run={run} />);
+    const notice = screen.getByRole('status');
+    expect(notice).toHaveTextContent('test coverage was not measured');
+    expect(notice).toHaveTextContent('dependency vulnerabilities were not measured');
+    expect(notice).toHaveTextContent('some analysis tools did not run: tsc:configuration-unavailable');
+    expect(missingEvidence(run)).toBe('tsc, test coverage, dependencies');
+    expect(missingEvidence({ ...run, quality_analysis_status: 'available' })).toBe('');
   });
 
   it('renders model text as text, never HTML', () => {

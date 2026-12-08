@@ -68,7 +68,7 @@ export function ApprovalsPage() {
   const mine = mineQuery.data?.approvals || EMPTY;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
       <PageHeader
         title="Approvals"
         subtitle="Account changes need a second person: admin rights, role changes, and activation or deactivation."
@@ -80,8 +80,8 @@ export function ApprovalsPage() {
       )}
 
       <section style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-        <h2 style={{ fontSize: '1rem', margin: 0 }}>Waiting for you ({pending.length})</h2>
-        {pending.length === 0 && <p style={{ color: 'var(--text-muted)', margin: 0 }}>Nothing is waiting for your approval.</p>}
+        <h2 style={{ fontSize: '1rem', fontStretch: '100%', margin: 0 }}>Waiting for you ({pending.length})</h2>
+        {pending.length === 0 && <Card><p style={{ color: 'var(--text-muted)', fontSize: '0.875rem' }}>Nothing is waiting for your approval.</p></Card>}
         {pending.map((approval) => (
           <ApprovalCard
             key={approval.id}
@@ -118,8 +118,8 @@ export function ApprovalsPage() {
       </section>
 
       <section style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-        <h2 style={{ fontSize: '1rem', margin: 0 }}>Your requests ({mine.length})</h2>
-        {mine.length === 0 && <p style={{ color: 'var(--text-muted)', margin: 0 }}>You have no pending requests.</p>}
+        <h2 style={{ fontSize: '1rem', fontStretch: '100%', margin: 0 }}>Your requests ({mine.length})</h2>
+        {mine.length === 0 && <Card><p style={{ color: 'var(--text-muted)', fontSize: '0.875rem' }}>You have no pending requests.</p></Card>}
         {mine.map((approval) => (
           <ApprovalCard
             key={approval.id}

@@ -82,7 +82,7 @@ export function Card({
               </p>
             )}
           </div>
-          {action && <div style={{ flexShrink: 0 }}>{action}</div>}
+          {action && <div className="card-action" style={{ flexShrink: 0 }}>{action}</div>}
         </div>
       )}
       {children}

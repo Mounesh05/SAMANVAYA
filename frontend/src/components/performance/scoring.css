@@ -1,4 +1,5 @@
 .scoring-stack { display: flex; flex-direction: column; gap: 1.25rem; min-width: 0; }
+.app-main > .scoring-stack { gap: 24px; }
 .scoring-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1rem; }
 .scoring-field { display: flex; flex-direction: column; gap: .4rem; min-width: 0; }
 .scoring-field label { font-weight: 600; color: var(--text-secondary); font-size: .875rem; }

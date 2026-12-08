@@ -10,6 +10,31 @@
   margin-bottom: 0 !important;
 }
 
+/* Run report tabs: 24px between sections, 8-16px inside them. Sections carry inline margins, hence !important. */
+.run-panel { display: flex; flex-direction: column; gap: 24px; }
+.run-panel > * { margin-block: 0 !important; min-width: 0; }
+.run-panel > .button { align-self: flex-start; }
+.run-panel p + * { margin-top: 8px; }
+.run-panel ul:not([class]) { padding-left: 1.25rem; }
+.run-panel details > * + * { margin-top: 12px; }
+.run-panel h4:not(:first-child) { margin-top: 20px; }
+.run-panel p + .finding-list { margin-top: 16px; }
+
+.finding-list { margin: 0; padding: 0; list-style: none; }
+
+.finding-list > li {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border-subtle);
+  line-height: 1.5;
+}
+
+.finding-list > li:first-child { padding-top: 0; border-top: 0; }
+.finding-list > li:last-child { padding-bottom: 0; }
+
 .cq-filter {
   max-width: 320px;
   margin-bottom: 1rem;

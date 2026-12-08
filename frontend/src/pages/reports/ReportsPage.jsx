@@ -137,26 +137,13 @@ export function ReportsPage() {
         style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))',
-          gap: '1.5rem',
+          gap: '24px',
         }}
       >
         {reports.map((r) => (
-          <Card key={r.title} padding="lg" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+          <Card key={r.title} style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
             <div>
-              <div
-                style={{
-                  width: '44px',
-                  height: '44px',
-                  borderRadius: 'var(--radius-lg)',
-                  backgroundColor: 'var(--bg-elevated)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  marginBottom: '1rem',
-                }}
-              >
-                {r.icon}
-              </div>
+              <div style={{ display: 'flex', marginBottom: '12px' }}>{r.icon}</div>
               <h3 style={{ fontSize: '1.1rem', fontWeight: '600', color: 'var(--text-primary)' }}>
                 {r.title}
               </h3>
@@ -165,17 +152,17 @@ export function ReportsPage() {
               </p>
             </div>
 
-            <div style={{ marginTop: '1.5rem', paddingTop: '1rem', borderTop: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+            <div style={{ marginTop: '20px', paddingTop: '16px', borderTop: '1px solid var(--border-subtle)', display: 'grid', gap: '12px' }}>
               {r.canDownload && (
-                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                  <div style={{ flex: '1 1 160px', minWidth: 0 }}>
-                    <Input
-                      aria-label={`Purpose for downloading ${r.title}`}
-                      placeholder="Purpose (kept in the audit log)"
-                      value={purposes[r.report] || ''}
-                      onChange={(event) => setPurposes({ ...purposes, [r.report]: event.target.value })}
-                    />
-                  </div>
+                <Input
+                  aria-label={`Purpose for downloading ${r.title}`}
+                  placeholder="Purpose (kept in the audit log)"
+                  value={purposes[r.report] || ''}
+                  onChange={(event) => setPurposes({ ...purposes, [r.report]: event.target.value })}
+                />
+              )}
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                {r.canDownload && (
                   <Button
                     variant="primary"
                     size="sm"
@@ -185,20 +172,19 @@ export function ReportsPage() {
                   >
                     Download CSV
                   </Button>
-                </div>
-              )}
-              {r.target && (
-                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                )}
+                {r.target && (
                   <Button
                     variant="secondary"
                     size="sm"
                     rightIcon={<ArrowRight size={14} />}
+                    aria-label={`Open ${r.title}`}
                     onClick={() => navigate(r.target.to)}
                   >
-                    Open {r.title}
+                    Open
                   </Button>
-                </div>
-              )}
+                )}
+              </div>
             </div>
           </Card>
         ))}

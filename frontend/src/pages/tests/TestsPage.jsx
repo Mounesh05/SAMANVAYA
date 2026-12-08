@@ -273,8 +273,7 @@ export function TestsPage() {
   if (storiesQuery.error) return <ErrorState message={storiesQuery.error.message} onRetry={storiesQuery.refetch} />;
 
   const columns = [
-    { key: 'id', header: 'Test Case', render: (item) => <strong>{item.id}</strong> },
-    { key: 'title', header: 'Title', render: (item) => item.title },
+    { key: 'id', header: 'Test Case', render: (item) => <>{item.title} <code className="cell-sub">{item.id}</code></> },
     { key: 'story_id', header: 'Story', render: (item) => storyById.get(item.story_id)?.title || item.story_id || '—' },
     { key: 'priority', header: 'Priority', render: (item) => <Badge>{item.priority}</Badge> },
     { key: 'test_type', header: 'Type', render: (item) => item.test_type },
@@ -282,12 +281,12 @@ export function TestsPage() {
       key: 'actions',
       header: 'Actions',
       render: (item) => (
-        <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: '4px' }}>
           <Button size="sm" variant="secondary" onClick={() => { setStoredCase(item); setLastFailedExecution(null); setModal('detail'); }}>Details</Button>
           <Button size="sm" variant="primary" onClick={() => openExecution(item)}>Execute</Button>
           <Button size="sm" variant="ghost" onClick={() => openEditCase(item)}>Edit</Button>
           <Button size="sm" variant="ghost" onClick={() => cloneCase.mutate(item.id)}>Clone</Button>
-          <Button size="sm" variant="danger" onClick={() => {
+          <Button size="sm" variant="ghost" onClick={() => {
             if (window.confirm(`Archive test case "${item.id}"? Its execution history will remain.`)) {
               editCase.mutate({ caseId: item.id, data: { is_archived: true } });
             }
@@ -319,10 +318,10 @@ export function TestsPage() {
         {suites.length ? (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem' }}>
             {suites.map((suite) => (
-              <div key={suite.id} style={{ border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)', padding: '0.75rem', minWidth: 200 }}>
+              <div key={suite.id} style={{ border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-md)', padding: '12px 16px', minWidth: 200 }}>
                 <strong>{suite.name}</strong>
                 <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>{suite.story_id || 'Project suite'}</div>
-                <div style={{ display: 'flex', gap: '0.4rem' }}>
+                <div style={{ display: 'flex', gap: '4px', margin: '8px 0 -4px -12px' }}>
                   <Button size="sm" variant="ghost" onClick={() => { setSuiteForm({ ...suite, id: suite.id }); setModal('suite-edit'); }}>Edit</Button>
                   <Button size="sm" variant="ghost" onClick={() => {
                     if (window.confirm(`Archive suite "${suite.name}"? Existing cases and executions will be retained.`)) {

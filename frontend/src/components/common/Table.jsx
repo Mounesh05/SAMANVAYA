@@ -1,8 +1,8 @@
 import React from 'react';
 
 const isEmptyCell = (value) => value === null || value === undefined || value === false || value === '';
-// Short single-token values (IDs, names like DEMO-MOUNESH, dates) never break at a hyphen.
-const isToken = (value) => typeof value === 'string' && value.length <= 32 && !/\s/.test(value);
+// Short values (IDs, names like DEMO-MOUNESH, dates, timestamps) stay on one line.
+const isToken = (value) => typeof value === 'string' && (value.length <= 19 || (value.length <= 32 && !/\s/.test(value)));
 
 export function Table({
   columns = [], // [ { key, header, render, width, align } ]

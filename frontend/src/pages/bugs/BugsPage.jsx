@@ -174,7 +174,7 @@ export function BugsPage() {
         }
       />
       {feedback && <p role="status">{feedback}</p>}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '1rem', marginBottom: '1.25rem' }}>
+      <div className="work-grid" style={{ '--column-min': '9rem' }}>
         <MetricCard title="Defects" value={defects.length} />
         <MetricCard title="Open" value={openCount} />
         <MetricCard title="Awaiting Retest" value={retestCount} />
