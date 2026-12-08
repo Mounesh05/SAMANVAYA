@@ -8,6 +8,8 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
+from pymongo.errors import DuplicateKeyError
+
 from domain.models.workflow import (
     WORKFLOWS, StatusTransition
 )
@@ -15,6 +17,8 @@ from repositories.task_repository import TaskRepository
 from repositories.story_repository import StoryRepository
 from repositories.activity_repository import ActivityRepository
 from core.database import col
+
+logger = logging.getLogger(__name__)
 
 
 class WorkflowService:
@@ -59,111 +63,17 @@ class WorkflowService:
     ) -> dict:
         """
         Execute a validated status transition on a task.
-        
-        **TRANSACTION LIMITATION (DB-02):**
-        This method performs 3 sequential database writes without transaction support:
-        1. Update task status in tasks collection
-        2. Insert transition record in transitions collection
-        3. Insert activity record in activities collection
-        
-        If any write after the first succeeds partially, the system can be left in an
-        inconsistent state (e.g., status updated but no audit trail, or audit trail
-        without activity log).
-        
-        **Proper Fix:**
-        Requires repository layer to support MongoDB sessions. With session support,
-        wrap all three operations in a transaction:
-        ```python
-        async with session.start_transaction():
-            await self.task_repo.update({"id": task_id}, {"status": new_status}, session=session)
-            await self.transition_col.insert_one(transition.model_dump(), session=session)
-            await self.activity_repo.insert(activity_doc, session=session)
-        ```
-        
-        **Prerequisites:**
-        - MongoDB deployed as replica set (required for multi-document transactions)
-        - Repository layer extended to accept optional session parameter
-        - Session lifecycle management in service layer or route handlers
-        
-        Raises ValueError if transition is invalid.
+
+        Raises ValueError if the transition is invalid or the task changed meanwhile.
         Returns the updated task.
         """
-        task = await self.task_repo.find_one({"id": task_id})
-        if not task:
-            raise ValueError(f"Task {task_id} not found")
-        
-        current_status = task.get("status", "todo")
-        
-        if not self.validate_transition(current_status, new_status, "task"):
-            allowed = self.get_allowed_transitions(current_status, "task")
-            raise ValueError(
-                f"Cannot transition from '{current_status}' to '{new_status}'. "
-                f"Allowed: {allowed}"
-            )
-        
-        # TODO: Wrap in transaction when repository layer supports sessions (DB-02)
-        # Store the transition identity with the status even if a later history write fails.
         now = datetime.now(timezone.utc).isoformat()
-        transition_id = f"TR-{uuid.uuid4().hex.upper()}"
-        state = {"status": new_status, "blocked_since": now if new_status == "blocked" else None,
-                 # Delivery credit is counted in the period a task was finished; reopening clears it.
-                 "completed_at": now if new_status == "done" else None,
-                 "last_transition_id": transition_id}
-        try:
-            changed = await self.task_repo.update({
-                "id": task_id, "project_id": task.get("project_id"), "status": task.get("status"),
-                "last_transition_id": task.get("last_transition_id"),
-            }, state)
-            if not changed:
-                raise ValueError("Task state changed. Refresh before retrying the transition.")
-        except Exception as e:
-            logger = logging.getLogger(__name__)
-            logger.error(f"Failed to update task {task_id} status to {new_status}: {str(e)}")
-            raise
-        
-        # Record transition
-        transition = StatusTransition(
-            id=transition_id,
-            item_id=task_id,
-            item_type="task",
-            from_status=current_status,
-            to_status=new_status,
-            changed_by=user_id,
-            changed_by_name=user_name,
-            reason=reason,
-            created_at=now,
+        task = await self._transition(
+            self.task_repo, "task", task_id, new_status, user_id, user_name, reason, now,
+            {"blocked_since": now if new_status == "blocked" else None,
+             # Delivery credit is counted in the period a task was finished; reopening clears it.
+             "completed_at": now if new_status == "done" else None},
         )
-        try:
-            await self.transition_col.insert_one(transition.model_dump())
-        except Exception as e:
-            logger = logging.getLogger(__name__)
-            logger.error(f"Failed to record transition for task {task_id}: {str(e)}")
-            # Status already updated - inconsistent state
-            raise
-        
-        # Record activity
-        try:
-            await self.activity_repo.insert({
-                "id": f"ACT-{uuid.uuid4().hex[:8].upper()}",
-                "event_type": "status_changed",
-                "project_id": task.get("project_id"),
-                "item_type": "task",
-                "item_id": task_id,
-                "actor_id": user_id,
-                "actor_name": user_name,
-                "summary": f"{user_name} moved task {task_id} from {current_status} to {new_status}",
-                "details": {
-                    "from_status": current_status,
-                    "to_status": new_status,
-                    "reason": reason,
-                },
-                "created_at": now,
-            })
-        except Exception as e:
-            logger = logging.getLogger(__name__)
-            logger.error(f"Failed to record activity for task {task_id}: {str(e)}")
-            # Status and transition already recorded - inconsistent state
-            raise
 
         if new_status == "done":
             # Durable: recorded before returning; any API worker's score_refresh_queue runs it.
@@ -173,10 +83,10 @@ class WorkflowService:
                 try:
                     await enqueue(person)
                 except Exception:  # the transition stands; the next Done or a manual evaluation recomputes
-                    logging.getLogger(__name__).exception("Could not queue a score refresh for %s", person)
-        
-        return {**task, **state}
-    
+                    logger.exception("Could not queue a score refresh for %s", person)
+
+        return task
+
     async def transition_story(
         self,
         story_id: str,
@@ -187,104 +97,102 @@ class WorkflowService:
     ) -> dict:
         """
         Execute a validated status transition on a story.
-        
-        **TRANSACTION LIMITATION (DB-02):**
-        This method performs 3 sequential database writes without transaction support:
-        1. Update story status in stories collection
-        2. Insert transition record in transitions collection
-        3. Insert activity record in activities collection
-        
-        If any write after the first succeeds partially, the system can be left in an
-        inconsistent state (e.g., status updated but no audit trail, or audit trail
-        without activity log).
-        
-        **Proper Fix:**
-        Requires repository layer to support MongoDB sessions. With session support,
-        wrap all three operations in a transaction:
-        ```python
-        async with session.start_transaction():
-            await self.story_repo.update({"id": story_id}, {"status": new_status}, session=session)
-            await self.transition_col.insert_one(transition.model_dump(), session=session)
-            await self.activity_repo.insert(activity_doc, session=session)
-        ```
-        
-        **Prerequisites:**
-        - MongoDB deployed as replica set (required for multi-document transactions)
-        - Repository layer extended to accept optional session parameter
-        - Session lifecycle management in service layer or route handlers
-        
-        Raises ValueError if transition is invalid.
+
+        Raises ValueError if the transition is invalid or the story changed meanwhile.
         Returns the updated story.
         """
-        story = await self.story_repo.find_one({"id": story_id})
-        if not story:
-            raise ValueError(f"Story {story_id} not found")
-        
-        current_status = story.get("status", "todo")
-        
-        if not self.validate_transition(current_status, new_status, "story"):
-            allowed = self.get_allowed_transitions(current_status, "story")
+        return await self._transition(
+            self.story_repo, "story", story_id, new_status, user_id, user_name, reason,
+            datetime.now(timezone.utc).isoformat(), {},
+        )
+
+    async def _transition(self, repo, item_type, item_id, new_status, user_id, user_name, reason, now, extra) -> dict:
+        """Store the new status and its history entry in one write to the item.
+
+        The entry is then copied to the transitions and activities collections.
+        If that copy fails, the entry stays on the item and recover_history()
+        copies it later, so no status change is left without its history.
+        """
+        item = await repo.find_one({"id": item_id})
+        if not item:
+            raise ValueError(f"{item_type.capitalize()} {item_id} not found")
+
+        current_status = item.get("status", "todo")
+        if not self.validate_transition(current_status, new_status, item_type):
+            allowed = self.get_allowed_transitions(current_status, item_type)
             raise ValueError(
                 f"Cannot transition from '{current_status}' to '{new_status}'. "
                 f"Allowed: {allowed}"
             )
-        
-        # TODO: Wrap in transaction when repository layer supports sessions (DB-02)
-        # Update status
-        try:
-            await self.story_repo.update({"id": story_id}, {"status": new_status})
-        except Exception as e:
-            logger = logging.getLogger(__name__)
-            logger.error(f"Failed to update story {story_id} status to {new_status}: {str(e)}")
-            raise
-        
-        # Record transition
-        now = datetime.now(timezone.utc).isoformat()
+
         transition = StatusTransition(
-            id=f"TR-{uuid.uuid4().hex[:8].upper()}",
-            item_id=story_id,
-            item_type="story",
+            id=f"TR-{uuid.uuid4().hex.upper()}",
+            item_id=item_id,
+            item_type=item_type,
             from_status=current_status,
             to_status=new_status,
             changed_by=user_id,
             changed_by_name=user_name,
             reason=reason,
             created_at=now,
-        )
+        ).model_dump()
+        waiting = [*(item.pop("pending_history", None) or []),
+                   {"project_id": item.get("project_id"), "transition": transition}]
+        state = {"status": new_status, "last_transition_id": transition["id"], **extra}
+        # Conditional on what was read above, so two simultaneous changes cannot both apply.
+        changed = await repo.update({
+            "id": item_id, "project_id": item.get("project_id"), "status": item.get("status"),
+            "last_transition_id": item.get("last_transition_id"),
+        }, {**state, "pending_history": waiting})
+        if not changed:
+            raise ValueError(f"{item_type.capitalize()} state changed. Refresh before retrying the transition.")
+
         try:
-            await self.transition_col.insert_one(transition.model_dump())
-        except Exception as e:
-            logger = logging.getLogger(__name__)
-            logger.error(f"Failed to record transition for story {story_id}: {str(e)}")
-            # Status already updated - inconsistent state
-            raise
-        
-        # Record activity
-        try:
-            await self.activity_repo.insert({
-                "id": f"ACT-{uuid.uuid4().hex[:8].upper()}",
+            await self._write_history(repo, item_id, transition["id"], waiting)
+        except Exception:  # the change stands; its history is stored on the item until recovery copies it
+            logger.exception("History of %s %s will be completed by recovery", item_type, item_id)
+        return {**item, **state}
+
+    async def _write_history(self, repo, item_id: str, last_transition_id: str, waiting: list) -> None:
+        """Copy waiting entries to the history collections, then clear them. Safe to repeat."""
+        for entry in waiting:
+            move = entry["transition"]
+            activity = {
+                "id": f"ACT-{move['id'][3:]}",
                 "event_type": "status_changed",
-                "project_id": story.get("project_id"),
-                "item_type": "story",
-                "item_id": story_id,
-                "actor_id": user_id,
-                "actor_name": user_name,
-                "summary": f"{user_name} moved story {story_id} from {current_status} to {new_status}",
-                "details": {
-                    "from_status": current_status,
-                    "to_status": new_status,
-                    "reason": reason,
-                },
-                "created_at": now,
-            })
-        except Exception as e:
-            logger = logging.getLogger(__name__)
-            logger.error(f"Failed to record activity for story {story_id}: {str(e)}")
-            # Status and transition already recorded - inconsistent state
-            raise
-        
-        return {**story, "status": new_status}
-    
+                "project_id": entry["project_id"],
+                "item_type": move["item_type"],
+                "item_id": move["item_id"],
+                "actor_id": move["changed_by"],
+                "actor_name": move["changed_by_name"],
+                "summary": f"{move['changed_by_name']} moved {move['item_type']} {move['item_id']} "
+                           f"from {move['from_status']} to {move['to_status']}",
+                "details": {key: move[key] for key in ("from_status", "to_status", "reason")},
+                "created_at": move["created_at"],
+            }
+            for collection, doc in ((self.transition_col, move), (self.activity_repo.col, activity)):
+                try:  # _id is always unique, so a repeated copy cannot add a second entry
+                    await collection.update_one({"_id": doc["id"]}, {"$setOnInsert": doc}, upsert=True)
+                except DuplicateKeyError:
+                    pass
+        # A newer transition carries these entries too and clears them itself.
+        await repo.update_one({"id": item_id, "last_transition_id": last_transition_id},
+                              {"$unset": {"pending_history": ""}})
+
+    async def ensure_indexes(self) -> None:
+        """Keeps the frequent recover_history() check from scanning every item."""
+        for repo in (self.task_repo, self.story_repo):
+            await repo.col.create_index("pending_history", sparse=True)
+
+    async def recover_history(self) -> int:
+        """Copy history entries left on their items by an interrupted transition."""
+        recovered = 0
+        for repo in (self.task_repo, self.story_repo):
+            for item in await repo.find_all({"pending_history": {"$exists": True}}):
+                await self._write_history(repo, item["id"], item["last_transition_id"], item["pending_history"])
+                recovered += 1
+        return recovered
+
     async def get_transition_history(
         self, item_id: str, item_type: str = "task"
     ) -> list[dict]:

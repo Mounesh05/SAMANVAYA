@@ -4,10 +4,20 @@ Single client instance — collections accessed by name.
 Client is created lazily on first use, not at import time.
 """
 
+from bson.codec_options import TypeDecoder, TypeRegistry
+from bson.int64 import Int64
 from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
 from .config import settings
 
 _client: AsyncIOMotorClient = None
+
+
+class _PlainInt(TypeDecoder):
+    """Read 64-bit numbers as int: GitHub IDs no longer fit 32 bits, and evidence checks require a real int."""
+    bson_type = Int64
+
+    def transform_bson(self, value):
+        return int(value)
 
 
 def get_client() -> AsyncIOMotorClient:
@@ -20,6 +30,7 @@ def get_client() -> AsyncIOMotorClient:
             maxPoolSize=settings.DB_MAX_POOL_SIZE,
             minPoolSize=settings.DB_MIN_POOL_SIZE,
             serverSelectionTimeoutMS=5000,
+            type_registry=TypeRegistry([_PlainInt()]),
         )
     return _client
 

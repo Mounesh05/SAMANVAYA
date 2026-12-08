@@ -1,5 +1,6 @@
 """Extensible structural rules. Algorithm names and comments are never inputs."""
 
+import re
 from dataclasses import dataclass
 from typing import Callable
 
@@ -26,6 +27,16 @@ def facts(function, kind):
     return [e for e in function.evidence if e.kind == kind]
 
 
+COLLECTION_TYPE = re.compile(r"(typing\.)?(list|set|frozenset|array|readonlyarray|deque|mutableset|mutablesequence)\b|.*\[\]$", re.I)
+
+
+def on_collection(function, kind):
+    """Facts whose receiver is visibly a collection; a method name such as sort() proves nothing by itself."""
+    known = {e.subject for e in facts(function, "collection_binding")}
+    known |= {p["name"] for p in function.parameters if COLLECTION_TYPE.match(p.get("annotation") or "")}
+    return [e for e in facts(function, kind) if e.detail or e.subject in known]
+
+
 def traversal(function, removal):
     evidence = []
     sequences = {e.subject for e in facts(function, "collection_binding") if e.related == "sequence"}
@@ -45,7 +56,9 @@ def traversal(function, removal):
 
 def visited(function):
     evidence = []
-    for update in facts(function, "set_add"):
+    # A set passed down or captured by an exploring function has no visible type; the exploration vouches for it.
+    exploring = facts(function, "direct_recursion") or facts(function, "adjacency_iteration")
+    for update in facts(function, "set_add") if exploring else on_collection(function, "set_add"):
         guards = [e for e in facts(function, "membership_guard") if e.subject == update.subject]
         if guards:
             evidence.extend([update, *guards])
@@ -112,13 +125,13 @@ for rule in [
     PatternRule("recursive_graph_exploration", recursive_exploration,
                 "Indexed adjacency iteration occurs alongside a lexical self-call; recursive exploration is plausible."),
     PatternRule("priority_queue_operations", lambda f: facts(f, "heap_operation"), "Calls resolve syntactically through a heapq import; heap operations are indicated."),
-    PatternRule("sorting_operations", lambda f: facts(f, "sorting_call"), "A sorted/sort call is present; runtime dispatch and ordering semantics remain unverified."),
-    PatternRule("collection_filtering", lambda f: facts(f, "filtering_call") + facts(f, "filtering_comprehension"),
+    PatternRule("sorting_operations", lambda f: on_collection(f, "sorting_call"), "A sorted/sort call is present; runtime dispatch and ordering semantics remain unverified."),
+    PatternRule("collection_filtering", lambda f: on_collection(f, "filtering_call") + facts(f, "filtering_comprehension"),
                 "Filtering call or filtered comprehension syntax is present."),
-    PatternRule("collection_search", lambda f: facts(f, "searching_call") + (
+    PatternRule("collection_search", lambda f: on_collection(f, "searching_call") + (
         facts(f, "conditional_return") if facts(f, "iteration") else []),
         "Search-like calls or conditional returns within an iterative function are present."),
-    PatternRule("collection_accumulation", lambda f: facts(f, "aggregation_call") + (
+    PatternRule("collection_accumulation", lambda f: on_collection(f, "aggregation_call") + (
         [e for e in facts(f, "accumulator_update") if any(r.subject == e.subject for r in facts(f, "return_value"))]
         if facts(f, "iteration") else []), "Reduction or accumulation syntax is present."),
     PatternRule("memoized_recursion", memoized,

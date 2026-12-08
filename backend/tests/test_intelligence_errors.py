@@ -9,7 +9,7 @@ from api.routes import intelligence
 
 @pytest.mark.asyncio
 async def test_missing_sprint_is_404(monkeypatch):
-    monkeypatch.setattr(intelligence.risk_engine, "analyze_sprint", AsyncMock(return_value={"error": "Sprint not found"}))
+    monkeypatch.setattr(intelligence.risk_engine.sprint_repo, "find_by_id", AsyncMock(return_value=None))
     with pytest.raises(HTTPException) as caught:
         await intelligence.analyze_sprint("SPR-NONE", data={}, user={})
     assert caught.value.status_code == 404

@@ -38,6 +38,8 @@ async def _index_initializers():
     from domain.services.hitl_workflow_service import hitl_service
     from repositories.qa_repository import QARepository
     from core.security import ensure_revocation_indexes
+    from domain.services.workflow_service import WorkflowService
+    from repositories.sprint_repository import SprintRepository
     from domain.services.pm_blocked_work import ensure_blocked_work_indexes
     from domain.services.release_management import ensure_indexes as ensure_release_indexes
     from domain.services.dependency_collection import ensure_indexes as ensure_dependency_evidence_indexes
@@ -49,6 +51,8 @@ async def _index_initializers():
         ("blocked_work", ensure_blocked_work_indexes),
         ("release", ensure_release_indexes),
         ("dependency_collection", ensure_dependency_evidence_indexes),
+        ("one_active_sprint", SprintRepository().ensure_indexes),
+        ("status_history", WorkflowService().ensure_indexes),
     ]
 
 

@@ -70,7 +70,13 @@ async def process_due_jobs() -> int:
 
 
 async def run_worker() -> None:
+    from domain.services.workflow_service import WorkflowService
+    workflow = WorkflowService()
     while True:
+        try:
+            await workflow.recover_history()  # scores are computed from the status history
+        except Exception:
+            logger.exception("Status history recovery failed")
         try:
             await process_due_jobs()
         except asyncio.CancelledError:

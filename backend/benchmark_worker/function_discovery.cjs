@@ -104,7 +104,12 @@ function extract(sourceText, filePath) {
               if (method === 'pop') fact('lifo_remove', n, receiver, assigned);
               const kinds = {push: 'sequence_append', add: 'set_add', sort: 'sorting_call', filter: 'filtering_call',
                 find: 'searching_call', findIndex: 'searching_call', reduce: 'aggregation_call', has: 'membership_guard'};
-              if (kinds[method]) fact(kinds[method], n, receiver, symbol(n.arguments[0]));
+              const owner = n.expression.expression;  // values.filter(x => ...).sort(): the inner call returned an array
+              const chained = ts.isCallExpression(owner) && ts.isPropertyAccessExpression(owner.expression)
+                && ['filter', 'map', 'flatMap'].includes(owner.expression.name.text) && owner.arguments[0] && isFunction(owner.arguments[0]);
+              const evident = collectionKind(owner) || chained ? 'Receiver is a collection literal.' :
+                n.arguments[0] && isFunction(n.arguments[0]) ? 'Called with an inline callback.' : '';
+              if (kinds[method]) fact(kinds[method], n, receiver, symbol(n.arguments[0]), evident);
             }
             // Tests supply observed expectations, never verified requirements.
             if (target === 'expect' && n.arguments[0] && ts.isCallExpression(n.arguments[0])) {

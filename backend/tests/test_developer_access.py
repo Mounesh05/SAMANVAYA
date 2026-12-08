@@ -210,6 +210,7 @@ class TestDraftStories:
             {"id": "1", "status": "done", "points": 3}, {"id": "2", "status": "draft", "points": 8}])
         service.task_repo = AsyncMock()
         service.task_repo.find_by_sprint = AsyncMock(return_value=[])
+        service.task_repo.find_blocked_by_stories = AsyncMock(return_value=[])
         health = await service.calculate_sprint_health("SPR-1")
         assert (health["total_stories"], health["total_points"], health["completion_pct"]) == (1, 3, 100.0)
 

@@ -5,6 +5,7 @@ Sprint service for sprint management and Plan vs Reality logic.
 from datetime import datetime, timezone
 from typing import Optional
 import uuid
+from pymongo.errors import DuplicateKeyError
 from repositories.sprint_repository import SprintRepository
 from repositories.story_repository import StoryRepository
 from repositories.task_repository import TaskRepository
@@ -12,6 +13,25 @@ from domain.models.sprint import SprintCreate, Sprint
 
 # A sprint only moves forward, one step at a time.
 NEXT_STATUS = {"planning": "active", "active": "completed"}
+
+
+async def sprint_work(story_repo, task_repo, sprint_id: str) -> tuple[list, list]:
+    """A sprint's work items and the blocked ones among them.
+
+    Draft stories are proposals, not committed scope. Tasks without a story are
+    work items in their own right. A blocked task blocks its unfinished story,
+    which still counts once.
+    """
+    stories = [s for s in await story_repo.find_by_sprint(sprint_id) if s.get("status") != "draft"]
+    held_up = {t["story_id"] for t in await task_repo.find_blocked_by_stories([s["id"] for s in stories])} if stories else set()
+    items = [*stories, *(t for t in await task_repo.find_by_sprint(sprint_id) if not t.get("story_id"))]
+    blocked = [i for i in items if i.get("status") == "blocked"
+               or i["id"] in held_up and i.get("status") != "done"]
+    return items, blocked
+
+
+def work_points(items: list) -> int:
+    return sum(item.get("points", item.get("story_points", 1)) for item in items)
 
 
 class SprintNotFound(LookupError):
@@ -96,9 +116,12 @@ class SprintService:
             changes["completed_at"] = now
 
         # Conditional on the status read above, so two clicks cannot both apply.
-        updated = await self.sprint_repo.update_one(
-            {"id": sprint_id, "status": sprint.get("status")}, {"$set": changes}
-        )
+        try:
+            updated = await self.sprint_repo.update_one(
+                {"id": sprint_id, "status": sprint.get("status")}, {"$set": changes}
+            )
+        except DuplicateKeyError:  # another sprint was started after the check above
+            raise SprintStatusConflict("Another sprint is already active in this project. Complete it first.")
         if not updated:
             raise SprintStatusConflict("The sprint changed meanwhile. Reload and try again.")
         return Sprint(**{**sprint, **changes})
@@ -125,32 +148,15 @@ class SprintService:
         if not sprint:
             return {"error": "Sprint not found"}
 
-        # Get all stories in this sprint
-        # Draft stories are proposals, not committed sprint scope.
-        stories = [
-            story for story in await self.story_repo.find_by_sprint(sprint_id)
-            if story.get("status") != "draft"
-        ]
-        tasks = await self.task_repo.find_by_sprint(sprint_id)
-
-        # Tasks without a story are sprint work items in their own right.
-        standalone_tasks = [task for task in tasks if not task.get("story_id")]
-        work_items = [*stories, *standalone_tasks]
+        work_items, blocked = await sprint_work(self.story_repo, self.task_repo, sprint_id)
 
         total_stories = len(work_items)
-        total_points = sum(
-            item.get("points", item.get("story_points", 1))
-            for item in work_items
-        )
+        total_points = work_points(work_items)
 
         completed_stories = [item for item in work_items if item.get("status") == "done"]
-        completed_points = sum(
-            item.get("points", item.get("story_points", 1))
-            for item in completed_stories
-        )
+        completed_points = work_points(completed_stories)
 
         in_progress = [item for item in work_items if item.get("status") == "in_progress"]
-        blocked = [item for item in work_items if item.get("status") == "blocked"]
         
         completion_pct = (
             (completed_points / total_points * 100) if total_points > 0 else 0

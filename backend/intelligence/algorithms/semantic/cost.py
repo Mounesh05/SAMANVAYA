@@ -1782,6 +1782,12 @@ class Analyzer:
         if len(self.calls) < 64:
             self.calls.append({"line": line, "target": label[:120], "resolution": state, "detail": detail[:160]})
 
+    def unknown_callee(self, reason, line):
+        """Cost of a call whose body is not analysed: its memory is as unknown as its time."""
+        cost = self.unknown(reason, line)
+        self.frame["temps"].append(cost)
+        return cost
+
     def callback_cost(self, callback, element, line, label):
         """Cost of one invocation of a callback, or an opaque conditional symbol."""
         if callback is None:
@@ -1800,7 +1806,7 @@ class Analyzer:
             return cost
         if callback.kind == "function" and callback.func:
             summary = self.summarize(callback.func, [element], line)
-            return summary.time if summary is not None else self.unknown("callback summary unavailable", line)
+            return summary.time if summary is not None else self.unknown_callee("callback summary unavailable", line)
         name = (callback.origin or "callback").split(":", 1)[-1]
         identity = f"opaque:T_{name}"
         self.opaque.add(identity)
@@ -1832,14 +1838,14 @@ class Analyzer:
             if name in self.frame["locals"]:
                 self.guard_unresolved_effects(args, line)
                 self.record_call(line, name, "UNRESOLVED", "local binding is not a resolved function")
-                return add(base, self.unknown(f"call through local '{name}' is not resolved", line)), Val()
+                return add(base, self.unknown_callee(f"call through local '{name}' is not resolved", line)), Val()
             nested = f"{self.frame['qualified']}.{name}"
             if nested in self.functions:
                 return self.user_call(nested, node, args, base, line, label=name)
             if self.wildcard_import:
                 self.guard_unresolved_effects(args, line)
                 self.record_call(line, name, "UNRESOLVED", "wildcard import may rebind global names")
-                return add(base, self.unknown(f"wildcard import prevents resolving global '{name}'", line)), Val()
+                return add(base, self.unknown_callee(f"wildcard import prevents resolving global '{name}'", line)), Val()
             if name in self.functions and name in self.module_bindings:
                 return self.user_call(name, node, args, base, line, label=name)
             if name in self.imports and self.language == "python" and self.imports[name] in library.PY_MODULES:
@@ -1847,20 +1853,20 @@ class Analyzer:
             if name in self.imports:
                 self.guard_unresolved_effects(args, line)
                 self.record_call(line, name, "EXTERNAL", f"imported from {self.imports[name]}")
-                return add(base, self.unknown(f"cost of external '{self.imports[name]}' is not modelled", line)), Val()
+                return add(base, self.unknown_callee(f"cost of external '{self.imports[name]}' is not modelled", line)), Val()
             if self.language == "python" and name in self.classes and name in self.module_bindings:
                 return self.python_construct(name, node, args, base, line)
             if name in self.module_bindings:
                 self.guard_unresolved_effects(args, line)
                 self.record_call(line, name, "UNRESOLVED", "module-level rebinding of the name; target is not a known function")
-                return add(base, self.unknown(f"'{name}' is rebound in this module; callee cost is unknown", line)), Val()
+                return add(base, self.unknown_callee(f"'{name}' is rebound in this module; callee cost is unknown", line)), Val()
             if self.language == "python" and name in library.PY_BUILTINS:
                 return self.apply_model(library.PY_BUILTINS[name], name, None, args, arg_nodes, base, line)
             if self.language != "python" and name in library.JS_GLOBALS:
                 return self.apply_model(library.JS_GLOBALS[name], name, None, args, arg_nodes, base, line)
             self.guard_unresolved_effects(args, line)
             self.record_call(line, name, "UNRESOLVED", "no definition in the analysed source")
-            return add(base, self.unknown(f"callee '{name}' is not defined in the analysed source", line)), Val()
+            return add(base, self.unknown_callee(f"callee '{name}' is not defined in the analysed source", line)), Val()
         if callee.get("k") == "attr":
             oc, owner = self.expr(callee.get("object"))
             base = add(base, oc)
@@ -1875,7 +1881,7 @@ class Analyzer:
                     return self.apply_model(entry, qualified, None, args, arg_nodes, base, line)
                 self.guard_unresolved_effects(args, line)
                 self.record_call(line, label, "EXTERNAL", f"module function {qualified} has no trusted cost model")
-                return add(base, self.unknown(f"external '{qualified}' cost is not modelled", line)), Val()
+                return add(base, self.unknown_callee(f"external '{qualified}' cost is not modelled", line)), Val()
             if self.language != "python" and obj.get("k") == "name" and obj.get("name") in ("Math", "Array", "Object", "console", "Number") \
                     and self.builtin_visible(obj["name"]):
                 entry = library.JS_GLOBALS.get(f"{obj['name']}.{method}")
@@ -1886,11 +1892,11 @@ class Analyzer:
                 if target is None:
                     self.guard_unresolved_effects([owner, *args], line)
                     self.record_call(line, label, "UNRESOLVED", f"class {owner.cls} defines no '{method}'")
-                    return add(base, self.unknown(f"method '{method}' is not defined on {owner.cls}", line)), Val()
+                    return add(base, self.unknown_callee(f"method '{method}' is not defined on {owner.cls}", line)), Val()
                 if target == "POSSIBLE":
                     self.guard_unresolved_effects([owner, *args], line)
                     self.record_call(line, label, "POSSIBLE_TARGETS", "subclasses override the method; dispatch is dynamic")
-                    return add(base, self.unknown(f"'{method}' has several possible implementations", line)), Val()
+                    return add(base, self.unknown_callee(f"'{method}' has several possible implementations", line)), Val()
                 return self.user_call(target, node, args, base, line, label=label, receiver=owner)
             if owner is not None and owner.kind in COLLECTIONS | {"lazy"}:
                 model = library.method_model(self.language, owner.kind, method)
@@ -1911,14 +1917,14 @@ class Analyzer:
             self.guard_unresolved_effects([owner, *args], line)
             if owner is not None and owner.kind in COLLECTIONS:
                 self.record_call(line, label, "UNRESOLVED", f"{owner.kind}.{method} has no trusted cost model")
-                return add(base, self.unknown(f"'{owner.kind}.{method}()' has no cost model; its cost is unknown", line)), Val()
+                return add(base, self.unknown_callee(f"'{owner.kind}.{method}()' has no cost model; its cost is unknown", line)), Val()
             self.record_call(line, label, "UNRESOLVED", "receiver type is not resolved; no method is assumed from its name")
-            return add(base, self.unknown(f"receiver of '.{method}()' is not resolved; its cost is unknown", line)), Val()
+            return add(base, self.unknown_callee(f"receiver of '.{method}()' is not resolved; its cost is unknown", line)), Val()
         if callee.get("k") == "lambda":
             return add(base, self.callback_cost(Val("lambda", lam=callee), args[0] if args else Val(), line, "lambda")), Val()
         self.guard_unresolved_effects(args, line)
         self.record_call(line, "<dynamic>", "UNRESOLVED", "dynamic call expression")
-        return add(base, self.unknown("dynamic call target is not resolved", line)), Val()
+        return add(base, self.unknown_callee("dynamic call target is not resolved", line)), Val()
 
     def python_construct(self, name, node, args, base, line):
         """``Cls(...)`` for a class defined (unambiguously) in the analysed module.
@@ -1937,7 +1943,7 @@ class Analyzer:
             if external:
                 self.guard_unresolved_effects(args, line)
                 self.record_call(line, name, "UNRESOLVED", f"base class {external[0]} is not in the analysed source")
-                return add(base, self.unknown(f"constructor of '{name}' depends on external base '{external[0]}'", line)), Val()
+                return add(base, self.unknown_callee(f"constructor of '{name}' depends on external base '{external[0]}'", line)), Val()
             inner = [b for b in info.get("bases") or [] if b in self.classes]
             if not inner:
                 break
@@ -1983,7 +1989,7 @@ class Analyzer:
                 return cost, instance
             return add(*costs), instance
         self.record_call(line, f"new {name}", "UNRESOLVED", "constructor is not defined in the analysed source")
-        return add(*costs, self.unknown(f"constructor '{name}' is not resolved", line)), Val()
+        return add(*costs, self.unknown_callee(f"constructor '{name}' is not resolved", line)), Val()
 
     def summarize(self, qualified, args, line, receiver=None):
         try:
@@ -2016,12 +2022,12 @@ class Analyzer:
         if qualified in self.stack:
             self.guard_unresolved_effects([receiver, *args], line)
             self.record_call(line, label, "RESOLVED_STATIC", "mutual recursion")
-            return add(base, self.unknown(f"mutual recursion through '{qualified}' is not summarised", line)), Val()
+            return add(base, self.unknown_callee(f"mutual recursion through '{qualified}' is not summarised", line)), Val()
         function = self.functions.get(qualified) or {}
         if function.get("decorators"):
             self.guard_unresolved_effects([receiver, *args], line)
             self.record_call(line, label, "UNRESOLVED", "decorated function; runtime wrapper is not analysed")
-            return add(base, self.unknown(f"decorated callee '{qualified}' may be wrapped at runtime", line)), Val()
+            return add(base, self.unknown_callee(f"decorated callee '{qualified}' may be wrapped at runtime", line)), Val()
         if function.get("class_name") and receiver is None and self.language == "python":
             receiver = self.instance(function["class_name"])
         call_args = list(args)
@@ -2031,7 +2037,7 @@ class Analyzer:
         identifier = self.ev("call", line, f"call to {qualified}")
         summary = self.summarize(qualified, call_args, line, receiver=receiver)
         if summary is None:
-            return add(base, self.unknown(f"summary of '{qualified}' exceeds analysis bounds", line)), Val()
+            return add(base, self.unknown_callee(f"summary of '{qualified}' exceeds analysis bounds", line)), Val()
         self.frame["temps"].append(summary.space)
         if summary.space_conditional:
             self.space_conditional = True
@@ -2480,7 +2486,7 @@ class Analyzer:
         temps = [t for t in frame["temps"] if t is not None]
         output_dims = output.dimensions() if not output.is_zero else set()
         for temp in temps:
-            if output_dims and temp.dimensions() <= output_dims and frozenset(temp.monos) <= frozenset(output.monos):
+            if not temp.is_unknown and output_dims and temp.dimensions() <= output_dims and frozenset(temp.monos) <= frozenset(output.monos):
                 continue
             aux = add(aux, temp)
         return aux, output if not output.is_zero else Sym.one()

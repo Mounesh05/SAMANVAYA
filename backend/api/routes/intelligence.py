@@ -4,6 +4,7 @@ Exposes Layer 5 (Intelligence Engine) capabilities for testing and use.
 """
 
 from fastapi import APIRouter, HTTPException, Depends, Body
+from core.authorization import verify_project_access
 from core.dependencies import require_permission
 from core.permissions import Permission
 from intelligence.risk_engine import RiskEngine
@@ -69,6 +70,7 @@ async def analyze_sprint(
     Analyze sprint health: Plan vs Reality.
     
     This is the core intelligence calculation.
+    User must have access to the sprint's project.
     
     Example payload:
     ```json
@@ -83,6 +85,10 @@ async def analyze_sprint(
     }
     ```
     """
+    sprint = await risk_engine.sprint_repo.find_by_id(sprint_id)
+    if not sprint:
+        raise HTTPException(status_code=404, detail="Sprint not found")
+    await verify_project_access(user, sprint.get("project_id"))
     try:
         evidence = await risk_engine.analyze_sprint(
             sprint_id=sprint_id,

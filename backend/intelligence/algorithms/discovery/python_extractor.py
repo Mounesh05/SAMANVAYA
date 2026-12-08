@@ -225,7 +225,8 @@ def extract(source: str, path: str) -> dict:
                 if label == binding:
                     fact("direct_recursion", node, label, detail="Lexical self-call, not runtime binding proof.", arguments=[symbol(arg) for arg in node.args])
                 if label in {"sorted", "sum", "filter", "any", "all", "min", "max"} and label not in shadowed:
-                    fact({"sorted": "sorting_call", "sum": "aggregation_call", "filter": "filtering_call"}.get(label, "searching_call"), node, label)
+                    fact({"sorted": "sorting_call", "sum": "aggregation_call", "filter": "filtering_call"}.get(label, "searching_call"), node, label,
+                         detail="Builtin call.")
                 canonical = imports.get(label.split(".")[0], label.split(".")[0]) + ("." + label.split(".", 1)[1] if "." in label else "")
                 if canonical in {"heapq.heappush", "heapq.heappop", "heapq.heapify"}:
                     fact("heap_operation", node, symbol(node.args[0]) if node.args else "", canonical)
@@ -233,7 +234,8 @@ def extract(source: str, path: str) -> dict:
                     receiver, method = symbol(node.func.value), node.func.attr
                     if method in {"append", "add", "sort"}:
                         fact({"append": "sequence_append", "add": "set_add", "sort": "sorting_call"}[method], node,
-                             receiver, symbol(node.args[0]) if node.args else "")
+                             receiver, symbol(node.args[0]) if node.args else "",
+                             "Receiver is a collection literal." if collection_kind(node.func.value) else "")
             if isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp)) and any(g.ifs for g in node.generators):
                 fact("filtering_comprehension", node)
             if isinstance(node, ast.AugAssign) and isinstance(node.op, ast.Add):

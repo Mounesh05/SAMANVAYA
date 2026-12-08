@@ -10,6 +10,11 @@ class SprintRepository(BaseRepository):
     def __init__(self):
         super().__init__(col("sprints"))
 
+    async def ensure_indexes(self) -> None:
+        """One active sprint per project, even for two starts at the same instant."""
+        await self.col.create_index("project_id", name="one_active_sprint_per_project", unique=True,
+                                    partialFilterExpression={"status": "active"})
+
     async def find_active(self, project_id: str):
         """Find the active sprint for a project."""
         return await self.find_one({"project_id": project_id, "status": "active"})

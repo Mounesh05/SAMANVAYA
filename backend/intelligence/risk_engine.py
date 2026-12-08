@@ -32,6 +32,7 @@ from intelligence.rules.risk_rules import (
 from repositories.pr_repository import PRRepository
 from repositories.sprint_repository import SprintRepository
 from repositories.story_repository import StoryRepository
+from repositories.task_repository import TaskRepository
 from domain.services.risk_config_service import get_risk_config_service
 
 if TYPE_CHECKING:
@@ -73,6 +74,7 @@ class RiskEngine:
         self.pr_repo = PRRepository()
         self.sprint_repo = SprintRepository()
         self.story_repo = StoryRepository()
+        self.task_repo = TaskRepository()
         self._config_service = get_risk_config_service()
     
     async def _classify_risk_level(
@@ -268,14 +270,13 @@ class RiskEngine:
             completed_points = stories_data.get("completed_points") or 0
             original_points = stories_data.get("original_points") or total_points
         else:
-            # Query actual stories from the database
-            all_stories = await self.story_repo.find_all({"sprint_id": sprint_id})
-            total_stories = len(all_stories)
-            completed_stories = sum(1 for s in all_stories if s.get("status") == "completed")
-            in_progress_stories = sum(1 for s in all_stories if s.get("status") == "in_progress")
-            blocked_stories = sum(1 for s in all_stories if s.get("status") == "blocked")
-            total_points = sum(s.get("story_points") or 0 for s in all_stories)
-            completed_points = sum(s.get("story_points") or 0 for s in all_stories if s.get("status") == "completed")
+            # Same work items as sprint health, so both report the same counts.
+            from domain.services.sprint_service import sprint_work, work_points
+            items, blocked = await sprint_work(self.story_repo, self.task_repo, sprint_id)
+            done = [i for i in items if i.get("status") == "done"]
+            total_stories, completed_stories, blocked_stories = len(items), len(done), len(blocked)
+            in_progress_stories = sum(1 for i in items if i.get("status") == "in_progress")
+            total_points, completed_points = work_points(items), work_points(done)
             original_points = sprint.get("original_points") or total_points
         
         # Calculate elapsed days from sprint start_date
@@ -286,6 +287,8 @@ class RiskEngine:
         if start_date_str and end_date_str:
             start_dt = datetime.fromisoformat(start_date_str.replace("Z", "+00:00"))
             end_dt = datetime.fromisoformat(end_date_str.replace("Z", "+00:00"))
+            # Sprint dates are stored without a time zone.
+            start_dt, end_dt = (d if d.tzinfo else d.replace(tzinfo=timezone.utc) for d in (start_dt, end_dt))
             days_elapsed = max(0, (now - start_dt).days)
             sprint_duration_days = max(1, (end_dt - start_dt).days)
         else:
