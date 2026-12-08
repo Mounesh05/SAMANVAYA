@@ -11,6 +11,7 @@ import { Button } from '../../components/common/Button';
 import { Modal } from '../../components/common/Modal';
 import { Input } from '../../components/common/Input';
 import { Select } from '../../components/common/Select';
+import { FormError } from '../../components/common/FormError';
 import { SearchInput } from '../../components/common/SearchInput';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { RiskBadge } from '../../components/common/RiskBadge';
@@ -31,6 +32,52 @@ function MergeCheck({ pr }) {
     <small style={{ display: 'block', color: 'var(--text-muted)' }}>
       Merge check: {MERGE_CHECK[pr.merge_gate]}{missing.length > 0 && `. Missing: ${missing.join(', ').toLowerCase()}`}
     </small>
+  );
+}
+
+/** Leads refresh every open pull request of one project from its linked repository. */
+function SyncOpenPRs() {
+  const sessionScope = useSessionScope();
+  const queryClient = useQueryClient();
+  const [isOpen, setIsOpen] = useState(false);
+  const [selected, setSelected] = useState('');
+  const projects = useQuery({
+    queryKey: ['projects', 'list', sessionScope],
+    queryFn: () => projectsApi.list(),
+    enabled: isOpen,
+  });
+  const projectId = selected || projects.data?.[0]?.id || '';
+  const sync = useMutation({
+    mutationFn: async () => {
+      const config = await githubApi.getProjectConfig(projectId);
+      if (!config?.repository_name) throw new Error('This project has no linked repository. Link one on the GitHub Sync page.');
+      return githubApi.syncRepositoryPRs({
+        owner: config.repository_owner, repo: config.repository_name, project_id: projectId, state: 'open', limit: 100,
+      });
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['pull-requests'] }),
+  });
+  return (
+    <>
+      <Button leftIcon={<RefreshCw size={16} />} onClick={() => { sync.reset(); setIsOpen(true); }}>Sync open PRs</Button>
+      <Modal isOpen={isOpen} onClose={() => setIsOpen(false)} title="Sync open pull requests"
+        subtitle="Fetch every open pull request from the project's linked repository"
+        footer={<>
+          <Button variant="secondary" onClick={() => setIsOpen(false)}>Close</Button>
+          <Button onClick={() => sync.mutate()} isLoading={sync.isPending} disabled={!projectId}>Sync now</Button>
+        </>}>
+        <Select label="Project" value={projectId} disabled={sync.isPending}
+          onChange={(e) => { setSelected(e.target.value); sync.reset(); }}
+          options={(projects.data || []).map((project) => ({ value: project.id, label: project.name }))} />
+        <div style={{ marginTop: 16 }}>
+          <FormError error={projects.error || sync.error} />
+          <p role="status">
+            {sync.isPending ? 'Syncing. This can take a few minutes.'
+              : sync.data && `${sync.data.successful} synced${sync.data.failed ? `, ${sync.data.failed} failed` : ''}.`}
+          </p>
+        </div>
+      </Modal>
+    </>
   );
 }
 
@@ -119,7 +166,7 @@ export function PullRequestsPage() {
       key: 'title',
       header: 'Title',
       render: (pr) => (
-        <div style={{ minWidth: '13rem' }}>
+        <div style={{ minWidth: '12rem' }}>
           <span style={{ fontWeight: '600' }}>{pr.title}</span>
           <span className="cell-sub">
             <span>{pr.author_login || pr.author || '—'}</span> · <span title={formatDate(pr.created_at)}>{timeAgo(pr.created_at)}</span>
@@ -139,7 +186,7 @@ export function PullRequestsPage() {
         );
       }
       return (
-        <span title={pr.ci_unavailable_reason || ''} style={{ display: 'block', minWidth: '11rem' }}>
+        <span title={pr.ci_unavailable_reason || ''} style={{ display: 'block', minWidth: '10rem' }}>
           {pr.ci_evidence_status === 'unavailable' ? 'Unavailable' : pr.ci_status || 'No check evidence'}
           {pr.failing_checks?.length > 0 && (
             <small style={{ display: 'block', color: 'var(--danger)' }}>{pr.failing_checks.join(', ')}</small>
@@ -162,7 +209,7 @@ export function PullRequestsPage() {
       key: 'risk_level',
       header: 'Review priority',
       render: (pr) => pr.risk_level ? (
-        <div style={{ minWidth: '9rem' }}>
+        <div style={{ minWidth: '8rem' }}>
           <RiskBadge level={pr.risk_level} size="sm" />
           {pr.risk_factors?.length > 0 && <small style={{ display: 'block', color: 'var(--text-muted)' }}>{pr.risk_factors.join('; ')}</small>}
         </div>
@@ -173,7 +220,7 @@ export function PullRequestsPage() {
       header: 'Actions',
       render: (pr) => (
         <div style={{ display: 'flex', gap: '0.35rem' }}>
-          <Button variant="secondary" size="sm" onClick={e => { e.stopPropagation(); setAlgorithmPR(pr.id); }}>Algorithm findings</Button>
+          <Button variant="secondary" size="sm" onClick={e => { e.stopPropagation(); setAlgorithmPR(pr.id); }} aria-label={`Algorithm findings for pull request #${pr.pr_number}`}>Findings</Button>
           {(pr.html_url || pr.github_url) && (
             <Button
               variant="ghost"
@@ -218,7 +265,7 @@ export function PullRequestsPage() {
             >
               Sync PR
             </Button>
-          ) : undefined
+          ) : hasPermission(user, PERMISSIONS.SYNC_REPOSITORY_PRS) ? <SyncOpenPRs /> : undefined
         }
       />
 

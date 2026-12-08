@@ -6,7 +6,7 @@ to accessible projects / own organisation, is aggregated for performance with
 small groups hidden (D2-A), needs a purpose (D3-A) and is audited.
 """
 
-from datetime import date, timedelta
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock
 
 import pytest
@@ -21,7 +21,7 @@ def user(role, **extra):
 
 
 CEO, PM, HR, QA, DEV = user("CEO"), user("PM"), user("HR"), user("QA"), user("DEVELOPER")
-TODAY = date.today()
+TODAY = datetime.now(timezone.utc).date()  # UTC, like the service
 
 
 @pytest.fixture

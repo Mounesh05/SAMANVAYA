@@ -76,6 +76,26 @@ async def test_converted_guards_keep_lead_and_pm(module, name, allowed):
             await check(user=make_user("X", role))
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("repo,synced", [("App", True), ("other", False)])
+async def test_lead_syncs_only_the_linked_repository(repo, synced):
+    from api.routes import github
+    configs = AsyncMock()
+    configs.find_one.return_value = {"repository_owner": "acme", "repository_name": "app"}
+    request = github.RepoSyncRequest(owner="acme", repo=repo, project_id="PRJ-A")
+    with patch.object(github, "verify_project_access", AsyncMock()), patch.object(github, "col", return_value=configs), \
+            patch.object(github, "GitHubSyncService") as service:
+        service.return_value.sync_repository_prs = AsyncMock(return_value=[{"pr": {}}, {"error": "x"}])
+        if synced:
+            result = await github.sync_repository_prs(request, LEAD)
+            assert (result["successful"], result["failed"]) == (1, 1)
+        else:
+            with pytest.raises(HTTPException) as error:
+                await github.sync_repository_prs(request, LEAD)
+            assert error.value.status_code == 403
+            service.return_value.sync_repository_prs.assert_not_awaited()
+
+
 # ── Team scope for AI evaluations ───────────────────────────────────────────
 
 @pytest.mark.anyio

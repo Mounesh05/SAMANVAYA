@@ -11,7 +11,7 @@ from domain.services.github_sync_service import GitHubSyncService
 from domain.services.qa_workflow_provisioning_service import QAWorkflowProvisioningService
 from domain.models.github_project_config import GitHubProjectConfig
 from core.database import col
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from api.routes.dependency_collection import router as dependency_evidence_router
 import httpx
 import logging
@@ -39,7 +39,7 @@ class RepoSyncRequest(BaseModel):
     repo: str
     project_id: str
     state: str = "open"
-    limit: int = 10
+    limit: int = Field(10, ge=1, le=100)
 
 
 class QAWorkflowProvisionRequest(BaseModel):
@@ -320,6 +320,13 @@ async def list_project_pull_requests(
     return {"project_id": project_id, "pull_requests": prs, "total": len(prs)}
 
 
+async def _require_linked_repository(project_id, request):
+    link = await col(GITHUB_PROJECT_CONFIGS).find_one({"project_id": project_id})
+    if (not link or str(link.get("repository_owner", "")).casefold() != request.owner.casefold()
+            or str(link.get("repository_name", "")).casefold() != request.repo.casefold()):
+        raise HTTPException(status_code=403, detail="Repository is not linked to this project")
+
+
 @router.post("/sync-pr")
 async def sync_pull_request(
     request: PRSyncRequest,
@@ -361,10 +368,7 @@ async def sync_pull_request(
 
     # Bind server-fetched CI provenance to this project's configured repository,
     # including when the caller supplies project_id explicitly.
-    link = await col(GITHUB_PROJECT_CONFIGS).find_one({"project_id": project_id})
-    if (not link or str(link.get("repository_owner", "")).casefold() != request.owner.casefold()
-            or str(link.get("repository_name", "")).casefold() != request.repo.casefold()):
-        raise HTTPException(status_code=403, detail="Repository is not linked to this project")
+    await _require_linked_repository(project_id, request)
 
     try:
         github_service = GitHubSyncService()
@@ -421,7 +425,7 @@ async def sync_repository_prs(
 ):
     """
     Sync multiple PRs from a repository.
-    Requires authentication.
+    Requires SYNC_REPOSITORY_PRS (LEAD); the repository must be the project's linked one.
     
     Fetches recent PRs, analyzes each one, and stores in database.
     
@@ -438,7 +442,8 @@ async def sync_repository_prs(
     """
     # Authorization: verify user has write access to the target project
     await verify_project_access(user, request.project_id, require_write=True)
-    
+    await _require_linked_repository(request.project_id, request)
+
     try:
         github_service = GitHubSyncService()
         

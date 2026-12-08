@@ -2,7 +2,7 @@
  * CR-001: Developer-facing pages follow the same rules as the backend.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAuthStore } from '../store/useAuthStore';
@@ -13,6 +13,8 @@ import { GlobalSearchModal } from '../components/layout/GlobalSearchModal';
 import { performanceApi } from '../api/performance.api';
 import { employeesApi } from '../api/employees.api';
 import { rolesApi } from '../api/roles.api';
+import { githubApi } from '../api/github.api';
+import { projectsApi } from '../api/projects.api';
 import { roleUser } from './utils/roleUser';
 
 vi.mock('../api/performance.api', () => ({
@@ -20,7 +22,7 @@ vi.mock('../api/performance.api', () => ({
 }));
 vi.mock('../api/employees.api', () => ({ employeesApi: { list: vi.fn() } }));
 vi.mock('../api/roles.api', () => ({ rolesApi: { getMyPRs: vi.fn(), getReviewQueue: vi.fn() } }));
-vi.mock('../api/github.api', () => ({ githubApi: { syncPullRequest: vi.fn() } }));
+vi.mock('../api/github.api', () => ({ githubApi: { syncPullRequest: vi.fn(), getProjectConfig: vi.fn(), syncRepositoryPRs: vi.fn() } }));
 
 const DEVELOPER = roleUser('DEVELOPER', { employee_id: 'DEV-1', name: 'Dana Dev', team_id: 'TEAM-A', github_username: 'developer-login' });
 
@@ -65,6 +67,21 @@ describe('CR-001 Pull Requests', () => {
     renderAt(<PullRequestsPage />, '/pull-requests');
     await waitFor(() => expect(rolesApi.getMyPRs).toHaveBeenCalled());
     expect(screen.queryByRole('button', { name: /Sync PR/i })).not.toBeInTheDocument();
+  });
+});
+
+describe('Lead pull request sync', () => {
+  it('syncs every open PR of the linked repository and reports failures', async () => {
+    useAuthStore.setState({ user: roleUser('LEAD'), token: 't', isAuthenticated: true });
+    vi.spyOn(projectsApi, 'list').mockResolvedValue([{ id: 'PRJ-A', name: 'Task Flow' }]);
+    githubApi.getProjectConfig.mockResolvedValue({ repository_owner: 'acme', repository_name: 'app' });
+    githubApi.syncRepositoryPRs.mockResolvedValue({ successful: 6, failed: 1 });
+    renderAt(<PullRequestsPage />, '/pull-requests');
+    fireEvent.click(await screen.findByRole('button', { name: 'Sync open PRs' }));
+    await screen.findByRole('option', { name: 'Task Flow' });
+    fireEvent.click(screen.getByRole('button', { name: 'Sync now' }));
+    expect(await screen.findByText('6 synced, 1 failed.')).toBeInTheDocument();
+    expect(githubApi.syncRepositoryPRs).toHaveBeenCalledWith({ owner: 'acme', repo: 'app', project_id: 'PRJ-A', state: 'open', limit: 100 });
   });
 });
 
