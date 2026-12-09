@@ -62,6 +62,7 @@ it('links a new function-discovery run to its project-scoped report', async () =
 it('starts experiments with one blank generic function and a selected project', async () => {
   mount(); await choose('Experiments');
   await screen.findByText('Benchmark worker available.');
+  expect(screen.queryByRole('heading', {name:'Analyze source'})).not.toBeInTheDocument();
   expect(screen.getByLabelText('Benchmark mode')).toHaveValue('generic');
   expect(screen.getByLabelText('Candidate 1 source')).toHaveValue('');
   expect(screen.queryByLabelText('Candidate 2 source')).not.toBeInTheDocument();
@@ -70,6 +71,20 @@ it('starts experiments with one blank generic function and a selected project', 
   expect(screen.getByLabelText('Contract name')).toHaveValue('');
   expect(screen.getByLabelText('Case name')).toHaveValue('');
   expect(screen.getByLabelText('Expected return value')).toBeInTheDocument();
+});
+it('unmounts analyses content when switching to experiments more than once', async () => {
+  mount(); await choose('Analyses');
+  expect(await screen.findByRole('heading', {name:'Analyze source'})).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', {name:'Experiments'}));
+  await screen.findByText('Benchmark worker available.');
+  expect(screen.queryByRole('heading', {name:'Analyze source'})).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', {name:'Analyses'}));
+  expect(await screen.findByRole('heading', {name:'Analyze source'})).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', {name:'Experiments'}));
+  await screen.findByText('Benchmark worker available.');
+  expect(screen.queryByRole('heading', {name:'Analyze source'})).not.toBeInTheDocument();
 });
 it('requires explicit independent review and sends the exact stored fingerprint', async () => {
   mount(); await choose('Requirements');

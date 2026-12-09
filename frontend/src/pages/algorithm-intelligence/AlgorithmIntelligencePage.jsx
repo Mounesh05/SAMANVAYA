@@ -72,12 +72,16 @@ function Workspace({ scope }) {
       {projects.isPending && <p role="status">Loading projects…</p>}
       {projects.isError && <p role="alert">{projects.error.message} <Button variant="outline" size="sm" onClick={() => projects.refetch()}>Retry</Button></p>}
     </div>
-    {section === 'Analyses' && projectId && <RepositoryAnalysis key={projectId} projectId={projectId} />}
-    {section === 'Analyses' && !projects.isError && <PRAlgorithmIntelligencePanel key={projectId || 'all'} projectId={projectId} onReview={id => {setSelection(id); setSection('Requirements');}} compact />}
-    {needsProject && !projectId && <Card><p>Select a project to continue.</p></Card>}
-    {section === 'Experiments' && projectId && <AlgorithmComparisonPanel key={projectId} workspaceProject={projectId} />}
-    {section === 'Requirements' && projectId && <RequirementReviewWorkspace key={projectId} projectId={projectId} />}
-    {section === 'History' && projectId && <BenchmarkHistory key={projectId} projectId={projectId} />}
+    <div key={section}>
+      {section === 'Analyses' ? <>
+        {projectId && <RepositoryAnalysis key={projectId} projectId={projectId} />}
+        {!projects.isError && <PRAlgorithmIntelligencePanel key={projectId || 'all'} projectId={projectId} onReview={id => {setSelection(id); setSection('Requirements');}} compact />}
+      </> : !projectId ? <Card><p>Select a project to continue.</p></Card> : <>
+        {section === 'Experiments' && <AlgorithmComparisonPanel key={projectId} workspaceProject={projectId} />}
+        {section === 'Requirements' && <RequirementReviewWorkspace key={projectId} projectId={projectId} />}
+        {section === 'History' && <BenchmarkHistory key={projectId} projectId={projectId} />}
+      </>}
+    </div>
   </div>;
 }
 
