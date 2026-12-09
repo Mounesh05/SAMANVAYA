@@ -59,9 +59,9 @@ def test_rejects_claimed_absence_of_supplied_bounds(summary, rejected):
     value["suggestions"][0].update(field="benchmark", observed="blocked", action="Review the benchmark inputs.")
     facts = [{"id": "function-1", "benchmark": "blocked", "time_bound": "O(1)", "space_bound": "O(1)"}]
     from agents.algorithm_agent import FALLBACK_SUMMARY
-    assert grounded_response(value, facts)["summary"] == (FALLBACK_SUMMARY if rejected else summary)
+    assert grounded_response(value, facts)["summary"] == FALLBACK_SUMMARY
     facts[0].update(time_bound="unknown", space_bound=None)
-    assert grounded_response(value, facts)["summary"] == summary
+    assert grounded_response(value, facts)["summary"] == FALLBACK_SUMMARY
 
 
 def test_keeps_grounded_suggestions_and_drops_the_rest():
@@ -75,20 +75,23 @@ def test_keeps_grounded_suggestions_and_drops_the_rest():
     value = {"summary": "Function c793484c15797ed7 is slow.", "suggestions": [invented, good, wrong_field],
              "limitations": ["Static only.", "Seen in 5 runs."]}
     result = grounded_response(value, facts)
-    assert [s["why"] for s in result["suggestions"]] == [good["why"]]
-    assert result["summary"] != value["summary"] and result["limitations"] == ["Static only."]
+    assert [s["why"] for s in result["suggestions"]] == ["Time bound = O(n log n)"]
+    assert result["summary"] != value["summary"] and result["limitations"] == []
     with pytest.raises(ValueError):
         grounded_response({**value, "suggestions": [invented, wrong_field]}, facts)
 
 
-def test_true_observation_cited_against_the_wrong_fact_is_reanchored():
+def test_true_observation_cited_against_the_wrong_fact_is_rejected():
     from agents.algorithm_agent import grounded_response
     facts = [{"id": "candidate-1", "correctness": "FAIL", "eligibility": "INELIGIBLE"},
              {"id": "decision", "suitability": "NO_ELIGIBLE_IMPLEMENTATION", "unknown_requirements": 3}]
     item = {"type": "REQUIREMENT_PROPOSAL", "evidence_refs": ["candidate-1"], "field": "unknown_requirements", "observed": "3",
             "why": "There are 3 unknown requirements for this task.", "action": "Ask the author to state the unknown requirements."}
+    with pytest.raises(ValueError):
+        grounded_response({"summary": "x", "suggestions": [item], "limitations": []}, facts)
+    item["evidence_refs"] = ["decision"]
     result = grounded_response({"summary": "Review the requirements.", "suggestions": [item], "limitations": []}, facts)
-    assert result["suggestions"][0]["evidence_refs"] == ["decision", "candidate-1"]
+    assert result["suggestions"][0]["evidence_refs"] == ["decision"]
     assert result["suggestions"][0]["observation"] == {"ref": "decision", "field": "unknown_requirements", "value": 3}
     contradiction = {**item, "evidence_refs": ["candidate-1"], "field": "eligibility", "observed": "NO_ELIGIBLE_IMPLEMENTATION",
                      "why": "Eligibility is low.", "action": "Review eligibility."}
@@ -113,7 +116,7 @@ def test_overlong_prose_is_cut_back_to_whole_sentences_and_foreign_script_is_rej
             "why": "The time bound of function-1 is constant. " + "It stays cheap for large inputs too " * 8,
             "action": "Add a time test for function-1."}
     why = grounded_response({"summary": "x", "suggestions": [item], "limitations": []}, facts)["suggestions"][0]["why"]
-    assert why == "The time bound of function-1 is constant."
+    assert why == "Time bound = O(1)"
     for bad in ({**item, "why": "No full sentence " * 20}, {**item, "action": "Add a time test for lookup速度."}):
         with pytest.raises(ValueError):
             grounded_response({"summary": "x", "suggestions": [bad], "limitations": []}, facts)
@@ -146,3 +149,16 @@ async def test_model_schema_has_no_length_cap_that_would_cut_prose_mid_word(monk
     assert "maxLength" not in schema["properties"]["summary"]
     assert not {"maxLength"} & set(schema["$defs"]["GroundedSuggestion"]["properties"]["why"])
     assert not {"maxLength"} & set(schema["$defs"]["GroundedSuggestion"]["properties"]["action"])
+
+
+def test_missing_field_value_is_reported_for_its_own_function():
+    from agents.algorithm_agent import grounded_response
+    facts = [{"id": "function-1", "benchmark": "blocked"}, {"id": "function-2", "benchmark": None}]
+    value = response()
+    item = value["suggestions"][0]
+    item.update(evidence_refs=["function-2"], field="benchmark", observed="null",
+                why="Benchmark testing is impossible.", action="Run a benchmark with varied inputs.")
+    assert grounded_response(value, facts)["suggestions"][0]["why"] == "Benchmark was not recorded."
+    item.update(evidence_refs=["function-1", "function-2"], observed="blocked")
+    with pytest.raises(ValueError):
+        grounded_response(value, facts)

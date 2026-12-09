@@ -5,8 +5,11 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { PRAlgorithmIntelligencePanel, WorkloadDifferences } from '../pages/code-quality/PRAlgorithmIntelligencePanel';
 import { ComplexitySummary } from '../pages/algorithm-intelligence/ReportSections';
 import { algorithmsApi } from '../api/algorithms.api';
+import { AlgorithmAdvisory } from '../pages/algorithm-intelligence/AlgorithmAdvisory';
+import { useAuthStore } from '../store/useAuthStore';
+import { PERMISSIONS } from '../auth/permissions';
 
-vi.mock('../api/algorithms.api', () => ({ algorithmsApi: { getPRIntelligence: vi.fn(), getRun: vi.fn(), getExplanation: vi.fn() } }));
+vi.mock('../api/algorithms.api', () => ({ algorithmsApi: { getPRIntelligence: vi.fn(), getRun: vi.fn(), getExplanation: vi.fn(), retryPRAdvisory: vi.fn() } }));
 let client;
 function panel(prId) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -14,6 +17,24 @@ function panel(prId) {
 }
 beforeEach(() => { vi.resetAllMocks(); });
 afterEach(() => { cleanup(); client?.clear(); });
+
+it('allows a manual retry after the checker changes and applies the current attempt limit', async () => {
+  const original = useAuthStore.getState().user;
+  useAuthStore.setState({ user: { permissions: [PERMISSIONS.USE_ENGINEERING_INTELLIGENCE] } });
+  try {
+    client = new QueryClient();
+    const old = { schema: 'algorithm-advisory-v5', status: 'invalid', attempt: 3 };
+    algorithmsApi.retryPRAdvisory.mockResolvedValue({ ...old, schema: 'algorithm-advisory-v6' });
+    const run = { run_id: 'PRI1', status: 'insufficient_evidence', algorithm_advisory: old };
+    render(<QueryClientProvider client={client}><AlgorithmAdvisory run={run} kind="pr" /></QueryClientProvider>);
+    expect(algorithmsApi.retryPRAdvisory).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry AI recommendations' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Retry AI recommendations' })).toBeNull());
+    expect(algorithmsApi.retryPRAdvisory).toHaveBeenCalledExactlyOnceWith('PRI1');
+  } finally {
+    useAuthStore.setState({ user: original });
+  }
+});
 
 it.each([null, 'none', undefined])('displays unavailable complexity confidence for %s', confidence => {
   render(<ComplexitySummary complexity={{ status: 'unknown', confidence, unknown_reasons: ['Progress unproved'] }} />);

@@ -36,15 +36,19 @@ export function AlgorithmAdvisory({ run, kind, refresh }) {
   const names = Object.fromEntries((run.functions || []).map(row => [row.current?.function_id, row.current?.qualified_name]));
   const label = ref => names[report?.evidence?.find(fact => fact.id === ref)?.function_id] || ref;
   const named = text => String(text).replace(/`?\bfunction-\d+\b`?/gi, ref => label(ref.replaceAll('`', '').toLowerCase()));
-  const canRun = allowed && terminal && !run.historical_only && status !== 'completed' && (status !== 'running' || expired)
-    && (report?.attempt || 0) < 3;
+  const legacy = Boolean(report) && report.schema !== 'algorithm-advisory-v6';
+  const records = report?.evidence?.length || 0;
+  const recordType = kind === 'benchmark' ? 'evidence' : 'function';
+  const canRun = allowed && terminal && !run.historical_only && (status !== 'completed' || legacy) && (status !== 'running' || expired)
+    && (legacy || (report?.attempt || 0) < 3);
   const source = [report?.model, report?.completed_at && new Date(report.completed_at).toLocaleString()].filter(Boolean).join(' · ');
   const failed = status && !['completed', 'running'].includes(status);
   return <AIAdvisory
     title="AI recommendations"
     className="ai-stack"
     state={failed && !retry.isPending ? 'unavailable' : 'ready'}
-    grounding={status === 'completed' ? (report.evidence || []).length : undefined}
+    grounding={status === 'completed' ? records : undefined}
+    groundingLabel={`Used ${records} ${recordType} record${records === 1 ? '' : 's'}`}
     source={source || null}
     actions={canRun && <Button size="sm" isLoading={retry.isPending} onClick={() => retry.mutate()}>
       {report ? 'Retry AI recommendations' : 'Generate AI recommendations'}</Button>}
@@ -52,18 +56,14 @@ export function AlgorithmAdvisory({ run, kind, refresh }) {
       ? 'AI suggestions are hypotheses checked against the recorded evidence. Deterministic results stay authoritative.' : null}
   >
     <p style={{ color: 'var(--text-muted)', fontSize: '0.8125rem' }}>
-      {retry.isPending ? 'Generating…' : expired ? 'Interrupted' : statusText[status] || 'Not generated yet'}
+      {retry.isPending ? 'Generating…' : expired ? 'Interrupted' : legacy && status === 'completed' ? 'Earlier advisory. Regenerate to check each suggestion against its own record.' : statusText[status] || 'Not generated yet'}
     </p>
-    {status === 'completed' && report.advisory && <>
-      <p>{named(report.advisory.summary)}</p>
+    {status === 'completed' && !legacy && report.advisory && <>
       {(report.advisory.suggestions || []).map((s, i) => <div className="ai-review" key={i}>
         <div><Badge size="sm" variant={s.type === 'OPTIMIZATION_HYPOTHESIS' ? 'warning' : 'info'}>{typeText[s.type] || s.type}</Badge>
           {' '}{s.evidence_refs.map((ref) => <AICitation key={ref}>{label(ref)}</AICitation>)}</div>
         <p>{named(s.why)}</p><p><strong>Suggested action:</strong> {named(s.action)}</p>
-        {s.observation && <small>Based on {s.observation.field.replaceAll('_', ' ')} = {String(s.observation.value)}</small>}
       </div>)}
-      {report.advisory.limitations?.length > 0 && <details className="ai-disclosure"><summary>Limitations</summary>
-        <ul>{report.advisory.limitations.map((s, i) => <li key={i}>{named(s)}</li>)}</ul></details>}
     </>}
     {!report && !canRun && <p>{terminal ? 'AI recommendations are not available for this report.' : 'AI recommendations start once analysis finishes.'}</p>}
     {report?.error && status !== 'completed' && <p role="status">{report.error}</p>}

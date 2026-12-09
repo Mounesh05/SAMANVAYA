@@ -25,6 +25,7 @@ export function AIAdvisory({
   title = 'AI advisory',
   label = null,
   grounding,
+  groundingLabel,
   state = 'ready',
   source = null,
   actions = null,
@@ -44,7 +45,7 @@ export function AIAdvisory({
             <span className="ai-grounding ai-grounding-off"><CircleSlash size={13} aria-hidden="true" />Unavailable</span>
           ) : grounding > 0 ? (
             <span className="ai-grounding ai-grounding-ok">
-              <Link2 size={13} aria-hidden="true" />Grounded in {grounding} {grounding === 1 ? 'source' : 'sources'}
+              <Link2 size={13} aria-hidden="true" />{groundingLabel || `Grounded in ${grounding} ${grounding === 1 ? 'source' : 'sources'}`}
             </span>
           ) : grounding === 0 ? (
             <span className="ai-grounding ai-grounding-warn"><ShieldAlert size={13} aria-hidden="true" />Not grounded: verify first</span>

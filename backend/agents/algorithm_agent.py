@@ -14,7 +14,7 @@ from typing import Literal
 
 from core.config import settings
 
-SCHEMA = "algorithm-advisory-v5"  # v5: v4 advisories could hold prose cut mid-word, so they are regenerated
+SCHEMA = "algorithm-advisory-v6"
 MAX_ATTEMPTS = 3
 _SEMAPHORE = asyncio.Semaphore(2)
 
@@ -35,6 +35,7 @@ class Advisory(BaseModel):
 
 
 class GroundedSuggestion(Suggestion):
+    evidence_refs: list[str] = Field(min_length=1, max_length=1)
     field: str = Field(min_length=1, max_length=64)
     observed: str = Field(max_length=180)
 
@@ -64,33 +65,29 @@ def _whole_sentences(text, limit):
     return text[:end + 1] if end > 0 else ""
 
 
-def _grounded_suggestion(raw, by_id, facts, known):
+def _grounded_suggestion(raw, by_id):
     if isinstance(raw, dict):
         raw = {**raw, "why": _whole_sentences(raw.get("why"), 180), "action": _whole_sentences(raw.get("action"), 240)}
     item = GroundedSuggestion.model_validate(raw)
     if item.field in {"id", "function_id"}:
         raise ValueError("Unsupported evidence field")
-    holds = lambda f: (f.get(item.field) is not None and type(f[item.field]) in (bool, int, float, str)
-                       and str(f[item.field]).lower() == item.observed.lower())
-    cited = [by_id.get(ref, {}) for ref in item.evidence_refs]
-    # A true observation cited against the wrong fact is re-anchored to the one fact that holds it.
-    match = next((f for f in cited if holds(f)), None)
-    if match is None:
-        exact = [f for f in facts if holds(f)]
-        match = exact[0] if len(exact) == 1 else None
-    if match is None:
-        if not any(item.field in f and f[item.field] is not None for f in cited + facts):
-            raise ValueError("Unsupported evidence field")
+    match = by_id.get(item.evidence_refs[0])
+    if match is None or item.field not in match:
+        raise ValueError("Unsupported evidence field")
+    observed = match[item.field]
+    if observed is not None and type(observed) not in (bool, int, float, str):
+        raise ValueError("Unsupported evidence field")
+    expected = "null" if observed is None else str(observed)
+    if expected.lower() != item.observed.lower():
         raise ValueError("Observation contradicts the selected evidence")
-    item.evidence_refs = [match["id"], *(ref for ref in item.evidence_refs if ref != match["id"])][:5]
     concepts = re.findall(r"[a-z]+", item.field.lower())
     prose = (item.why + " " + item.action).lower()
     if not any(word in prose for word in concepts if len(word) > 2):
         raise ValueError("Suggestion does not address the observed field")
-    if len(set(item.evidence_refs)) != len(item.evidence_refs) or not set(item.evidence_refs) <= set(by_id):
-        raise ValueError("Unknown or repeated evidence reference")
-    if not all(_safe_text(text, known) for text in (item.why, item.action)) or _false_absence(prose, facts):
+    if not all(_safe_text(text, _known_tokens([match])) for text in (item.why, item.action)) or _false_absence(prose, [match]):
         raise ValueError("Unsupported factual claim in suggestion")
+    label = item.field.replace("_", " ").capitalize()
+    item.why = f"{label} was not recorded." if observed is None else f"{label} = {observed}"
     return item
 
 
@@ -103,17 +100,14 @@ def grounded_response(value, facts):
     kept, errors = [], []
     for raw in (value.get("suggestions") or [])[:6]:
         try:
-            kept.append(_grounded_suggestion(raw, by_id, facts, known))
+            kept.append(_grounded_suggestion(raw, by_id))
         except (ValueError, ValidationError) as error:
             errors.append(error)
     if not kept:
         raise errors[-1] if errors else ValueError("No grounded suggestion")
-    ok = lambda text, limit: (isinstance(text, str) and 0 < len(text.strip()) <= limit
-                              and _safe_text(text, known) and not _false_absence(text.lower(), facts))
-    summary = _whole_sentences(value.get("summary"), 300)
-    plain = {"summary": summary.strip() if ok(summary, 300) else FALLBACK_SUMMARY,
+    plain = {"summary": FALLBACK_SUMMARY,
              "suggestions": [s.model_dump(exclude={"field", "observed"}) for s in kept[:3]],
-             "limitations": [t.strip() for t in value.get("limitations") or [] if ok(t, 160)][:3]}
+             "limitations": []}
     validated = validate_advisory(plain, set(by_id), known)
     for suggestion, original in zip(validated["suggestions"], kept):
         suggestion["observation"] = {"ref": original.evidence_refs[0], "field": original.field,
@@ -236,8 +230,8 @@ def deterministic_complete(doc, kind):
 
 
 async def infer(facts):
-    observations = [(fact["id"], field, str(value)) for fact in facts for field, value in fact.items()
-                    if field not in {"id", "function_id"} and type(value) in (str, float, int, bool)]
+    observations = [(fact["id"], field, "null" if value is None else str(value)) for fact in facts for field, value in fact.items()
+                    if field not in {"id", "function_id"} and (value is None or type(value) in (str, float, int, bool))]
     if not observations:
         raise ValueError("No inspectable observation is available")
     schema = ModelAdvisory.model_json_schema()
@@ -257,8 +251,8 @@ async def infer(facts):
         "suggestions (up to three objects: type EXPLANATION, OPTIMIZATION_HYPOTHESIS, TEST_PROPOSAL or REQUIREMENT_PROPOSAL; "
         "evidence_refs list of existing ids; why; action), limitations (up to three short strings). "
         "For each suggestion copy a scalar field name and its exact value as a string into field and observed. "
-        "Use the first evidence reference for this observation. Discuss that field explicitly by name in why or action. "
-        "For example unknown_requirements concerns missing function requirements. Offer a test or question for "
+        "Use exactly one evidence reference per suggestion. Copy null as the string null. Discuss that field explicitly by name in why or action. "
+        "For example unknown_requirements concerns missing function requirements. Write the action as a proposed test or question. Missing results do not imply testing is impossible. Offer a test or question for "
         "the function author. Avoid assertions outside the evidence. Refer to functions only by their evidence id "
         "such as function-1. Never write other numbers or new formulas in prose.\nEvidence:\n"
         # Opaque hashes add nothing for the model and get copied into prose.
