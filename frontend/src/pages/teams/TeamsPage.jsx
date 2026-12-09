@@ -142,7 +142,7 @@ export function TeamsPage() {
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.8125rem', color: 'var(--text-secondary)' }}>
                   <FolderGit2 size={15} style={{ color: 'var(--primary)' }} />
-                  <span>Projects: <strong style={{ color: 'var(--text-primary)' }}>{team.project_ids?.length || 0}</strong></span>
+                  <span>Projects: <strong style={{ color: 'var(--text-primary)' }}>{team.project_count ?? '—'}</strong></span>
                 </div>
               </div>
             </div>

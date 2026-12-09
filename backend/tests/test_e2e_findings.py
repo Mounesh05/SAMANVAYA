@@ -33,6 +33,21 @@ async def org(mock_db, monkeypatch):
 
 class TestTeamDetail:
     @pytest.mark.anyio
+    async def test_team_counts_follow_project_assignments(self, org):
+        from api.routes.teams import get_team, list_teams
+
+        await org.teams.update_one({"team_id": "TEAM-A"}, {"$set": {"project_ids": []}})
+        await org.projects.insert_many([
+            {"id": "P1", "org_id": "ORG001", "team_id": "TEAM-A"},
+            {"id": "FOREIGN", "org_id": "OTHER", "team_id": "TEAM-A"},
+        ])
+        lead = person("LEAD-1", "LEAD", team_id="TEAM-A")
+
+        teams = await list_teams(is_active=None, user=lead)
+        assert [(team.team_id, team.project_count) for team in teams] == [("TEAM-A", 1)]
+        assert (await get_team("TEAM-A", user=lead)).project_count == 1
+
+    @pytest.mark.anyio
     async def test_pm_opens_the_team_owning_a_managed_project(self, org):
         """E2E: GET /teams/TEAM-A returned 403 for the PM managing its project."""
         from api.routes.teams import get_team

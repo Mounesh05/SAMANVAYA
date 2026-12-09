@@ -61,6 +61,8 @@ export function ProjectsPage() {
     mutationFn: (data) => projectsApi.create(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['projects'] });
+      queryClient.invalidateQueries({ queryKey: ['teams'] });
+      queryClient.invalidateQueries({ queryKey: ['team'] });
       setIsCreateModalOpen(false);
       setFormData(EMPTY_FORM);
     },

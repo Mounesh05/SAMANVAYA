@@ -13,7 +13,7 @@ from core.dependencies import get_current_user, require_permission
 from api.routes.employees import _hidden_from_hr
 from core.permissions import Permission, get_user_permissions
 from core.audit import log_audit, AuditAction
-from core.authorization import team_organization_filter, verify_team_access
+from core.authorization import managed_project_ids, team_organization_filter, verify_team_access
 import logging
 
 logger = logging.getLogger(__name__)
@@ -48,8 +48,16 @@ class TeamResponse(BaseModel):
     team_lead_name: Optional[str] = None
     member_count: int = 0
     project_ids: List[str] = []
+    project_count: Optional[int] = None
     is_active: bool = True
     created_at: Optional[str] = None
+
+
+async def _assigned_project_count(team_id: str, user: dict) -> int:
+    query = {**team_organization_filter(user), "team_id": team_id}
+    if (user.get("role") or "").upper() == "PM":
+        query["id"] = {"$in": list(managed_project_ids(user))}
+    return await col("projects").count_documents(query)
 
 
 class TeamMemberResponse(BaseModel):
@@ -221,6 +229,7 @@ async def list_teams(
                 team_lead_name=team_lead_name,
                 member_count=len(members),
                 project_ids=team_doc.get("project_ids", []),
+                project_count=await _assigned_project_count(team_doc["team_id"], user),
                 is_active=team_doc.get("is_active", True),
                 created_at=team_doc.get("created_at")
             ))
@@ -304,6 +313,7 @@ async def get_team(
             team_lead_name=team_lead_name,
             member_count=len(members),
             project_ids=team_doc.get("project_ids", []),
+            project_count=await _assigned_project_count(team_id, user),
             is_active=team_doc.get("is_active", True),
             created_at=team_doc.get("created_at")
         )

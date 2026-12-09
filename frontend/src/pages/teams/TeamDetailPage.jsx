@@ -164,7 +164,7 @@ export function TeamDetailPage() {
       <div className="work-grid" style={{ '--column-min': '12rem' }}>
         <MetricCard title="Team Lead" value={team?.team_lead_name || 'Unassigned'} />
         <MetricCard title="Engineers" value={`${members.length} members`} />
-        <MetricCard title="Assigned Projects" value={`${team?.project_ids?.length || 0} active`} />
+        <MetricCard title="Assigned Projects" value={team?.project_count ?? '—'} />
       </div>
 
       {/* Team Members Table */}
