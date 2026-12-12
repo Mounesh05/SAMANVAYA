@@ -2,7 +2,16 @@
 
 [Get started](#get-started) · [Local setup](#run-locally) · [Developer guide](#developer-guide) · [Resources](#resources)
 
-Samanvaya is a project management and engineering platform for software teams. It connects sprint tasks to GitHub pull requests, test results, and release decisions so you can see what changed, who reviewed it, and which commit passed QA.
+Samanvaya connects sprint tasks to GitHub pull requests, test results, and release approvals. Teams can trace a change from the board to production, see which issues it introduced, and check exactly which commit QA verified.
+
+**Built with** React, FastAPI, MongoDB, LangGraph, Ollama, and Docker.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/board-dark.png">
+  <img src="docs/images/board-light.png" alt="Samanvaya project board showing the customer search fix in Review alongside tasks in progress, awaiting changes, and completed.">
+</picture>
+
+*Customer Search demo board with fictional tasks and accounts.*
 
 ## Get started
 
@@ -18,7 +27,7 @@ Samanvaya is a project management and engineering platform for software teams. I
 
 Create a project, add a sprint, and assign a task. A task can belong to a story or stand on its own. Move it across the board as work progresses. Each transition becomes part of its history.
 
-For example, suppose a search returns the same customer twice. Give the fix a task, then include its ID in the branch name, pull request title, or description.
+Take **Return each customer once** in the Review column above. To link the fix to this task, include the task ID in the branch name, pull request title, or description.
 
 ```text
 Task           TSK-1A2B3C4D
@@ -36,7 +45,12 @@ Scan a repository, select individual files, or compare two revisions of a pull r
 
 ### Compare a pull request
 
-In **Code Quality**, choose a connected project, select the PR comparison option, and pick a pull request. To start the same analysis through the [API](http://127.0.0.1:8000/docs), send an authenticated `POST /api/code-quality/analyze` request with a body like this.
+In **Code Quality**, choose a connected project, select **PR comparison**, and pick a pull request.
+
+<details>
+<summary>Start a comparison through the API</summary>
+
+Send an authenticated `POST /api/code-quality/analyze` request using the [local API docs](http://127.0.0.1:8000/docs).
 
 ```json
 {
@@ -48,6 +62,8 @@ In **Code Quality**, choose a connected project, select the PR comparison option
 ```
 
 Replace `repository_id` with your **Samanvaya project ID** and `42` with a PR number from its linked repository. Use the returned `run_id` to check `GET /api/code-quality/runs/{run_id}`. See the [request and response definitions](backend/api/routes/code_quality.py) for other analysis modes.
+
+</details>
 
 **Quality and risk answer different questions.** The [quality score](backend/intelligence/quality_engine.py) uses available checks for security, testing, complexity, architecture, and duplication. Missing checks are excluded from the weighting. [PR risk](backend/intelligence/pr_risk.py) considers how much changed and which parts of the application changed. Even a small patch can touch a sensitive area.
 
@@ -61,7 +77,7 @@ For example, two sorting functions might perform similarly on random data but be
 
 - **[Requirement discovery](backend/intelligence/algorithms/REQUIREMENT_DISCOVERY.md)** connects functions to the behavior you expect.
 - **[Behavioral compatibility](backend/intelligence/algorithms/BEHAVIORAL_COMPATIBILITY.md)** checks whether a candidate preserves the behavior specified by a contract.
-- **[Benchmarking](backend/domain/schemas/algorithm_benchmark.py)** compares up to five candidates in isolated Docker workers. Measurements describe the cases you ran.
+- **[Benchmarking](backend/benchmark_worker/README.md)** compares up to five candidates in isolated Docker workers. See the [request schema](backend/domain/schemas/algorithm_benchmark.py) for input sizes, repetitions, and measurement options.
 
 ## QA and CI
 
@@ -74,9 +90,9 @@ Samanvaya can import JUnit results from GitHub Actions. It tracks the commit, wo
 Set `GITHUB_TOKEN` in `backend/.env`, link the repository to a project, and map contributors to their GitHub accounts. For webhooks, configure an HTTPS endpoint ending in `/api/webhooks/github` and use the same `GITHUB_WEBHOOK_SECRET` on both sides. Set `GITHUB_POLL_INTERVAL_SECONDS=0` to disable background PR polling.
 
 > [!IMPORTANT]
-> Linking a repository can automatically open a dependency audit pull request if you have permission to manage test automation.
+> **Validate & Save Configuration** links the repository to your project. If you can manage test automation, saving the link can also open a pull request to install the dependency audit workflow.
 >
-> [Managed QA provisioning](backend/domain/services/qa_workflow_provisioning_service.py) writes directly to the selected branch, or the default branch if none is selected. It sets three Actions secrets and creates or updates the [QA workflow](backend/integrations/github/qa_templates/samanvaya-qa.yml), [test runner](backend/integrations/github/qa_templates/run_tests.sh), and [JUnit uploader](backend/integrations/github/qa_templates/upload_junit_results.py).
+> **Configure QA Automatically** is a separate action. It [sets three Actions secrets](backend/domain/services/qa_workflow_provisioning_service.py) and writes the [QA workflow](backend/integrations/github/qa_templates/samanvaya-qa.yml), [test runner](backend/integrations/github/qa_templates/run_tests.sh), and [JUnit uploader](backend/integrations/github/qa_templates/upload_junit_results.py) directly to the connected repository’s default branch. The provisioning API also accepts an explicit branch.
 
 For direct uploads to `POST /api/qa/test-runs`, configure `QA_TEST_RESULTS_TOKEN` on the server, enable CI for the project and repository, and use the project-scoped upload credential in the workflow.
 
@@ -103,7 +119,16 @@ Samanvaya uses LangGraph to route requests to specialists for code review, QA, D
 
 The optional PR review workflow checks claims against recorded observations. A report can confirm that a test failed while leaving the proposed cause open for investigation. Reviewers can inspect the evidence before acting on a suggestion.
 
-Set `OLLAMA_BASE_URL` and `OLLAMA_MODEL` to match your Ollama installation. For manual multi-agent PR analysis, enable both `PR_MULTI_AGENT_INTERNAL_ENABLED` and `PR_MULTI_AGENT_MANUAL_ENABLED` in development or test.
+With Ollama running, download the model that matches your backend settings. The [minimal local setup](#run-locally) uses `llama3.2` by default.
+
+```powershell
+ollama pull llama3.2
+ollama list
+```
+
+If you used the [example environment](backend/.env.example), run `ollama pull qwen2.5-coder:3b` instead. If you choose another model or server, update `OLLAMA_MODEL` or `OLLAMA_BASE_URL` in `backend/.env` and restart the API.
+
+For manual multi-agent PR analysis, enable both `PR_MULTI_AGENT_INTERNAL_ENABLED` and `PR_MULTI_AGENT_MANUAL_ENABLED` in development or test.
 
 [How AI interprets quality reports](docs/code-quality/AI_INTERPRETATION.md) · [PR review workflow](backend/agents/pr_multi_agent.py)
 
@@ -265,7 +290,10 @@ npm run lint --prefix frontend
 npm run build --prefix frontend
 ```
 
-Some integration tests require additional services. Set the corresponding environment variables before starting pytest. For restart tests, put `mongod` on your path or set `SAMANVAYA_TEST_MONGOD` to its executable.
+<details>
+<summary>Optional MongoDB and Docker integration tests</summary>
+
+Set the corresponding environment variables before starting pytest. For restart tests, put `mongod` on your path or set `SAMANVAYA_TEST_MONGOD` to its executable.
 
 | Environment variable | Additional coverage |
 | --- | --- |
@@ -273,6 +301,8 @@ Some integration tests require additional services. Set the corresponding enviro
 | `SAMANVAYA_RELEASE_TEST_MONGO=1` | Release history and concurrent decisions on local MongoDB |
 | `SAMANVAYA_DOCKER_BENCHMARK_TESTS=1` | Isolated algorithm execution |
 | `SAMANVAYA_CQ_EVIDENCE_IMAGE=samanvaya-quality:3` | Quality evidence from the specified worker image |
+
+</details>
 
 ## Resources
 
