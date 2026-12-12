@@ -1,33 +1,36 @@
 # <img src="frontend/src/assets/samanvaya-mark.png" alt="" width="36"> Samanvaya
 
-[Get started](#get-started) · [Local setup](#run-locally) · [Developer guide](#developer-guide) · [Resources](#resources)
+**Software delivery and engineering intelligence**
 
-Samanvaya connects sprint tasks to GitHub pull requests, test results, and release approvals. Teams can trace a change from the board to production, see which issues it introduced, and check exactly which commit QA verified.
+Samanvaya connects sprint planning, code review, testing, and release approval. Engineering teams can trace a task to the exact commit QA verified. Project leads can see where work is blocked, and executives can review risks and incidents across projects.
 
 **Built with** React, FastAPI, MongoDB, LangGraph, Ollama, and Docker.
+
+[Product tour](#product-tour) · [Executive overview](#executive-overview) · [Run locally](#run-locally) · [Developer guide](#developer-guide) · [Resources](#resources)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/board-dark.png">
   <img src="docs/images/board-light.png" alt="Samanvaya project board showing the customer search fix in Review alongside tasks in progress, awaiting changes, and completed.">
 </picture>
 
-*Customer Search demo board with fictional tasks and accounts.*
+*Customer Search project board. The board and executive dashboard use fictional data. The analysis reports show results from running the workers on sample Python code.*
 
-## Get started
+## Product tour
 
-| I want to… | Start with | What you'll need |
-| --- | --- | --- |
-| Plan a sprint and review a task | [Project board](#project-board) | The [local app](#run-locally) and a team |
-| Find issues introduced by a pull request | [PR comparison](#compare-a-pull-request) | A connected GitHub repository and the quality worker |
-| Compare two implementations | [Function benchmarks](#algorithm-intelligence) | Docker and the benchmark workers |
-| Investigate a failed build | [QA and CI](#qa-and-ci) | Test results or a connected GitHub Actions workflow |
-| Require approval before deployment | [Release gate](#release-management) | A deployment workflow and a project gate credential |
+| Question | Where to look |
+| --- | --- |
+| Who owns the change, and what is waiting for review? | [Project board](#project-board) |
+| Which issues did this pull request introduce? | [Code quality](#code-quality) |
+| Does a faster implementation preserve expected behavior? | [Algorithm intelligence](#algorithm-intelligence) |
+| Which tests ran against the merged revision? | [QA and CI](#qa-and-ci) |
+| Can this exact build go to production? | [Release management](#release-management) |
+| Which projects need intervention? | [Executive overview](#executive-overview) |
 
 ## Project board
 
-Create a project, add a sprint, and assign a task. A task can belong to a story or stand on its own. Move it across the board as work progresses. Each transition becomes part of its history.
+A customer appears twice in search results. The team schedules a fix, assigns it to a developer, and moves the task into review. On the board above, that task is **Return each customer once**.
 
-Take **Return each customer once** in the Review column above. To link the fix to this task, include the task ID in the branch name, pull request title, or description.
+Include the task ID in the branch name, pull request title, or description to connect the work to GitHub.
 
 ```text
 Task           TSK-1A2B3C4D
@@ -35,13 +38,26 @@ Branch         fix/TSK-1A2B3C4D-duplicate-results
 Pull request   Return each customer once in search results
 ```
 
-When GitHub sync runs, Samanvaya checks that the task belongs to the project and that the PR author maps to the assignee. A merge only moves the task to done if a trusted teammate approved or merged it. Blocked tasks and completed tasks need a manual transition before work resumes.
+GitHub sync checks the project and matches the PR author to the task assignee. A merge can move the task to **Done** when a trusted teammate approved or merged the change. Reopening completed work or resuming a blocked task requires a manual transition.
 
-**Try it locally.** You can use the board without connecting GitHub. Sign in as the assignee, move the task to **In progress**, then **Review**. Switch to a QA account to review the task and either sign off or request changes.
+**Try it locally.** Create a project, sprint, and task. Sign in as the assignee and move the task from **In progress** to **Review**. A QA user can then sign off or request changes. No GitHub connection is required.
 
 ## Code quality
 
-Scan a repository, select individual files, or compare two revisions of a pull request. The comparison groups findings into **new**, **existing**, and **resolved** so you can focus on the changes under review.
+Scan a repository, select files, or compare the base and head revisions of a pull request. The comparison separates **new**, **existing**, and **resolved** findings. For the search fix, this lets a reviewer focus on findings introduced by the patch while QA checks whether the duplicate result is gone.
+
+**Quality** measures the code using available security, testing, complexity, architecture, and duplication checks. The [scoring engine](backend/intelligence/quality_engine.py) excludes missing checks from the weighting.
+
+**Change risk** helps reviewers decide where to focus. The [PR assessment](backend/intelligence/pr_risk.py) considers change size and the areas affected. A small patch to a sensitive component can warrant a closer review.
+
+The quality worker supports Python, JavaScript, and TypeScript. Java, C, and C++ adapters are experimental.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/quality-dark.png">
+  <img src="docs/images/quality-light.png" alt="Python scan with five findings. The duplication check passed. Test coverage and dependency vulnerabilities were not measured.">
+</picture>
+
+*Why did a score of 96/100 fail the quality gate? The scan found two high-severity issues in the sample code. The gate allows none.*
 
 ### Compare a pull request
 
@@ -65,15 +81,23 @@ Replace `repository_id` with your **Samanvaya project ID** and `42` with a PR nu
 
 </details>
 
-**Quality and risk answer different questions.** The [quality score](backend/intelligence/quality_engine.py) uses available checks for security, testing, complexity, architecture, and duplication. Missing checks are excluded from the weighting. [PR risk](backend/intelligence/pr_risk.py) considers how much changed and which parts of the application changed. Even a small patch can touch a sensitive area.
-
-The quality worker supports Python, JavaScript, and TypeScript. Java, C, and C++ adapters are experimental.
-
 ## Algorithm intelligence
 
 Find functions in a codebase, inspect time and space complexity estimates, and compare implementations against a shared requirement.
 
-For example, two sorting functions might perform similarly on random data but behave very differently when the input is already sorted. Run both with the same seed, input sizes, and repetitions. Compare sorted, reversed, random, and duplicate-heavy inputs, then inspect the time or memory measurements alongside the static estimates.
+In a sample benchmark, Python's `sorted()` and insertion sort both passed all 12 numeric sorting cases. **`sorted()` was faster overall**, while **insertion sort had lower peak tracked allocations**.
+
+<details>
+<summary>View the benchmark results and test conditions</summary>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/algorithm-dark.png">
+  <img src="docs/images/algorithm-light.png" alt="Python sorted had a timing score of 0.306 ms and peak tracked allocations of 12,200 bytes. Insertion sort scored 1.574 ms and 8,428 bytes.">
+</picture>
+
+The Docker worker tested lists of 100, 500, and 1,000 numbers with random, sorted, reversed, and duplicate-heavy inputs. The run used seed 42 and five repetitions per case. The timing score is the geometric mean of the case medians. These measurements apply to the sampled inputs and do not establish asymptotic complexity.
+
+</details>
 
 - **[Requirement discovery](backend/intelligence/algorithms/REQUIREMENT_DISCOVERY.md)** connects functions to the behavior you expect.
 - **[Behavioral compatibility](backend/intelligence/algorithms/BEHAVIORAL_COMPATIBILITY.md)** checks whether a candidate preserves the behavior specified by a contract.
@@ -98,7 +122,7 @@ For direct uploads to `POST /api/qa/test-runs`, configure `QA_TEST_RESULTS_TOKEN
 
 ## Release management
 
-A pull request can pass every check and still produce a different commit when merged. Samanvaya keeps the two revisions separate. In the single-task workflow, QA verifies the merged revision and a different authorized team member makes the DevOps decision.
+The search fix passes CI on the pull request. If merging it creates a different commit, the team needs test results for that revision. QA verifies the merge commit, then a separate DevOps reviewer decides whether to approve the release.
 
 | Evidence for the requested commit | Release gate |
 | --- | --- |
@@ -113,22 +137,26 @@ For releases spanning several PRs, enable `RELEASE_MANAGEMENT_ENABLED`, configur
 
 [Connect a deployment job](docs/runbooks/production-release-gate.md) · [Configure multi-PR releases](docs/runbooks/multi-pr-release-management.md) · [Rehearsal workflow](ci/examples/samanvaya-release-rehearsal.example.yml)
 
+## Executive overview
+
+The executive dashboard ranks projects by critical risks, then by open risks and incidents. It also shows new risks and incidents over the past 30 days.
+
+In this fictional portfolio, **Customer Search** is one of three projects needing attention. Its sprint is 65% complete, with five open risks and one incident. A project lead can investigate the underlying work, while the CEO can print the briefing for a review meeting.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/executive-dark.png">
+  <img src="docs/images/executive-light.png" alt="Executive overview of ten fictional projects. Three need attention, including Customer Search with one critical risk. Charts show daily incidents and portfolio health.">
+</picture>
+
+**Reading the metrics.** The [delivery confidence](backend/api/roles/ceo.py) figure of 80% is the average completion percentage across active sprints with available data. It measures progress to date. It does not predict the probability of an on-time release.
+
+Authorized users can export sprint velocity, quality trends, delivery risk, and performance distribution as CSV or JSON. Each export requires a purpose and leaves an audit record.
+
 ## AI-assisted review
 
 Samanvaya uses LangGraph to route requests to specialists for code review, QA, DevOps risk, CI logs, meeting insights, and HR assistance. Ollama runs the language model.
 
 The optional PR review workflow checks claims against recorded observations. A report can confirm that a test failed while leaving the proposed cause open for investigation. Reviewers can inspect the evidence before acting on a suggestion.
-
-With Ollama running, download the model that matches your backend settings. The [minimal local setup](#run-locally) uses `llama3.2` by default.
-
-```powershell
-ollama pull llama3.2
-ollama list
-```
-
-If you used the [example environment](backend/.env.example), run `ollama pull qwen2.5-coder:3b` instead. If you choose another model or server, update `OLLAMA_MODEL` or `OLLAMA_BASE_URL` in `backend/.env` and restart the API.
-
-For manual multi-agent PR analysis, enable both `PR_MULTI_AGENT_INTERNAL_ENABLED` and `PR_MULTI_AGENT_MANUAL_ENABLED` in development or test.
 
 [How AI interprets quality reports](docs/code-quality/AI_INTERPRETATION.md) · [PR review workflow](backend/agents/pr_multi_agent.py)
 
@@ -150,8 +178,6 @@ Each role has its own dashboard. The API checks [permissions](backend/core/permi
 **Employee administration.** For changes that require review, Samanvaya looks for an eligible second approver. If nobody qualifies, it applies the change immediately and records `none_available`. See the [approval rules](backend/domain/services/employee_change_service.py).
 
 **Performance reviews.** Reviewers can combine contribution evidence with human feedback, inspect the assessment history, and replay an earlier revision. The employee being assessed can appeal when the assessment state allows it. See the [assessment lifecycle](backend/intelligence/PERFORMANCE_LIFECYCLE.md).
-
-**Reporting.** Authorized users can export sprint velocity, quality trends, delivery risk, and performance distribution as CSV or JSON. Each export requires a purpose and leaves an audit record.
 
 ## Run locally
 
@@ -246,6 +272,19 @@ Open the [readiness endpoint](http://127.0.0.1:8000/health/ready). Look for `dat
 
 For a quick end-to-end check, follow the [project board example](#project-board) and confirm that QA can see the task submitted for review.
 
+### Optional AI setup
+
+With Ollama running, download the model that matches your backend settings. The [minimal local setup](#run-locally) uses `llama3.2` by default.
+
+```powershell
+ollama pull llama3.2
+ollama list
+```
+
+If you used the [example environment](backend/.env.example), run `ollama pull qwen2.5-coder:3b` instead. If you choose another model or server, update `OLLAMA_MODEL` or `OLLAMA_BASE_URL` in `backend/.env` and restart the API.
+
+For manual multi-agent PR analysis, enable both `PR_MULTI_AGENT_INTERNAL_ENABLED` and `PR_MULTI_AGENT_MANUAL_ENABLED` in development or test.
+
 ### Optional analysis workers
 
 With Docker running Linux containers, build the worker images from the repository root.
@@ -305,6 +344,8 @@ Set the corresponding environment variables before starting pytest. For restart 
 </details>
 
 ## Resources
+
+The first row opens local tools after you [start the backend](#5-start-the-app). The remaining links open files in this repository.
 
 | Topic | Guides and tools |
 | --- | --- |
