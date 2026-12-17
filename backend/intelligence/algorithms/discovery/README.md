@@ -1,8 +1,6 @@
-# Phase 2: static algorithm-purpose discovery
+# Function discovery
 
-Discovery extends the existing analyzer registry, `CodeQualityService`, unified
-`CodeQualityEvidence`, code-quality runs, GitHub sync and analysis-run UI.
-The existing manual benchmark interface and worker protocol are unchanged.
+The analyzer records function identities and source locations for code quality runs and [pull request analysis](../PR_ALGORITHM_INTELLIGENCE.md).
 
 ## Automatic collection and viewing
 

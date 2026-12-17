@@ -1,4 +1,4 @@
-# Phase 5: automatic PR algorithm intelligence
+# Automatic pull request analysis
 
 The existing signed GitHub webhook route, WebhookEventProcessor and
 GitHubSyncService now queue automatic algorithm analysis for open, synchronize and
@@ -24,7 +24,7 @@ comparison access reuse engineering role, project and organization checks.
 
 ## Approved function registration
 
-Phase 3 contracts may now carry an independently reviewed `automatic_scope`:
+Contracts can carry an independently reviewed `automatic_scope`:
 
 ```json
 {
@@ -36,7 +36,7 @@ Phase 3 contracts may now carry an independently reviewed `automatic_scope`:
 
 It is part of the approved content fingerprint. Existing contracts without this
 field remain valid for their previous manual workflows. An existing approved
-Phase 3 function binding can also locate a contract when the bound source is a
+Function binding can also locate a contract when the bound source is a
 server-recorded exact GitHub snapshot matching the actual base file hash, path,
 lexical identity and language. A supplied Git revision label alone is insufficient.
 Contract names, signatures, comments, inferred tasks and unapproved tests never
@@ -55,7 +55,7 @@ static evidence and explain exactly what functional evidence is missing.
 2. Deduplicate webhook payloads and automatic jobs by project/repository/PR,
    immutable base/head revisions and analysis version.
 3. Persist the job manifest in the existing `code_quality_runs` collection.
-4. Retrieve bounded source at immutable base and head SHAs. Preserve both Phase 2
+4. Retrieve bounded source at immutable base and head SHAs. Preserve both
    snapshots and GitHub provenance in the same evidence store.
 5. Identify changed function bodies by exact lexical identity and path, including
    explicit GitHub file-renaming metadata. New, ambiguous, nested or async functions
@@ -63,7 +63,7 @@ static evidence and explain exactly what functional evidence is missing.
 6. Resolve one approved functional contract, reuse its required fixtures, and
    capture fixture fingerprints, contract versions, observed input characteristics,
    validation method and source references.
-7. Use Phase 3 BehavioralCompatibilityService and Phase 4 requirement preparation.
+7. Use `BehavioralCompatibilityService` and requirement preparation.
    PR text and exact task/story IDs contribute proposals only. Unresolved authority,
    applicability, conflicts and unavailable validators prevent automatic execution.
 8. Use existing AlgorithmBenchmarkService leases, project duplicate-job prevention,
@@ -72,7 +72,7 @@ static evidence and explain exactly what functional evidence is missing.
    are unchanged. Developer source never executes on the FastAPI host.
 9. Validate both versions on identical approved inputs. Existing workers can collect
    measurements during validation, but incompatible or unverified pairs cannot
-   qualify for replacement rankings. Phase 1 is the only decision engine.
+   qualify for replacement rankings.
 10. Check the live GitHub revision before every comparison and before publishing.
     Preserve superseded records as history. Newer PR metadata cannot be overwritten
     by older analysis results, and stale recommendations are excluded from pending
@@ -136,8 +136,7 @@ and `tests/test_pr_algorithm_workflow_api.py`; UI coverage is in
 `frontend/src/tests/prAlgorithmIntelligence.test.jsx`. Opt-in Docker coverage in
 `tests/test_pr_algorithm_docker.py` exercises BFS-to-DFS reachability and shortest
 path failures for Python, JavaScript and TypeScript. All source execution occurs
-inside the existing isolated workers. Run existing Phase 1–4, analyzer, authorization,
-project-management and frontend regression suites alongside these tests.
+inside the existing isolated workers.
 `tests/test_pr_algorithm_mongo.py` provides an optional real MongoDB concurrency
 check with `SAMANVAYA_MONGO_TESTS=1`. It creates and removes only its uniquely named
 temporary collections in the test database.

@@ -1,6 +1,6 @@
 # Require human release approval in GitHub Actions
 
-The manifest-aware gate covers one repository and multiple PRs when release management is enabled. See the [architecture and activation guide](multi-pr-release-management.md) and [TaskFlow workflow templates](taskflow-multi-pr-pilot.md).
+The manifest-aware gate covers one repository and multiple PRs when release management is enabled. See the [architecture and activation guide](multi-pr-release-management.md) and [rehearsal instructions](multi-pr-release-management.md#rehearse-the-gate).
 
 The pilot supports a production candidate delivered by one task and one merged pull request in one connected repository. The workflow supplies the full commit of the immutable artifact it will deploy. A fresh check reads Samanvaya’s current evidence and both human decisions. Multi-task candidates need a release manifest and are outside this pilot.
 

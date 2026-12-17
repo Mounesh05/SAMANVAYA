@@ -1,16 +1,13 @@
-# Phase 3: behavioral compatibility within an approved finite scope
+# Behavioral compatibility checks
 
-This extends Phase 1's generic contracts, expected-output workers, MongoDB jobs,
-correctness evidence and deterministic decision engine. Phase 2 function identities,
-source revisions, call sites, static tests and task hypotheses provide context only.
-The benchmark framework and existing sorting/generic interfaces remain intact.
+A compatibility check tests the cases in an approved contract. Matching function names, call sites or static tests alone cannot establish equivalence.
 
 ## Contract authority and lifecycle
 
 `POST /api/algorithms/contracts` creates a **PROPOSED** immutable contract version.
 It reuses the generic `contract` and `datasets` schema and adds explicit required
 check IDs, requirement/source references and a finite scope description. Optional
-Phase 2 function bindings associate requirements with snapshots, not with proven
+Function bindings associate requirements with snapshots, not with proven
 correct implementations. Names and inferred purposes never approve a contract.
 
 An independent authorized project LEAD, PM, CEO or administrator reviews the
@@ -95,17 +92,17 @@ fixtures with exact order; that is a finite check, not a universal stability pro
 
 - `GET /api/algorithms/compatibility/relationships` takes `project_id`,
   `previous_run_id` and `current_run_id`. It returns at most 50 **PROVISIONAL**
-  relationships from saved Phase 2 snapshots: lexical identity across recorded
+  relationships from saved snapshots: lexical identity across recorded
   revisions, call sites, static test context, task hypotheses and approved
   contract bindings. A SHA label alone does not establish Git ancestry or age.
 - `POST /api/algorithms/compatibility/runs` accepts `project_id`, `previous`,
   `current` and `contract_ids`. Each implementation has the existing name/source/
   entrypoint fields plus its `language` and optional `function_reference`
-  (`run_id`, `function_id`). Referenced Phase 2 source hashes, languages and
+  (`run_id`, `function_id`). Referenced source hashes, languages and
   entrypoints must match. Previous/current labels alone establish no chronology.
 - Optional `dataset_ids` restricts execution for diagnostics. Omitted required
   checks remain missing and cannot yield compatibility, even if all selected
-  checks pass. `repetitions`, resource limits and an optional Phase 1 policy use
+  checks pass. `repetitions`, resource limits and an optional decision policy use
   the existing bounded interfaces. The default policy is tradeoffs only.
 - Both implementations receive identical approved inputs, output rules and
   expected values. Same-language pairs use the same existing worker path;
@@ -128,17 +125,17 @@ checks, requirement sources, pass/fail/unverified checks, exact evidence referen
 input fingerprints, an execution-evidence binding and remaining unverified behavior.
 Useful static observations are retained even if validation cannot proceed.
 
-## Phase 1 prerequisites
+## Ranking prerequisites
 
 Compatibility requests pass an explicit source/contract/evidence-bound eligibility
-input into Phase 1. Its correctness normalization blocks ranking whenever that
+input into the decision engine. Its correctness normalization blocks ranking whenever that
 prerequisite is absent, mismatched, incompatible or unverified. Relevant known
 violations remain failures; infrastructure failures are not promoted to behavioral
 proof. Raw measurements are preserved, and policy reevaluation cannot waive an
 unapproved or incomplete functional scope. The ranking formulas, constraints,
 timing thresholds, memory metrics and deterministic policy are unchanged.
 
-Passing compatibility permits Phase 1 to evaluate its normal measurement and
+Passing compatibility permits the decision engine to evaluate its normal measurement and
 methodology prerequisites; it does not guarantee a performance winner. In
 particular, different runtimes can remain methodologically incomparable. Existing
 manual sorting/generic runs retain their current caller-declared measurement

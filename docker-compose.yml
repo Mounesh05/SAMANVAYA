@@ -6,9 +6,7 @@ name: samanvaya
 
 services:
   mongo:
-    # Prepare the local image with: docker pull mongo:7 && docker tag mongo:7 samanvaya_workbench:7
-    image: samanvaya_workbench:7
-    pull_policy: never
+    image: mongo:7
     container_name: Samanvaya_workbench
     ports:
       - "127.0.0.1:27018:27017"

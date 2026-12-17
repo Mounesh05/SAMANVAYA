@@ -1,4 +1,4 @@
-# Code Quality AI interpretation (Phase 1)
+# AI interpretation of code quality findings
 
 Every normal Code Quality report has a compulsory **advisory** AI interpretation. Static analysis measures; the AI only explains what was measured. It never sets or changes a score, a severity or a finding.
 

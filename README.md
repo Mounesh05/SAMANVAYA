@@ -177,7 +177,7 @@ Each role has its own dashboard. The API checks [permissions](backend/core/permi
 
 **Employee administration.** For changes that require review, Samanvaya looks for an eligible second approver. If nobody qualifies, it applies the change immediately and records `none_available`. See the [approval rules](backend/domain/services/employee_change_service.py).
 
-**Performance reviews.** Reviewers can combine contribution evidence with human feedback, inspect the assessment history, and replay an earlier revision. The employee being assessed can appeal when the assessment state allows it. See the [assessment lifecycle](backend/intelligence/PERFORMANCE_LIFECYCLE.md).
+**Performance reviews.** Reviewers can combine contribution evidence with human feedback, inspect the assessment history, and replay an earlier revision. The employee being assessed can appeal when the assessment state allows it. See the [assessment lifecycle](docs/performance-reviews.md#assessment-history).
 
 ## Run locally
 
@@ -214,8 +214,6 @@ $mongoPort = 27017
 **Docker Compose** — Start Docker with Linux containers enabled. The [MongoDB service](docker-compose.yml) uses a named volume and listens on port `27018`.
 
 ```powershell
-docker pull mongo:7
-docker tag mongo:7 samanvaya_workbench:7
 docker compose up -d mongo
 $mongoPort = 27018
 ```
@@ -354,7 +352,7 @@ The first row opens local tools after you [start the backend](#5-start-the-app).
 | Code review | [AI interpretation of findings](docs/code-quality/AI_INTERPRETATION.md) · [Dependency evidence](docs/runbooks/dependency-evidence.md) |
 | Algorithm analysis | [Function discovery](backend/intelligence/algorithms/discovery/README.md) · [Benchmark workers](backend/benchmark_worker/README.md) · [Decision policy](backend/intelligence/algorithms/DECISION_POLICY.md) |
 | Delivery and releases | [Production release gate](docs/runbooks/production-release-gate.md) · [Multi-PR releases](docs/runbooks/multi-pr-release-management.md) · [Rehearsal workflow](ci/examples/samanvaya-release-rehearsal.example.yml) |
-| Performance reviews | [Evidence and eligibility](backend/intelligence/PERFORMANCE_EVIDENCE.md) · [Human reviews](backend/intelligence/PERFORMANCE_HUMAN.md) · [Assessment history](backend/intelligence/PERFORMANCE_LIFECYCLE.md) |
+| Performance reviews | [Evidence and eligibility](docs/performance-reviews.md#evidence-and-eligibility) · [Human feedback](docs/performance-reviews.md#human-feedback) · [Assessment history](docs/performance-reviews.md#assessment-history) |
 
 ## License
 

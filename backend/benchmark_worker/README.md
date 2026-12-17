@@ -1,7 +1,7 @@
 # Docker numeric sorting benchmarks (v1)
 
 Behavioral replacement validation extends this same runner. See
-[Phase 3 contracts, approval, normalization and compatibility](../intelligence/algorithms/BEHAVIORAL_COMPATIBILITY.md).
+[Contracts, approval, normalization and compatibility](../intelligence/algorithms/BEHAVIORAL_COMPATIBILITY.md).
 Manual measurements do not automatically certify replacement compatibility.
 
 Versioned deterministic decisions are opt-in through `decision_policy`. See the

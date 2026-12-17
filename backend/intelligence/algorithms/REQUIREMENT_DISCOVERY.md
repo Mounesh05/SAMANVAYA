@@ -1,9 +1,6 @@
-# Phase 4: evidence-driven requirement discovery
+# Requirement discovery
 
-Phase 4 reuses project configuration, project-scoped MongoDB evidence, Phase 2
-function snapshots, Phase 3 approved contracts and Phase 1 deterministic policy
-evaluation. It never executes developer code or requires Ollama. Benchmark
-execution continues through the existing isolated workers.
+Discovery uses project evidence, function snapshots and approved contracts. It runs without Ollama or developer code execution. Isolated workers execute benchmarks separately.
 
 ## Existing source gaps
 
@@ -23,10 +20,10 @@ records are loaded in that project; unrelated task text is never attached throug
 similarity. Task/story text and PR descriptions are quoted proposals. No threshold
 is extracted from prose and enforced automatically.
 
-Approved Phase 3 contracts establish their reviewed input schema and finite
+Approved contracts establish their reviewed input schema and finite
 functional requirements. Datasets establish observed inputs and dimensions,
 never maximum production size or frequency. Historical benchmarks remain
-observations tied to the preserved run. Phase 2 structures, call sites and purpose
+observations tied to the preserved run. Function structures, call sites and purpose
 hypotheses remain observations or suggestions, never functional approvals.
 
 For connected repositories, `.samanvaya/requirements.json` is fetched at the
@@ -104,9 +101,9 @@ benchmark candidates, and required contract checks cannot be omitted.
 
 Unknown production latency, peak-memory budgets and workload characteristics stay
 unknown. They make overall suitability conditional without fabricating failures
-or preventing valid measurements. Phase 1 ranking formulas remain unchanged.
+or preventing valid measurements. The [decision policy](DECISION_POLICY.md) defines the ranking formulas.
 Legacy aggregate recommendation output cannot bypass the deterministic decision
-when discovered requirements are present. Phase 3 still controls replacement
+when discovered requirements are present. The compatibility contract controls replacement
 compatibility independently.
 
 The API bounds a project resolution to 32 source revisions, 32 declarations per
@@ -123,5 +120,4 @@ preserved when automatic policy preparation is used.
 Run `tests/test_requirement_discovery.py` and
 `tests/test_requirement_discovery_api.py`, alongside the existing analyzer,
 contract, compatibility and deterministic-decision suites. Frontend coverage is
-in `src/tests/requirementDiscovery.test.jsx`. Live Docker regressions reuse the
-Phase 1/3 tests; no new worker protocol or worker dependency is introduced.
+in `src/tests/requirementDiscovery.test.jsx`.

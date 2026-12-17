@@ -19,6 +19,17 @@ Checks are by **permission, never by role name**. Data scope is enforced separat
 | CEO | Organization-wide, read mostly | Evaluation policy, bulk evaluation, management approvals | Day-to-day task moves |
 | ADMIN | Accounts, teams, audit | Users, teams, assignments | Performance data, engineering work |
 
+## Separate CEO and administrator access
+
+[First-run setup](../backend/create_first_user.py) creates separate accounts. For older installations where the CEO also manages the platform, transfer admin access before removing it from the CEO.
+
+1. Sign in as an administrator and open **Employees**. Choose **Make … an admin** for the employee who will manage the platform.
+2. If the change is pending, wait for a second eligible administrator to approve it. When no second approver is available, the system applies the change directly and records the exception in the audit log.
+3. Have the new administrator sign in, confirm access to the admin controls in **Employees**, and choose **Remove admin rights from …** for the CEO. Complete any required approval.
+4. Check the audit log and confirm that the CEO retains access to the executive dashboard and reports.
+
+Only administrators can grant or remove admin rights. The [employee change service](../backend/domain/services/employee_change_service.py) prevents removal or deactivation of the last active administrator. To restore access, grant admin rights through **Employees** and complete any required approval.
+
 ## Tenant boundary
 
 Every read and write is limited to the caller's organisation (`org_id`), whatever the role. CEO, HR and admin "see everything" means everything **in their organisation**. Teams carry `org_id` (`scripts/backfill_team_org.py` sets it on older teams). Records of another organisation answer 404, so their existence isn't revealed. `tests/test_cross_org_leak_sweep.py` calls every GET route as every role of a second organisation with the first one's ids, and fails on any leak. It includes a positive control so a broken sweep can't pass. Write routes are covered by targeted tests, not by the sweep.

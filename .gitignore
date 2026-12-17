@@ -1,242 +1,104 @@
-# Samanvaya repository-wide ignore rules
-# Keep source files, configuration templates, and reproducible build inputs tracked.
+# Environment and credentials
+.env
+.env.*
+!.env.example
+!.env.*.example
+.direnv/
+local_settings.py
+credentials/
+credentials.txt
+DEMO_CREDENTIALS.txt
+secrets/
+*.key
+*.pem
+*.p12
+*.pfx
+*.crt
 
-# ------------------------------------------------------------------------------
 # Python
-# ------------------------------------------------------------------------------
-__pycache__/
-*.py[cod]
-*$py.class
-*.so
-.Python
-
-# Virtual environments
 .venv/
 venv/
 env/
 ENV/
-env.bak/
 venv.bak/
-.direnv/
+env.bak/
+__pycache__/
+*.py[cod]
+*.so
+*.egg-info/
+*.whl
+.python-version
+.pdm.toml
 
-# Packaging and distribution
+# Dependencies and build output
+node_modules/
+.npm/
 build/
 dist/
-*.egg-info/
-*.egg
-*.whl
-pip-wheel-metadata/
-develop-eggs/
-downloads/
-eggs/
-.eggs/
-parts/
-sdist/
-wheels/
-share/python-wheels/
-.installed.cfg
-MANIFEST
+.cache/
 
-# Python tooling and test output
+# Tests, coverage and static analysis
 .pytest_cache/
+.pytest-*/
+pytest-*/
+/backend/.qa-failure-pytest-*/
+.hypothesis/
+.mypy_cache/
+.ruff_cache/
 .tox/
 .nox/
 .coverage
 .coverage.*
 coverage.xml
 htmlcov/
-.hypothesis/
-.mypy_cache/
-.pyre/
-.pytype/
-.ruff_cache/
-.pylint.d/
-.pybuilder/
-.cache/
-.ipynb_checkpoints/
-*.sage.py
-profile_default/
-ipython_config.py
-
-# Python local configuration and runtime data
-local_settings.py
-db.sqlite3
-db.sqlite3-journal
-instance/
-.webassets-cache/
-.scrapy/
-celerybeat-schedule
-celerybeat.pid
-
-# Python dependency-manager state
-.python-version
-Pipfile.lock
-poetry.lock
-pdm.lock
-.pdm.toml
-__pypackages__/
-
-# ------------------------------------------------------------------------------
-# Node.js and frontend tooling
-# ------------------------------------------------------------------------------
-node_modules/
-.npm/
-.pnpm-store/
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-lerna-debug.log*
-*.pid
-*.seed
-*.pid.lock
-pids/
-
-# Frontend build and bundler output
-dist/
-dist-ssr/
-build/
-out/
-.next/
-.nuxt/
-.svelte-kit/
-.vite/
-.parcel-cache/
-.cache/
-.temp/
-.tmp/
-.docusaurus/
-.vuepress/dist/
 coverage/
-.nyc_output/
-*.tsbuildinfo
 *.lcov
-report.*.json
 npm-audit.json
+report.*.json
 
-# Package-manager metadata and caches
-.eslintcache
-.eslintcache/
-.stylelintcache
-.yarn/
-.yarn/*
-!.yarn/patches/
-!.yarn/plugins/
-!.yarn/releases/
-!.yarn/versions/
-.pnp.*
-.yarn-integrity
-*.tgz
-
-# ------------------------------------------------------------------------------
-# Environment variables and secrets
-# ------------------------------------------------------------------------------
-.env
-.env.*
-!.env.example
-!.env.*.example
-
-*.key
-*.pem
-*.p12
-*.pfx
-*.crt
-secrets/
-credentials/
-/credentials.txt
-DEMO_CREDENTIALS.txt
-
-# ------------------------------------------------------------------------------
-# Databases, local data, logs, and temporary files
-# ------------------------------------------------------------------------------
+# Local databases and application data
 *.db
+*.db-*
 *.sqlite
+*.sqlite-*
 *.sqlite3
-*.db-journal
-*.db-wal
-*.db-shm
-*.sqlite-journal
-*.sqlite-wal
-*.sqlite-shm
-
-logs/
-*.log
-*.tmp
-*.temp
-*.bak
-*.backup
-*.swp
-*.swo
-*~
-
-# Local application data
+*.sqlite3-*
 data/db/
 mongodb/
 uploads/
 media/
+instance/
 model_cache/
 /models/
-
-# ------------------------------------------------------------------------------
-# Operating systems and editors
-# ------------------------------------------------------------------------------
-.DS_Store
-.AppleDouble
-.LSOverride
-._*
-Icon
-Thumbs.db
-Thumbs.db:encryptable
-ehthumbs.db
-ehthumbs_vista.db
-desktop.ini
-$RECYCLE.BIN/
-
-.idea/
-*.iml
-*.iws
-*.ipr
-.classpath
-.project
-.settings/
-*.sublime-project
-*.sublime-workspace
-*.code-workspace
-.vscode/*
-!.vscode/extensions.json
-!.vscode/settings.json
-!.vscode/tasks.json
-!.vscode/launch.json
-.vscode-test/
-
-# ------------------------------------------------------------------------------
-# Repository-local scratch output (anchored to the root so real source is never hidden)
-# ------------------------------------------------------------------------------
-/verify_*.py
-/check_*.py
-/analyze_*.py
-/*_REPORT.md
-/*_SUMMARY.txt
-/*_ANALYSIS.md
-/IMPLEMENTATION_*.txt
-/PHASE_*.txt
-/DEPLOYMENT_*.md
+/backend/.local-backups/
+/output/
+/report_final/
 /*.zip
 temp_repo/
 samanvaya-repo-*/
 
-# Review packages, acceptance runs and pytest temp roots
-/.phase*/
-/independent-final-acceptance/
-/review-package/
-.pytest-*/
-pytest-*/
-docs/reports/*.log
-docs/reports/.hypothesis/
+# Logs and temporary files
+logs/
+*.log
+npm-debug.log*
+*.pid
+*.pid.lock
+*.tmp
+*.temp
+.tmp/
+.temp/
+*.bak
+*.backup
+*.sw?
+*~
 
-# Local tooling state
-.agents
-.delta/
-.benchmark-worktrees/
-graphify-out/
-backend/.local-backups/
+# Editors and operating systems
+.vscode/
+.idea/
+*.code-workspace
+*.iml
+.DS_Store
+._*
+Thumbs.db
+desktop.ini
+$RECYCLE.BIN/

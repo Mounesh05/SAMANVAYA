@@ -2,7 +2,7 @@
 
 ## Activation
 
-Set `RELEASE_MANAGEMENT_ENABLED=true` in the controlled backend environment and restart the API. It defaults to false. Configure `RELEASE_TRUSTED_BUILD_REF` (default `main`), `RELEASE_TRUSTED_WORKFLOW_PATH` and `RELEASE_TRUSTED_WORKFLOW_SHA256` with the exact protected branch, workflow path and workflow file SHA-256. Set `RELEASE_REQUIRED_TEST_SUITES` to a comma-separated list of required `artifact-name/report.xml` identities. Set `RELEASE_MIN_COVERAGE_PERCENT` to a positive threshold to require measured coverage. It defaults to 0. The frontend reads availability from the API. [TaskFlow rehearsal and workflow examples](taskflow-multi-pr-pilot.md)
+Set `RELEASE_MANAGEMENT_ENABLED=true` in the controlled backend environment and restart the API. It defaults to false. Configure `RELEASE_TRUSTED_BUILD_REF` (default `main`), `RELEASE_TRUSTED_WORKFLOW_PATH` and `RELEASE_TRUSTED_WORKFLOW_SHA256` with the exact protected branch, workflow path and workflow file SHA-256. Set `RELEASE_REQUIRED_TEST_SUITES` to a comma-separated list of required `artifact-name/report.xml` identities. Set `RELEASE_MIN_COVERAGE_PERCENT` to a positive threshold to require measured coverage. It defaults to 0. The frontend reads availability from the API.
 
 ## Scope and evidence
 
@@ -53,6 +53,20 @@ Project endpoints require an authenticated user with current project membership.
 
 The existing `POST /api/release-gates/check` also accepts release ID, revision, artifact ID and digest. It uses the same project credential. With release management enabled, the legacy mode additionally requires a verified baseline and a provider-discovered delta containing exactly the approved task and PR. A registered candidate must use its release ID. Disabled mode preserves the existing pilot API behavior.
 
-## Rehearsal status
+## Rehearse the gate
 
-Controlled tests use provider fixtures and a disposable MongoDB database. The workflow examples perform a harmless marker. Live verification requires secret rotation, authorized installation in the pilot repository, a combined revision and independent human reviews.
+Use a controlled repository with the [trusted build](../../ci/examples/samanvaya-release-build.example.yml), [manual rehearsal](../../ci/examples/samanvaya-release-rehearsal.example.yml) and [release gate action](../../.github/actions/samanvaya-release-gate/). Review the templates and adapt the test command, artifact paths and protected branch to the repository before installing them. Rotate any exposed credentials before starting.
+
+1. Protect the build branch and require reviewers for the production environment. Store `SAMANVAYA_API_URL` and `SAMANVAYA_PROJECT_ID` as environment variables in GitHub. Restrict the `SAMANVAYA_RELEASE_GATE_TOKEN` secret to the protected job.
+2. Record the trusted workflow file hash from the reviewed commit and configure the required suites as described under [Activation](#activation). Restart the API.
+3. Verify the deployed baseline or have an authorized reviewer record the initial commit and reason. Merge two reviewed pull requests linked to separate tasks. Create the candidate from the combined commit's successful build run and artifact ID.
+4. Compare the manifest, test report and archive digest against the build. Have QA verify the candidate and a separate DevOps reviewer record a hold or approval.
+
+| Scenario | Run in GitHub Actions | Expected evidence |
+| --- | --- | --- |
+| Hold | Dispatch the manual rehearsal from the protected branch with the candidate's Samanvaya release ID, target commit, artifact ID and archive digest. | The gate step fails. The rehearsal marker is skipped. |
+| Current approval | Use the same four inputs after current QA verification and independent DevOps approval. | The archive hash matches, the gate passes and the marker appears in the job summary. |
+| Artifact mismatch | Dispatch against the approved candidate with a different digest. | Archive verification fails and the marker is skipped. |
+| Changed evidence | Rerun the same trusted workflow after approval and verify that the previous build attempt is stale. In a local controlled fixture, supply a newer failed required report and repeat the check. | Samanvaya denies old evidence. The marker is skipped until the current candidate evidence receives fresh review. |
+
+Keep the GitHub run URLs, both Samanvaya decisions and the release manifest digest with the pilot results. GitHub may emit environment events for the rehearsal job. The rehearsal summary records a successful check, and deployment history requires a separately matched observation. The gate checks evidence immediately before the protected step. A hold recorded after a successful check takes effect on subsequent checks.
