@@ -1,0 +1,105 @@
+name: Samanvaya QA
+
+on:
+  workflow_dispatch:
+  # Every branch: push runs are the only ones that report to Samanvaya (pull_request runs never upload).
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer commit on the same ref supersedes an unfinished run; the default branch always finishes.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v7
+        if: hashFiles('package.json', 'frontend/package.json') != ''
+        with:
+          node-version: "22"
+          # Dependencies are installed below without a cache; v5+ would otherwise auto-cache from "packageManager" and fail without a lockfile.
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          for f in requirements.txt requirements-dev.txt backend/requirements.txt backend/requirements-dev.txt; do
+            if [ -f "$f" ]; then pip install -r "$f"; fi
+          done
+          # Samanvaya runs pytest itself, so it must exist even when the project lists it nowhere.
+          python -m pip show pytest >/dev/null 2>&1 || python -m pip install pytest
+
+          if [ -f package.json ]; then
+            npm ci || npm install
+          fi
+          if [ -f frontend/package.json ]; then
+            cd frontend && (npm ci || npm install) && cd ..
+          fi
+
+      - name: Run tests
+        shell: bash
+        run: bash ci/run_tests.sh
+
+      - name: Upload results to Samanvaya
+        if: "!cancelled() && github.event_name != 'pull_request'"
+        env:
+          SAMANVAYA_API_URL: ${{ secrets.SAMANVAYA_API_URL }}
+          SAMANVAYA_PROJECT_ID: ${{ secrets.SAMANVAYA_PROJECT_ID }}
+          SAMANVAYA_TEST_RESULTS_TOKEN: ${{ secrets.SAMANVAYA_TEST_RESULTS_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+          GITHUB_SHA: ${{ github.sha }}
+        run: |
+          if [ -s test-results-manifest.tsv ]; then
+            # One row per suite (run_tests.sh), so a python+frontend repo reports both, not only the last.
+            while IFS=$'\t' read -r suite report exit_code; do
+              echo "✅ Uploading $suite test results: $report"
+              # A reporting failure is not a test failure: warn, so the job (and the developer's task) reflects the tests only.
+              SAMANVAYA_TEST_SUITE="$suite" python ci/upload_junit_results.py --junit "$report" \
+                || echo "::warning::Could not upload $suite test results to Samanvaya; the test outcome above is unaffected"
+            done < test-results-manifest.tsv
+          else
+            echo "⚠️  No test results file found - creating failure report for Samanvaya"
+            cat > workflow-failure.xml << 'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <testsuites>
+            <testsuite name="workflow-failure" tests="1" failures="1" errors="0" time="0">
+              <testcase classname="github-actions" name="workflow-execution">
+                <failure message="GitHub Actions workflow failed before tests could complete">
+          Workflow Status: Failed
+          Exit Code: ${TEST_EXIT_CODE:-unknown}
+
+          Common Causes:
+          - No test files found (pytest exit code 5)
+          - Dependency installation failed
+          - Syntax errors in code or tests
+          - Missing configuration files
+
+          View detailed logs:
+          https://github.com/${GITHUB_REPOSITORY}/actions
+
+          Branch: ${GITHUB_REF_NAME}
+          Commit: ${GITHUB_SHA}
+                </failure>
+              </testcase>
+            </testsuite>
+          </testsuites>
+          EOF
+            SAMANVAYA_TEST_SUITE="workflow" python ci/upload_junit_results.py --junit workflow-failure.xml || echo "❌ Failed to upload failure report"
+          fi
+
+      - name: Fail workflow when tests fail
+        if: "!cancelled()"
+        run: exit "${TEST_EXIT_CODE:-0}"

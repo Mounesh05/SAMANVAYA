@@ -2,40 +2,104 @@ name: Samanvaya QA
 
 on:
   workflow_dispatch:
+  # Every branch (requirement 3.10): push runs carry each branch's results to Samanvaya; pull_request runs never upload.
   push:
     branches: ["**"]
   pull_request:
+
+permissions:
+  contents: read
+
+# A newer commit on the same ref supersedes an unfinished run; the default branch always finishes.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
 
 jobs:
   tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      
+      # Language runtime setup with caching
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - name: Install test dependencies
+          cache: 'pip'
+          cache-dependency-path: |
+            requirements.txt
+            backend/requirements.txt
+      
+      - uses: actions/setup-node@v7
+        if: hashFiles('package.json', 'frontend/package.json') != ''
+        with:
+          node-version: "22"
+          cache: 'npm'
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
+      
+      # Install dependencies
+      - name: Install dependencies
         run: |
+          # Python dependencies
           python -m pip install --upgrade pip
           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
           if [ -f backend/requirements.txt ]; then pip install -r backend/requirements.txt; fi
+      
+      # Run tests with multi-language detection
+      - name: Install pinned static-analysis parser
+        run: npm ci --prefix backend/benchmark_worker --ignore-scripts --no-audit --no-fund
+
       - name: Run tests
         shell: bash
+        run: bash ci/run_tests.sh
+
+      - name: Publish exact-attempt JUnit evidence
+        if: "!cancelled()"
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-${{ github.run_id }}-${{ github.run_attempt }}
+          path: test-results-*.xml
+          if-no-files-found: error
+      
+      # Static analysis
+      # OPS-05: high-confidence runtime and security findings block the build.
+      # The broad lint and type baselines stay advisory until they are triaged;
+      # they are reported, not suppressed.
+      - name: Check runtime errors with Ruff (blocking)
+        if: "!cancelled()"
+        run: cd backend && ruff check . --select E9,F63,F7,F82 --exclude .venv
+
+      - name: Security scan with Bandit (blocking, medium+ severity, high confidence)
+        if: "!cancelled()"
+        run: cd backend && bandit -r . -ll -iii -q -x ./tests,./.venv
+
+      - name: Lint with Ruff (advisory baseline)
+        if: "!cancelled()"
+        continue-on-error: true
+        run: cd backend && ruff check . --exclude .venv --statistics
+
+      - name: Type check with Mypy (advisory baseline)
+        if: "!cancelled()"
+        continue-on-error: true
+        run: cd backend && mypy . --ignore-missing-imports --explicit-package-bases
+
+      - name: Full Bandit report (advisory)
+        if: "!cancelled()"
+        continue-on-error: true
+        run: cd backend && bandit -r . -ll -q -x ./.venv
+
+      - name: Dependency security audit
+        if: "!cancelled()"
         run: |
-          set +e
-          if [ -d backend/tests ]; then
-            pytest backend/tests -q --junitxml=test-results.xml
-          elif [ -d tests ]; then
-            pytest tests -q --junitxml=test-results.xml
-          else
-            echo "No Python test directory found"
-            printf '<testsuite tests="0" failures="0"></testsuite>' > test-results.xml
-            echo "TEST_EXIT_CODE=1" >> "$GITHUB_ENV"
-            exit 1
+          if [ -f backend/requirements.txt ]; then
+            pip-audit
           fi
-          echo "TEST_EXIT_CODE=$?" >> "$GITHUB_ENV"
+      
+      # Upload results to Samanvaya
       - name: Upload results to Samanvaya
-        if: always() && github.event_name != 'pull_request'
+        if: "!cancelled() && github.event_name != 'pull_request'"
         env:
           SAMANVAYA_API_URL: ${{ secrets.SAMANVAYA_API_URL }}
           SAMANVAYA_PROJECT_ID: ${{ secrets.SAMANVAYA_PROJECT_ID }}
@@ -43,40 +107,33 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_REF_NAME: ${{ github.ref_name }}
           GITHUB_SHA: ${{ github.sha }}
-          SAMANVAYA_TEST_SUITE: github-actions
         run: |
-          python - <<'PY'
-          import os
-          import xml.etree.ElementTree as ET
-          import urllib.request
-          root = ET.parse("test-results.xml").getroot()
-          tests = int(root.attrib.get("tests", 0))
-          failures = int(root.attrib.get("failures", 0)) + int(root.attrib.get("errors", 0))
-          exit_code = int(os.environ.get("TEST_EXIT_CODE", "1"))
-          payload = {
-              "project_id": os.environ["SAMANVAYA_PROJECT_ID"],
-              "repository": os.environ["GITHUB_REPOSITORY"],
-              "branch": os.environ["GITHUB_REF_NAME"],
-              "commit_sha": os.environ["GITHUB_SHA"],
-              "test_suite": os.environ["SAMANVAYA_TEST_SUITE"],
-              "tests_run": tests,
-              "tests_passed": max(tests - failures, 0),
-              "tests_failed": failures,
-              "status": "passed" if exit_code == 0 and failures == 0 else "failed",
-          }
-          request = urllib.request.Request(
-              os.environ["SAMANVAYA_API_URL"].rstrip("/") + "/api/qa/test-runs",
-              data=__import__("json").dumps(payload).encode(),
-              headers={
-                  "Content-Type": "application/json",
-                  "X-Test-Results-Token": os.environ["SAMANVAYA_TEST_RESULTS_TOKEN"],
-              },
-              method="POST",
-          )
-          with urllib.request.urlopen(request) as response:
-              if response.status >= 300:
-                  raise RuntimeError(f"Samanvaya rejected test results: {response.status}")
-          PY
+          if [ -z "$SAMANVAYA_API_URL" ] || [ -z "$SAMANVAYA_PROJECT_ID" ] || [ -z "$SAMANVAYA_TEST_RESULTS_TOKEN" ]; then
+            echo "Samanvaya upload is unconfigured. See the GitHub JUnit artifact."
+            exit 0
+          fi
+          if [ ! -s test-results-manifest.tsv ]; then
+            echo "::error::No test results manifest found"
+            exit 1
+          fi
+          
+          echo "Uploading test results from manifest..."
+          upload_failed=0
+          while IFS=$'\t' read -r suite report exit_code; do
+            if [ -f "$report" ]; then
+              echo "Uploading $suite results from $report (exit code: $exit_code)"
+              SAMANVAYA_TEST_SUITE="$suite" \
+              CI_TEST_EXIT_CODE="$exit_code" \
+              python ci/upload_junit_results.py --junit "$report" \
+                || echo "::warning::Could not upload $suite results to Samanvaya; the JUnit artifact still holds them and the test outcome is unaffected"
+            else
+              echo "::error::Report file missing for suite $suite"
+              upload_failed=1
+            fi
+          done < test-results-manifest.tsv
+          exit "$upload_failed"
+      
+      # Fail workflow if tests failed
       - name: Fail workflow when tests fail
-        if: always()
+        if: "!cancelled()"
         run: exit "${TEST_EXIT_CODE:-0}"

@@ -1,0 +1,10 @@
+# Vite and local development
+*.local
+.vite/
+dist-ssr/
+*.tsbuildinfo
+.eslintcache
+
+# Browser test artifacts
+playwright-report/
+test-results/

@@ -1,0 +1,44 @@
+.attempt-report {
+  overflow-wrap: anywhere;
+}
+
+.attempt-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.attempt-advisory-title {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  line-height: 20px;
+}
+
+.attempt-advisory-title .ai-tag {
+  display: inline-flex;
+  align-items: center;
+  line-height: 18px;
+  font-stretch: normal;
+  white-space: nowrap;
+}
+
+.attempt-block + .attempt-block,
+.attempt-report ul {
+  margin-top: 12px;
+}
+
+.attempt-advisory-content {
+  display: grid;
+  gap: 12px;
+}
+
+.attempt-report ul {
+  padding-inline-start: 20px;
+}
+
+.attempt-advisory-content ul {
+  margin: 0;
+}

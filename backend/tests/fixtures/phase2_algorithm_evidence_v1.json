@@ -1,0 +1,47 @@
+{
+  "schema_version": "phase2-algorithm-evidence-v1",
+  "org_id": "ORG-A",
+  "project_id": "P1",
+  "repo_id": "owner/repo",
+  "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "report_id": "synthetic-report-1",
+  "candidate_id": "synthetic-candidate-1",
+  "source_hash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "authority": {
+    "contract_id": "synthetic-contract-1",
+    "contract_revision": "revision-1",
+    "contract_hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "policy_revision": "policy-1",
+    "policy_hash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "state": "approved"
+  },
+  "static": {
+    "status": "available",
+    "time_bound": "O(n)",
+    "space_bound": "O(1)",
+    "evidence_refs": ["ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"],
+    "assumptions": ["Synthetic fixture; no runtime claim."]
+  },
+  "correctness": {
+    "status": "passed",
+    "evidence_refs": ["1111111111111111111111111111111111111111111111111111111111111111"]
+  },
+  "benchmark": {
+    "status": "complete",
+    "method_version": "synthetic-benchmark-v1",
+    "measurement_digest": "2222222222222222222222222222222222222222222222222222222222222222",
+    "baseline_unit": "ms",
+    "candidate_unit": "ms",
+    "baseline_value": 10.0,
+    "candidate_value": 8.0,
+    "evidence_refs": ["3333333333333333333333333333333333333333333333333333333333333333"]
+  },
+  "decision": {
+    "status": "approved",
+    "winner": "synthetic-candidate-1",
+    "decision_digest": "4444444444444444444444444444444444444444444444444444444444444444",
+    "evidence_refs": ["5555555555555555555555555555555555555555555555555555555555555555"]
+  },
+  "current": true,
+  "provenance": "synthetic_fixture_only"
+}
